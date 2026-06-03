@@ -37,7 +37,7 @@ const NOTO_MED = { ...NOTO, fontWeight: 500 } as const;
 const STAT_STYLE = {
   ...BROTHERS,
   color:            '#0e457d',
-  WebkitTextStroke: '3px white',
+  WebkitTextStroke: '4px white',
   paintOrder:       'stroke fill',
 } as const;
 
