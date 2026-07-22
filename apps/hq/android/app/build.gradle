@@ -2,12 +2,11 @@ apply plugin: 'com.android.application'
 
 /*
  * Version comes from package.json, the same place the web build reads it, so a
- * release can't ship as "2.10.0" on the web and "1.0" on Android. Per the app's
- * CLAUDE.md, bumping package.json is the only version step there should be.
+ * release can't ship with two different version numbers.
  *
  * versionCode has to be a single ascending integer, so the semver is packed as
- * major * 10000 + minor * 100 + patch (2.10.0 -> 21000). That stays ascending
- * as long as minor and patch never reach 100 — Play rejects a build whose
+ * major * 10000 + minor * 100 + patch (0.1.0 -> 100). That stays ascending as
+ * long as minor and patch never reach 100 — Play rejects a build whose
  * versionCode isn't higher than the last, which makes a mistake here loud.
  */
 def appVersion = new groovy.json.JsonSlurper()

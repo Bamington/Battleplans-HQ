@@ -53,8 +53,7 @@ captures/
 .idea/navEditor.xml
 
 # Keystore files
-# Enabled deliberately: the upload key signs every Play release, and anyone
-# holding it can publish as us. It never goes in the repo.
+# Uncomment the following lines if you do not want to check your keystore files in.
 *.jks
 *.keystore
 
