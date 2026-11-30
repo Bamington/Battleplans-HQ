@@ -155,6 +155,25 @@ The same `location_apps` row also decides whether that venue sees BattlePlan's
 Upcoming Events column — deliberately one switch, so a shop can never have the
 column without the app or the reverse.
 
+**A pack can also name PEOPLE** (`battlepack_admins`, 20261130010000), which is
+the one edit right that is not derived from an organisation — and the only one
+that works for an event nobody's organisation owns: an individual running
+something with a club, at no venue. Three things about it:
+
+- **It is additive and revokes nothing.** A venue's admins and a hosting club's
+  keep their rights whatever is in the table, so removing someone from the list
+  cannot take away access that came from their shop.
+- **`can_edit_battlepack` is NOT the only gate**, and this is the trap. UPDATE
+  and DELETE call it, so they follow a new branch automatically. The SELECT
+  policy INLINES the same tests instead of calling it — teaching only the
+  function gives an event admin the right to edit a pack they cannot read,
+  which fails as a blank editor rather than a permission error. Both were
+  changed together, and both have to be next time.
+- **No acceptance step, and every admin is equal.** A row IS the grant, the way
+  a venue adds staff; and an event admin can publish, delete, and add or remove
+  other event admins. A list only its creator may extend is the same single
+  point of failure one step along.
+
 Row-level access is WIDER than the app gate and that is intended: a venue's
 admins and staff can read `battlepacks` at their venue whether or not
 BattlePack is switched on for them, because the events column needs it.
