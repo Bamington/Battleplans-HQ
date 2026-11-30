@@ -25,7 +25,7 @@ import {
 } from '@battleplans/ui';
 import type { PendingBanner } from '@battleplans/ui';
 import {
-  buildSchedule, createPack, listGames, listPacks, listMyClubs,
+  addGame, buildSchedule, createPack, listGames, listPacks, listMyClubs,
   recentIdsFrom, minutesToTime, savePackBanner,
 } from '../lib/packs';
 import { describeRecurrence, shortDate, weekOfMonthOf, weekdayNameOf } from '../lib/recurrence';
@@ -101,6 +101,9 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
   const [hostId,      setHostId]      = useState('');
   const [clubs,       setClubs]       = useState<LocationOption[]>([]);
   const [runBy,       setRunBy]       = useState<RunBy>('venue');
+  // Set while a newly-named game is being created, so the picker cannot be
+  // asked for a second one mid-flight.
+  const [addingGame,  setAddingGame]  = useState(false);
   const [format,      setFormat]      = useState('');
   const [description, setDescription] = useState('');
   // undefined until the organiser crops one. Held rather than uploaded — see
@@ -165,6 +168,28 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
   }, [open]);
 
   const gameOpts  = useMemo(() => gameOptionsWithAny(games, recent.games), [games, recent.games]);
+
+  /**
+   * Add a game the catalogue does not have, then select it.
+   *
+   * Reloads the whole list rather than appending locally: the function returns
+   * an EXISTING game when the typed name slugs to one already here, and that
+   * game has artwork and a place in the ordering that a locally-built row
+   * would not.
+   */
+  async function createGame(typed: string) {
+    setAddingGame(true);
+    setError(null);
+    try {
+      const id = await addGame(typed);
+      setGames(await listGames());
+      setGameId(id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not add that game.');
+    } finally {
+      setAddingGame(false);
+    }
+  }
   const venueOpts = useMemo(() => venueOptions(stores, recent.venues), [stores, recent.venues]);
 
   const preview = useMemo(
@@ -342,6 +367,12 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
               value={gameId}
               onChange={setGameId}
               options={gameOpts}
+              disabled={addingGame}
+              /* Offered only when nothing matches — a row suggesting you add
+                 what you typed, sitting under a list of near-matches, is how
+                 the catalogue grew its 41 unsupported near-duplicates. */
+              onCreate={typed => void createGame(typed)}
+              createLabel={typed => `Add “${typed}” as a new game`}
               helperText={gameId
                 ? 'This cannot be changed later.'
                 : 'Any game system — for a campaign or club night that welcomes more than one. This cannot be changed later.'}
