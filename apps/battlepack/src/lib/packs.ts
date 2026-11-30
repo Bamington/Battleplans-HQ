@@ -419,7 +419,17 @@ export async function createPack(fields: {
   name: string;
   /** Null means the event is deliberately game-agnostic. */
   gameId: string | null;
+  /** Where it happens. Null for an event with no address — then a host is required. */
   locationId?: string | null;
+  /**
+   * The club running it.
+   *
+   * Settable AT CREATION now, not only afterwards in Event Basics, because it
+   * is what makes a venue-less pack legal: the database requires a pack to
+   * name a venue or a club (battlepacks_has_an_organisation), and it is the
+   * club's admins who can edit one that names no venue.
+   */
+  hostLocationId?: string | null;
   description?: string | null;
   format?: string | null;
   /** Omitted means the column's default, 'one-day'. */
@@ -463,6 +473,7 @@ export async function createPack(fields: {
       name: fields.name.trim(),
       game_id: fields.gameId || null,
       location_id: fields.locationId || null,
+      host_location_id: fields.hostLocationId || null,
       description: fields.description?.trim() || null,
       format: fields.format?.trim() || null,
       ...(fields.timeline ? { timeline: fields.timeline } : {}),

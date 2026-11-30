@@ -155,6 +155,20 @@ The same `location_apps` row also decides whether that venue sees BattlePlan's
 Upcoming Events column — deliberately one switch, so a shop can never have the
 column without the app or the reverse.
 
+**A pack names a VENUE OR A CLUB, and may name only one.** `location_id` is
+nullable (20261130020000) so an event with no address is expressible — a
+campaign played across its players' own tables, a club night that moves around
+— but `battlepacks_has_an_organisation` requires one of the two to be set.
+That is not tidiness: edit rights come from the organisation and never from
+whoever created the pack, so a pack naming neither is editable by nobody, and
+Event Basics could orphan one with a single keystroke. Both pickers therefore
+withhold their "none" option when they are the last one standing
+(`onlyOrganisation` in EventBasicsForm). A venue-less pack holds no tables and
+never appears in BattlePlan's Upcoming Events column, both of which are correct
+rather than gaps. A pack with NEITHER a venue nor a club is still refused: it
+would have to be editable by its creator, which reverses the "no owner clause"
+decision rather than extending it.
+
 **A pack can also name PEOPLE** (`battlepack_admins`, 20261130010000), which is
 the one edit right that is not derived from an organisation — and the only one
 that works for an event nobody's organisation owns: an individual running

@@ -95,6 +95,20 @@ const EventBasicsForm = ({
     : segments.length > 1 ? 'multi-day'
     : 'one-day';
 
+  /**
+   * Which of the two fields is currently the ONLY thing naming an organisation.
+   *
+   * A pack must name a venue or a club — `battlepacks_has_an_organisation`,
+   * added with 20261130020000 — because edit rights come from the organisation
+   * and never from whoever created it. Clearing the last one would leave a pack
+   * nobody can edit, so whichever is alone does not offer a way to clear it.
+   * Null when both are set and either may go.
+   */
+  const onlyOrganisation: 'location' | 'host' | null =
+    pack.location_id && !pack.host_location_id ? 'location'
+    : pack.host_location_id && !pack.location_id ? 'host'
+    : null;
+
   const league   = eventType === 'league';
   const multiDay = eventType === 'multi-day';
   // Local copy so typing is not fighting a round trip on every keystroke.
@@ -530,23 +544,36 @@ const EventBasicsForm = ({
           placeholder="None"
           searchPlaceholder="Search clubs…"
           emptyLabel="No clubs match that."
-          helperText="The club running this event. Its name appears under the title."
+          helperText={onlyOrganisation === 'host'
+            ? 'The club running this event. It cannot be removed while the event has no venue — one of the two has to say who is responsible for it.'
+            : 'The club running this event. Its admins can edit the pack, and its name appears under the title.'}
           value={pack.host_location_id ?? ''}
           onChange={id => onChange({ host_location_id: id || null })}
-          options={[{ value: '', label: 'None' }, ...venueOptions(clubs)]}
+          /* No "None" when the club is the only thing naming an organisation:
+             the database refuses a pack with neither, and offering the option
+             would surface that as a raw constraint error. */
+          options={onlyOrganisation === 'host'
+            ? venueOptions(clubs)
+            : [{ value: '', label: 'None' }, ...venueOptions(clubs)]}
         />
       )}
 
       <SearchSelect
         label="Location"
-        placeholder="Choose a location"
+        placeholder={pack.host_location_id ? 'No fixed venue' : 'Choose a location'}
         searchPlaceholder="Search venues…"
         emptyLabel="No venues match that."
         value={pack.location_id ?? ''}
         onChange={id => onChange({ location_id: id || null })}
         /* Same builder the New Event card uses, so the two pickers cannot
-           drift apart on ordering or artwork. */
-        options={venueOptions(venues)}
+           drift apart on ordering or artwork. The "no venue" row appears only
+           when a club is hosting — see onlyOrganisation. */
+        options={onlyOrganisation === 'location'
+          ? venueOptions(venues)
+          : [{ value: '', label: 'No fixed venue' }, ...venueOptions(venues)]}
+        helperText={!pack.location_id
+          ? 'This event has no address — it happens wherever its players are.'
+          : undefined}
       />
 
       {/* Markdown, like every other prose field. Debounced rather than saved on
