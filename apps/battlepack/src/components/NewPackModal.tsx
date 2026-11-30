@@ -31,7 +31,7 @@ import {
 import { describeRecurrence, shortDate, weekOfMonthOf, weekdayNameOf } from '../lib/recurrence';
 import { ROUND_LENGTH_WEEKS, addDays, weeksLabel } from '../lib/leagues';
 import { BANNER_MIN_ASPECT } from './PackDocument';
-import { gameOptions, venueOptions } from '../lib/pickerOptions';
+import { gameOptionsWithAny, venueOptions } from '../lib/pickerOptions';
 import type {
   GameOption, LocationOption, PackRecurrence, PackTimeline, RecurrenceFields,
 } from '../lib/packs';
@@ -133,7 +133,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const gameOpts  = useMemo(() => gameOptions(games, recent.games),    [games, recent.games]);
+  const gameOpts  = useMemo(() => gameOptionsWithAny(games, recent.games), [games, recent.games]);
   const venueOpts = useMemo(() => venueOptions(stores, recent.venues), [stores, recent.venues]);
 
   const preview = useMemo(
@@ -173,7 +173,10 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
     };
   }, [repeats, startDate, untilDate, timeline]);
 
-  const step1Valid = name.trim().length > 0 && gameId !== '' && locationId !== '';
+  // The game is NOT required: an empty gameId is the "Any game system" row,
+  // which is a real answer. The picker makes that visible, so an empty field
+  // here means chosen-agnostic rather than not-yet-answered.
+  const step1Valid = name.trim().length > 0 && locationId !== '';
 
   /** A league is the one shape that measures in weeks and keeps no clock. */
   const league = timeline === 'league';
@@ -288,14 +291,15 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
 
             <SearchSelect
               label="Game"
-              required
               placeholder="Choose a game"
               searchPlaceholder="Search games…"
               emptyLabel="No games match that."
               value={gameId}
               onChange={setGameId}
               options={gameOpts}
-              helperText="This cannot be changed later — it decides which categories your pack starts with."
+              helperText={gameId
+                ? 'This cannot be changed later.'
+                : 'Any game system — for a campaign or club night that welcomes more than one. This cannot be changed later.'}
             />
 
             <SearchSelect
