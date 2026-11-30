@@ -18,7 +18,7 @@ import {
   AppFooter, Button, ButtonPair, Dropdown, DropdownItem, Input, Modal, ScrollColumn,
   Select, StoreSelector, useAdminLocations,
   supabase, AddCircle, GAME_ICONS, Magnifer, MenuDots, Shield, TrashBinMinimalistic,
-  COLUMN_ROW,
+  COLUMN_ROW, ColumnTabBar,
 } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
 import BattlepackListItem from '../components/BattlepackListItem';
@@ -133,8 +133,15 @@ export default function HomePage() {
         if (!end) return filter === 'upcoming';
         return filter === 'upcoming' ? end >= now : end < now;
       })
-      // Scoped to the store being acted as, the way BattlePlan's store view is.
-      .filter(p => !storeId || p.location_id === storeId)
+      // Scoped to whoever they are acting as, the way BattlePlan's store view
+      // is. Both sides are checked because the selector offers clubs as well as
+      // stores: a store's packs are the ones held THERE (location_id), but a
+      // club's are the ones it HOSTS (host_location_id), wherever they happen.
+      // Matching only location_id hides every pack a club runs at a venue it
+      // does not own, which is most of them.
+      .filter(p => !storeId
+        || p.location_id === storeId
+        || p.host_location_id === storeId)
       .filter(p => !q || p.name.toLowerCase().includes(q) || (p.game_name ?? '').toLowerCase().includes(q));
   }, [packs, filter, search, storeId]);
 
@@ -162,7 +169,7 @@ export default function HomePage() {
         )}
       </AppNavbar>
 
-      <main className="flex flex-1 min-h-0 items-stretch pt-3 md:pt-9 lg:px-9 w-full">
+      <main className="flex flex-1 min-h-0 items-stretch pt-3 md:pt-9 w-full">
         {/* Below lg the columns scroll horizontally and snap, so a second column
             can be added later without revisiting this. items-stretch is what
             makes the column full height — ColumnShell sizes itself from it. */}
@@ -170,6 +177,7 @@ export default function HomePage() {
           <ScrollColumn
             icon={<Shield className="w-12 h-12 text-primary-500" />}
             title="My Battlepacks"
+            tabLabel="Packs"
             description="Events you've created, and their BattlePacks."
             loading={loading}
             items={visible}
@@ -246,6 +254,7 @@ export default function HomePage() {
       </main>
 
       <AppFooter className="shrink-0" appName="BattlePack" version={__APP_VERSION__} buildDate={__APP_BUILD_DATE__} />
+      <ColumnTabBar />
 
       <NewPackModal
         open={creating}

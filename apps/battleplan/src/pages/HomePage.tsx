@@ -1,12 +1,10 @@
-import { useState, useEffect, useMemo, useRef, type ChangeEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { supabase, AppFooter, Button, Modal, Input, Select, SearchSelect, Checkbox, ArrowRight, UserRounded, Widget2, UpdateModal, useUpdates, MarkdownBody, PaginatedColumn, ScrollColumn, ColumnShell, ColumnHeader, HR, Shield, RichTextEditor, ListCheck, Gallery, Callout, CheckCircle as CheckCircleIcon, CloseCircle, FriendsColumn, useBookingShares, Dropdown, DropdownItem, TrashBinMinimalistic, MenuDots, ProfileModalProvider, HandleLink, Badge, Trophy, COLUMN_ROW, inRegionOf } from '@battleplans/ui';
+import { useState, useEffect, useMemo, useRef, useCallback, type ChangeEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { supabase, AppFooter, Button, Modal, Input, Select, SearchSelect, Checkbox, ArrowRight, UserRounded, Widget2, NewsColumn, PaginatedColumn, ScrollColumn, ColumnShell, ColumnHeader, HR, Shield, RichTextEditor, ListCheck, Gallery, Callout, CheckCircle as CheckCircleIcon, CloseCircle, FriendsColumn, ColumnTabBar, useBookingShares, Dropdown, DropdownItem, TrashBinMinimalistic, MenuDots, ProfileModalProvider, HandleLink, Badge, Trophy, COLUMN_ROW, inRegionOf, OpponentPicker } from '@battleplans/ui';
 import type { IncomingBookingShare } from '@battleplans/ui';
-import type { AppUpdate } from '@battleplans/ui';
 import { BattleItem } from '../components/BattleItem';
 import { BattleGridItem } from '../components/BattleGridItem';
 import { BattleDetailsModal } from '../components/BattleDetailsModal';
-import { OpponentPicker } from '../components/OpponentPicker';
 import { useBattles } from '../hooks/useBattles';
 import { useOpponents, resolveOpponentIds, setBattleOpponents, type SelectedOpponent } from '../hooks/useOpponents';
 import AppNavbar from '../components/AppNavbar';
@@ -40,24 +38,10 @@ const BoxIcon = () => (
   </svg>
 );
 
-const InfoCircleIcon = () => (
-  <svg className="w-12 h-12 text-primary-500" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <circle cx="24" cy="24" r="20" stroke="currentColor" strokeWidth="2.5"/>
-    <path d="M24 22v10" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
-    <circle cx="24" cy="16" r="1.5" fill="currentColor"/>
-  </svg>
-);
-
 const AddCircleIcon = () => (
   <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
     <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.5"/>
     <path d="M8 5v6M5 8h6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-  </svg>
-);
-
-const ArrowRightIcon = () => (
-  <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
 );
 
@@ -88,7 +72,7 @@ interface FoundCustomer {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function NewBookingModal({
-  open, onClose, userId, onCreated, lockedLocationId,
+  open, onClose, userId, onCreated, lockedLocationId, initialLocationId, initialDate,
 }: {
   open: boolean;
   onClose: () => void;
@@ -96,6 +80,10 @@ function NewBookingModal({
   onCreated: () => void;
   /** Opened from the store view: this venue, not switchable. */
   lockedLocationId?: string;
+  /** Opened from a venue's profile page: this venue to start with, switchable. */
+  initialLocationId?: string;
+  /** With initialLocationId: the date to start on (YYYY-MM-DD) — an Opening Hours row. */
+  initialDate?: string;
 }) {
   const [name,       setName]       = useState('');
   const [gameId,     setGameId]     = useState('');
@@ -167,13 +155,22 @@ function NewBookingModal({
     setLocationId(lockedLocationId);
   }, [open, lockedLocationId]);
 
+  // Opened from a venue's profile page: start on that venue, if it's bookable.
+  useEffect(() => {
+    if (!open || locationId || !initialLocationId || lockedLocationId) return;
+    if (!locations.some(l => l.id === initialLocationId)) return;
+    setLocationId(initialLocationId);
+    if (initialDate) setDate(initialDate);
+  }, [open, locationId, initialLocationId, initialDate, locations, lockedLocationId]);
+
   // Pre-select the user's preferred location when the modal opens, unless they've
   // already picked one. Guarded on the location still existing in the list.
   useEffect(() => {
     if (!open || locationId || !preferredLocationId || lockedLocationId) return;
+    if (initialLocationId && locations.some(l => l.id === initialLocationId)) return;
     if (!locations.some(l => l.id === preferredLocationId)) return;
     setLocationId(preferredLocationId);
-  }, [open, locationId, preferredLocationId, locations, lockedLocationId]);
+  }, [open, locationId, preferredLocationId, locations, lockedLocationId, initialLocationId]);
 
   // Losing the right to book for others (by switching venue) must not leave a
   // half-filled customer behind that the submit would still try to use.
@@ -624,7 +621,6 @@ function NewBookingModal({
 //            (5 lines of SM Regular, measured) + button ~38 + three 6px gaps.
 //            Rounded up: a slightly high value costs a little whitespace, a low
 //            one clips the last row.
-const NEWS_ITEM_H     = 230;
 // Suggestion card: 2 border + 26 padding + 40 icon row + 8 gap + ~34 button.
 const SUGGESTION_ITEM_H = 122;
 
@@ -726,8 +722,25 @@ function AcceptedBookingCard({ share, busy, onOpen, onLeave }: {
   );
 }
 
-function BookingCard({ userId }: { userId: string | null }) {
+/** A booking to start from a venue's profile page. */
+interface BookAt { locationId: string; date?: string }
+
+function BookingCard({ userId, bookAt, onBookAtHandled }: {
+  userId: string | null;
+  /** Venue (and maybe date) to open New Booking on — from /app?book=<id>&date=<YYYY-MM-DD>. */
+  bookAt?: BookAt | null;
+  onBookAtHandled?: () => void;
+}) {
+  const [initialLocationId, setInitialLocationId] = useState<string | undefined>(undefined);
+  const [initialDate, setInitialDate] = useState<string | undefined>(undefined);
   const [newBookingOpen, setNewBookingOpen] = useState(false);
+  useEffect(() => {
+    if (!bookAt) return;
+    setInitialLocationId(bookAt.locationId);
+    setInitialDate(bookAt.date);
+    setNewBookingOpen(true);
+    onBookAtHandled?.();
+  }, [bookAt, onBookAtHandled]);
   const [viewing, setViewing] = useState<Booking | null>(null);
   const [invite,  setInvite]  = useState<IncomingBookingShare | null>(null);
   const { bookings, loading, refetch } = useUserBookings(userId);
@@ -745,7 +758,7 @@ function BookingCard({ userId }: { userId: string | null }) {
 
   return (
     <>
-      <ColumnShell>
+      <ColumnShell tabLabel="Bookings">
         <ColumnHeader
           icon={<BoxIcon />}
           title="Your Bookings"
@@ -818,9 +831,11 @@ function BookingCard({ userId }: { userId: string | null }) {
 
       <NewBookingModal
         open={newBookingOpen}
-        onClose={() => setNewBookingOpen(false)}
+        onClose={() => { setNewBookingOpen(false); setInitialLocationId(undefined); setInitialDate(undefined); }}
         userId={userId}
         onCreated={refetch}
+        initialLocationId={initialLocationId}
+        initialDate={initialDate}
       />
 
       <BookingDetailModal
@@ -1154,6 +1169,7 @@ function MyBattlesCard({ userId, refreshSignal = 0 }: { userId: string | null; r
       <ScrollColumn
         icon={<Shield className="w-12 h-12 text-primary-500" />}
         title="Your Battles"
+        tabLabel="Battles"
         description="The games you've played, and how they went."
         toggle={{
           value: view,
@@ -1273,6 +1289,7 @@ function SuggestedBattlesCard({ userId, onLogged }: { userId: string | null; onL
       <PaginatedColumn
         icon={<LightbulbIcon />}
         title="Suggested Battles"
+        tabLabel="Suggested"
         description="Games we think you played, from your bookings. Log them in a tap."
         items={suggestions}
         itemHeight={SUGGESTION_ITEM_H}
@@ -1296,49 +1313,6 @@ function SuggestedBattlesCard({ userId, onLogged }: { userId: string | null; onL
         onCreated={() => { refetch(); onLogged(); }}
       />
     </>
-  );
-}
-
-function NewsCard() {
-  const { updates, loading } = useUpdates('battleplan');
-  const [selected, setSelected] = useState<AppUpdate | null>(null);
-
-  return (
-    <>
-      <PaginatedColumn
-        icon={<InfoCircleIcon />}
-        title="News & Updates"
-        description="Find out what's happening with BattlePlan."
-        items={updates}
-        itemHeight={NEWS_ITEM_H}
-        loading={loading}
-        empty="No updates yet. Check back soon."
-        getKey={u => u.id}
-        renderItem={u => <NewsItem update={u} onRead={() => setSelected(u)} />}
-      />
-
-      <UpdateModal open={!!selected} onClose={() => setSelected(null)} update={selected} />
-    </>
-  );
-}
-
-function NewsItem({ update, onRead }: { update: AppUpdate; onRead: () => void }) {
-  return (
-    <div className="bg-neutral-800 border border-neutral-700 rounded-lg p-[13px] flex flex-col gap-1.5 shadow-md w-full">
-      <h3 className="font-heading text-lg text-white leading-6">{update.title}</h3>
-
-      <hr className="border-neutral-700" />
-
-      <MarkdownBody className="text-sm leading-5 text-white line-clamp-5 overflow-hidden">
-        {update.body ?? ''}
-      </MarkdownBody>
-
-      <div className="flex justify-end">
-        <Button variant="ghost" color="primary" size="sm" rightIcon={<ArrowRightIcon />} onClick={onRead}>
-          Read Update
-        </Button>
-      </div>
-    </div>
   );
 }
 
@@ -1463,6 +1437,7 @@ function TodaysBookingsCard({ bookings, loading, refetch, todayIso, onOpen, onTa
     <ScrollColumn
       icon={<TodayIcon />}
       title="Today's Bookings"
+      tabLabel="Today"
       description={formatDayDate(todayIso)}
       items={rows}
       loading={loading}
@@ -1513,6 +1488,7 @@ function UpcomingBookingsCard({ bookings, loading, refetch, todayIso, onOpen, is
     <ScrollColumn
       icon={<CalendarIcon />}
       title="Upcoming Bookings"
+      tabLabel="Upcoming"
       description="Table bookings from tomorrow onwards."
       items={rows}
       loading={loading}
@@ -1638,6 +1614,7 @@ function MyEventsCard({ userId }: { userId: string | null }) {
     <ScrollColumn
       icon={<Trophy className="w-12 h-12 text-primary-500" />}
       title="Your Events"
+      tabLabel="Events"
       description="BattlePacks you're running."
       items={events}
       loading={loading}
@@ -1672,6 +1649,7 @@ function UpcomingEventsCard({ locationId, userId, kind }: { locationId: string; 
     <ScrollColumn
       icon={<Trophy className="w-12 h-12 text-primary-500" />}
       title="Upcoming Events"
+      tabLabel="Events"
       description={`BattlePacks running at your ${orgNoun(kind)}.`}
       items={events}
       loading={loading}
@@ -1757,7 +1735,7 @@ export default function HomePage() {
   }, []);
 
   // Venues this user is attached to — as an admin, or as staff who work there.
-  const { locations: venueLocations, roles: venueRoles } = useManagedLocations(userId);
+  const { locations: venueLocations, roles: venueRoles, refetch: refetchVenues } = useManagedLocations(userId);
   const hasVenue = venueLocations.length > 0;
 
   // What the navbar picker is pointed at. '' = "Your Profile" (the personal
@@ -1783,6 +1761,25 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venueLocations]);
 
+  // /app?book=<location id> — "Book a table" on a venue's profile page. That
+  // is a personal booking, so a venue person is switched to Your Profile first;
+  // otherwise the store view would replace the column that opens New Booking.
+  // Held here rather than in BookingCard because BookingCard can mount and
+  // unmount while the venue list loads. The parameter is dropped once used so a
+  // refresh or the back button doesn't open it again.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [bookAt, setBookAt] = useState<BookAt | null>(null);
+  useEffect(() => {
+    const id = searchParams.get('book');
+    if (!id) return;
+    // &date= comes from an Opening Hours row; anything malformed is ignored.
+    const date = searchParams.get('date');
+    setBookAt({ locationId: id, date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined });
+    selectVenue('');
+    setSearchParams(p => { p.delete('book'); p.delete('date'); return p; }, { replace: true });
+  }, [searchParams, setSearchParams, selectVenue]);
+  const clearBookAt = useCallback(() => setBookAt(null), []);
+
   // Venue people can switch between their personal view and a single venue.
   // Everyone else only ever has the personal view.
   const viewingStore = hasVenue && selectedVenueId !== '';
@@ -1794,13 +1791,19 @@ export default function HomePage() {
     : venueLocations.some(l => venueRoles[l.id] === 'admin');
 
   // A club and a shop get the same screens; only the standalone words differ.
-  const selectedKind = venueLocations.find(l => l.id === selectedVenueId)?.kind;
+  const selectedVenue = viewingStore ? venueLocations.find(l => l.id === selectedVenueId) : undefined;
+  const selectedKind = selectedVenue?.kind;
 
   return (
     <ProfileModalProvider resolveGameIcon={slug => GAME_ICONS[slug]}>
     <div className="h-dvh overflow-hidden flex flex-col bg-neutral-950">
 
-      <AppNavbar fixed={false} logo={<BattlePlanLogo />}>
+      <AppNavbar
+        fixed={false}
+        logo={<BattlePlanLogo />}
+        venue={selectedVenue ? { ...selectedVenue, slug: selectedVenue.slug ?? null, icon: selectedVenue.icon || null, role: venueRoles[selectedVenue.id] } : null}
+        onVenueSaved={refetchVenues}
+      >
         {/* Shown to everyone attached to a venue, even single-venue ones,
             because the picker is also how they get back to their personal view. */}
         {hasVenue && (
@@ -1815,7 +1818,7 @@ export default function HomePage() {
         )}
       </AppNavbar>
 
-      <main className="flex flex-1 min-h-0 items-stretch pt-3 md:pt-9 lg:px-9 w-full">
+      <main className="flex flex-1 min-h-0 items-stretch pt-3 md:pt-9 w-full">
         <div className={`${COLUMN_ROW} py-2 lg:py-0`}>
           {viewingStore ? (
             <>
@@ -1827,7 +1830,7 @@ export default function HomePage() {
             </>
           ) : (
             <>
-              <BookingCard userId={userId} />
+              <BookingCard userId={userId} bookAt={bookAt} onBookAtHandled={clearBookAt} />
               {/* Renders nothing unless this person has been nominated as an
                   organiser somewhere. */}
               <MyEventsCard userId={userId} />
@@ -1839,11 +1842,12 @@ export default function HomePage() {
               <FriendsColumn resolveGameIcon={slug => GAME_ICONS[slug]} />
             </>
           )}
-          <NewsCard />
+          <NewsColumn app="battleplan" appName="BattlePlan" />
         </div>
       </main>
 
       <AppFooter className="shrink-0" appName="BattlePlan" version={__APP_VERSION__} buildDate={__APP_BUILD_DATE__} />
+      <ColumnTabBar />
 
     </div>
     </ProfileModalProvider>

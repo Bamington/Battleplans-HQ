@@ -61,7 +61,15 @@ export type ScheduleKind = 'round' | 'break' | 'event';
 export interface Pack {
   id: string;
   name: string;
-  game_id: string;
+  /**
+   * The game this event runs, or null when it is deliberately game-agnostic.
+   *
+   * NULL IS A CHOICE, not a missing value — a narrative campaign that welcomes
+   * any ruleset, a club night that plays whatever people bring. The create flow
+   * offers it explicitly rather than letting the field be skipped, so a pack
+   * with no game says so on purpose.
+   */
+  game_id: string | null;
   location_id: string | null;
   /** The club running it, when a club is. Distinct from location_id. */
   host_location_id: string | null;
@@ -409,8 +417,19 @@ export interface RecurrenceFields {
  */
 export async function createPack(fields: {
   name: string;
-  gameId: string;
+  /** Null means the event is deliberately game-agnostic. */
+  gameId: string | null;
+  /** Where it happens. Null for an event with no address — then a host is required. */
   locationId?: string | null;
+  /**
+   * The club running it.
+   *
+   * Settable AT CREATION now, not only afterwards in Event Basics, because it
+   * is what makes a venue-less pack legal: the database requires a pack to
+   * name a venue or a club (battlepacks_has_an_organisation), and it is the
+   * club's admins who can edit one that names no venue.
+   */
+  hostLocationId?: string | null;
   description?: string | null;
   format?: string | null;
   /** Omitted means the column's default, 'one-day'. */
@@ -452,8 +471,9 @@ export async function createPack(fields: {
     .from('battlepacks')
     .insert({
       name: fields.name.trim(),
-      game_id: fields.gameId,
+      game_id: fields.gameId || null,
       location_id: fields.locationId || null,
+      host_location_id: fields.hostLocationId || null,
       description: fields.description?.trim() || null,
       format: fields.format?.trim() || null,
       ...(fields.timeline ? { timeline: fields.timeline } : {}),
@@ -543,9 +563,68 @@ export function shapeForTimeline(timeline: PackTimeline): ScheduleShape {
  */
 export function recentIdsFrom(packs: PackSummary[]): { games: string[]; venues: string[] } {
   const byNewest = [...packs].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const games  = [...new Set(byNewest.map(p => p.game_id))];
+  // A game-agnostic pack contributes nothing here: there is no game in it to
+  // offer back as a recent one.
+  const games  = [...new Set(byNewest.map(p => p.game_id).filter((id): id is string => !!id))];
   const venues = [...new Set(byNewest.map(p => p.location_id).filter((id): id is string => !!id))];
   return { games, venues };
+}
+
+// ── Event admins ────────────────────────────────────────────────────────────
+//
+// People named on ONE pack who may edit it, on top of the venue's admins, the
+// venue's organisers and the hosting club's — see 20261130010000. The point is
+// the event nobody's organisation owns: an individual running something with a
+// club, at no venue.
+//
+// Everything here goes through a SECURITY DEFINER function rather than the
+// table, for the same reason the friends system does: the app has no read over
+// `user_profiles`, so a username can only be resolved behind the door.
+
+export interface PackAdmin {
+  user_id: string;
+  handle: string;
+  /** Bucket object key, not a URL — resolve with avatarUrl() at render time. */
+  avatar_path: string | null;
+  added_at: string;
+}
+
+/** Who is named on this pack. Empty for anyone who cannot edit it. */
+export async function listPackAdmins(packId: string): Promise<PackAdmin[]> {
+  const { data, error } = await supabase.rpc('battlepack_admin_list', { pack: packId });
+  if (error) throw error;
+  return (data ?? []) as PackAdmin[];
+}
+
+/**
+ * Name someone on this pack, by username.
+ *
+ * Adding a person who could already edit it through their venue or club is NOT
+ * an error — it is how they keep the pack if they later leave that
+ * organisation, which is the whole point of naming a person rather than a
+ * shop. The database treats a repeat add as a no-op.
+ */
+export async function addPackAdmin(packId: string, handle: string): Promise<void> {
+  const { error } = await supabase.rpc('battlepack_add_admin', {
+    pack: packId,
+    target_handle: handle.trim().replace(/^@/, ''),
+  });
+  if (error) throw error;
+}
+
+/**
+ * Take someone off the list.
+ *
+ * Only ever removes a row from `battlepack_admins`, so it cannot revoke rights
+ * that come from a venue or a club — those do not live in this table.
+ */
+export async function removePackAdmin(packId: string, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from('battlepack_admins')
+    .delete()
+    .eq('pack_id', packId)
+    .eq('user_id', userId);
+  if (error) throw error;
 }
 
 export async function updatePack(id: string, patch: Partial<Pack>): Promise<void> {

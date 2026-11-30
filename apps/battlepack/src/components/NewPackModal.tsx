@@ -25,13 +25,13 @@ import {
 } from '@battleplans/ui';
 import type { PendingBanner } from '@battleplans/ui';
 import {
-  buildSchedule, createPack, listGames, listPacks,
+  buildSchedule, createPack, listGames, listPacks, listMyClubs,
   recentIdsFrom, minutesToTime, savePackBanner,
 } from '../lib/packs';
 import { describeRecurrence, shortDate, weekOfMonthOf, weekdayNameOf } from '../lib/recurrence';
 import { ROUND_LENGTH_WEEKS, addDays, weeksLabel } from '../lib/leagues';
 import { BANNER_MIN_ASPECT } from './PackDocument';
-import { gameOptions, venueOptions } from '../lib/pickerOptions';
+import { gameOptionsWithAny, venueOptions } from '../lib/pickerOptions';
 import type {
   GameOption, LocationOption, PackRecurrence, PackTimeline, RecurrenceFields,
 } from '../lib/packs';
@@ -73,6 +73,12 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
   const [name,        setName]        = useState('');
   const [gameId,      setGameId]      = useState('');
   const [locationId,  setLocationId]  = useState('');
+  // The club running it. Asked for HERE as well as in Event Basics, because a
+  // pack with no venue is only legal if it names one — the database requires
+  // a venue or a club, and it is the club's admins who can edit a venue-less
+  // pack. Empty is fine as long as a venue is chosen.
+  const [hostId,      setHostId]      = useState('');
+  const [clubs,       setClubs]       = useState<LocationOption[]>([]);
   const [format,      setFormat]      = useState('');
   const [description, setDescription] = useState('');
   // undefined until the organiser crops one. Held rather than uploaded — see
@@ -121,6 +127,8 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
     setName(''); setGameId(''); setDescription(''); setFormat(''); setBanner(undefined);
     // Pre-select the store being acted as, or the only one they have.
     setLocationId(defaultStoreId || (stores.length === 1 ? stores[0].id : ''));
+    setHostId('');
+    listMyClubs().then(setClubs).catch(() => {});
     setTimeline('one-day'); setStartDate(''); setStartTime('10:00');
     setRepeats('none'); setUntilDate('');
     setRounds(3); setRoundHours(2); setRoundMins(0); setBreakMinutes(10);
@@ -133,7 +141,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const gameOpts  = useMemo(() => gameOptions(games, recent.games),    [games, recent.games]);
+  const gameOpts  = useMemo(() => gameOptionsWithAny(games, recent.games), [games, recent.games]);
   const venueOpts = useMemo(() => venueOptions(stores, recent.venues), [stores, recent.venues]);
 
   const preview = useMemo(
@@ -173,7 +181,14 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
     };
   }, [repeats, startDate, untilDate, timeline]);
 
-  const step1Valid = name.trim().length > 0 && gameId !== '' && locationId !== '';
+  // The game is NOT required: an empty gameId is the "Any game system" row,
+  // which is a real answer. The picker makes that visible, so an empty field
+  // here means chosen-agnostic rather than not-yet-answered.
+  // A VENUE OR A CLUB, not necessarily both — the invariant the database
+  // states as battlepacks_has_an_organisation. Neither leaves a pack nobody
+  // can edit, since edit rights come from the organisation and never from the
+  // creator; both is the ordinary case, a club running an event at a shop.
+  const step1Valid = name.trim().length > 0 && (locationId !== '' || hostId !== '');
 
   /** A league is the one shape that measures in weeks and keeps no clock. */
   const league = timeline === 'league';
@@ -220,7 +235,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
       // The dates go to day one's SEGMENT, which createPack does — the pack's
       // own date columns are a cache the database recomputes from the days.
       const pack = await createPack({
-        name, gameId, locationId, description, format, timeline,
+        name, gameId, locationId, hostLocationId: hostId, description, format, timeline,
         startsOn: startDate || null,
         // A league keeps no clock: players arrange their own games inside a
         // round, so there is no time of day for one to start at.
@@ -288,28 +303,48 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
 
             <SearchSelect
               label="Game"
-              required
               placeholder="Choose a game"
               searchPlaceholder="Search games…"
               emptyLabel="No games match that."
               value={gameId}
               onChange={setGameId}
               options={gameOpts}
-              helperText="This cannot be changed later — it decides which categories your pack starts with."
+              helperText={gameId
+                ? 'This cannot be changed later.'
+                : 'Any game system — for a campaign or club night that welcomes more than one. This cannot be changed later.'}
             />
+
+            {/* Above Location, because it answers the earlier question: whose
+                event is this, before where it happens. Same order Event Basics
+                uses. Only shown when there is a club to choose — someone who
+                runs none would get a field whose only answer is None. */}
+            {clubs.length > 0 && (
+              <SearchSelect
+                label="Host"
+                placeholder="None"
+                searchPlaceholder="Search clubs…"
+                emptyLabel="No clubs match that."
+                value={hostId}
+                onChange={setHostId}
+                options={[{ value: '', label: 'None' }, ...venueOptions(clubs)]}
+                helperText="The club running this event. Its admins can edit the pack, and its name appears under the title."
+              />
+            )}
 
             <SearchSelect
               label="Location"
-              required
-              placeholder="Choose a location"
+              placeholder={hostId ? 'None — no fixed venue' : 'Choose a location'}
               searchPlaceholder="Search venues…"
               emptyLabel="No venues match that."
               value={locationId}
               onChange={setLocationId}
               /* Only stores this user administers — anything else would be an
-                 option the database refuses. */
-              options={venueOpts}
-              helperText="Only the stores you administer. Every admin of this store will be able to edit the pack."
+                 option the database refuses. A "None" row only when a host is
+                 set, because that is the only time no venue is legal. */
+              options={hostId ? [{ value: '', label: 'No fixed venue' }, ...venueOpts] : venueOpts}
+              helperText={hostId
+                ? 'Where it happens. Leave it as No fixed venue for an event played wherever players are — a campaign, or a club night that moves around.'
+                : 'Only the stores you administer. Every admin of this store will be able to edit the pack.'}
             />
 
             {/* Sits with the other facts rather than after the blurb: it is the

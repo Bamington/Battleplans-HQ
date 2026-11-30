@@ -17,6 +17,7 @@
  * - /app/packs                     → Manage packs (placeholder until built)
  * - /app/packs/new                 → Create pack (placeholder; in-app flow uses a modal)
  * - /app/packs/:packId/edit        → Pack editor
+ * - /app/deck/:slug                → Open a deck (custom builder or generic List Builder)
  * - /app/builder/blood-bowl        → Blood Bowl card builder
  * - /app/builder/halo-flashpoint   → Halo Flashpoint card builder
  * - /app/builder/kill-team         → Kill Team card builder
@@ -38,6 +39,7 @@ import CardBuilderRyg from './pages/CardBuilderRyg';
 import CardBuilderSept from './pages/CardBuilderSept';
 import CardBuilderGod from './pages/CardBuilderGod';
 import PrintDeck from './pages/PrintDeck';
+import DeckPage from './pages/DeckPage';
 import Login from './pages/Login';
 import AppHome from './pages/AppHome';
 import PacksPlaceholder from './pages/PacksPlaceholder';
@@ -46,9 +48,10 @@ import PackEditor from './pages/PackEditor';
 import AdminTools from './pages/AdminTools';
 import ManageUsers from './pages/ManageUsers';
 import ManageGames from './pages/ManageGames';
+import ManageGameTracking from './pages/ManageGameTracking';
 import ManagePacks from './pages/ManagePacks';
 import ManageUpdates from './pages/ManageUpdates';
-import { AdminRoute, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
+import { AdminRoute, ProfilePage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
 
 // ── Root redirect ─────────────────────────────────────────────────────────
 // Checks auth state and sends the user to /login or /app accordingly.
@@ -119,6 +122,9 @@ function App() {
              /app route lives inside them. ── */}
         {appRoutes()}
 
+        {/* ── Someone's profile, at /@username (public, like every app's). ── */}
+        <Route path="/:profile" element={<ProfilePage appName="BattleCards" />} />
+
       </Routes>
     </BrowserRouter>
   );
@@ -150,6 +156,7 @@ export function appRoutes() {
           <Route path="/app/admin"        element={<AdminRoute><AdminTools /></AdminRoute>} />
           <Route path="/app/admin/users"  element={<AdminRoute><ManageUsers /></AdminRoute>} />
           <Route path="/app/admin/games"  element={<AdminRoute><ManageGames /></AdminRoute>} />
+          <Route path="/app/admin/games/:gameId/tracking" element={<AdminRoute><ManageGameTracking /></AdminRoute>} />
           <Route path="/app/admin/packs"  element={<AdminRoute><ManagePacks /></AdminRoute>} />
           <Route path="/app/admin/updates" element={<AdminRoute><ManageUpdates /></AdminRoute>} />
 
@@ -157,6 +164,9 @@ export function appRoutes() {
           <Route path="/app/packs"               element={<PacksPlaceholder mode="manage" />} />
           <Route path="/app/packs/new"           element={<PacksPlaceholder mode="create" />} />
           <Route path="/app/packs/:packId/edit"  element={<PackEditor />} />
+
+        {/* ── Deck — custom builder if the game has one, else generic List Builder ── */}
+        <Route path="/app/deck/:slug" element={<DeckPage />} />
 
           {/* ── Card Builder — Blood Bowl ── */}
           <Route path="/app/builder/blood-bowl" element={<CardBuilderBloodBowl />} />

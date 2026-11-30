@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Sheet, Button } from '@battleplans/ui';
 import { Section, Accordion, DateRange, Chip, GameMultiSelect } from './filterControls';
-import { useOwnedGames, useAvailableYears, EMPTY_MODEL_FILTERS, activeModelFilterCount } from '../hooks/useCollection';
+import { useOwnedGames, useAvailableYears, EMPTY_MODEL_FILTERS, activeModelFilterCount, MODEL_SORTS, OWN_PHOTO_OPTIONS } from '../hooks/useCollection';
 import type { ModelFilters, ModelStatus } from '../hooks/useCollection';
 
 const STATUSES: { value: ModelStatus; label: string }[] = [
@@ -69,16 +69,48 @@ export function ModelFilterSheet({ open, onClose, userId, value, onApply }: {
       }
     >
       <div className="px-5 pt-5 pb-1 shrink-0">
-        <h2 className="font-heading text-xl text-white">Filter Models</h2>
+        <h2 className="font-heading text-xl text-white">Sort &amp; Filter Models</h2>
       </div>
 
       <div className="px-5 py-4 lg:overflow-y-auto lg:flex-1 lg:min-h-0 flex flex-col gap-6">
+        <Section title="Sort By" active={draft.sort !== 'added_desc'} onReset={() => setDraft(d => ({ ...d, sort: 'added_desc' }))}>
+          <div className="flex flex-wrap gap-2">
+            {MODEL_SORTS.map(s => (
+              <Chip key={s.value} label={s.label} selected={draft.sort === s.value} onClick={() => setDraft(d => ({ ...d, sort: s.value }))} />
+            ))}
+          </div>
+        </Section>
+
+        <hr className="border-neutral-800" />
+
         <Section title="Painted Status" active={draft.statuses.length > 0} onReset={() => setDraft(d => ({ ...d, statuses: [] }))}>
           <div className="flex flex-wrap gap-2">
             {STATUSES.map(s => (
               <Chip key={s.value} label={s.label} selected={draft.statuses.includes(s.value)} onClick={() => toggleStatus(s.value)} />
             ))}
           </div>
+        </Section>
+
+        <hr className="border-neutral-800" />
+
+        <Section title="Your Photos" active={draft.photo !== null} onReset={() => setDraft(d => ({ ...d, photo: null }))}>
+          <div className="flex flex-wrap gap-2">
+            {OWN_PHOTO_OPTIONS.map(o => (
+              <Chip key={o.value} label={o.label} selected={draft.photo === o.value}
+                onClick={() => setDraft(d => ({ ...d, photo: d.photo === o.value ? null : o.value }))} />
+            ))}
+          </div>
+          <p className="font-body text-xs text-neutral-500 pt-2">Only photos you uploaded count — not ones found with the photo search.</p>
+        </Section>
+
+        <hr className="border-neutral-800" />
+
+        <Section title="Shared With Me" active={!!draft.hideShared} onReset={() => setDraft(d => ({ ...d, hideShared: false }))}>
+          <div className="flex flex-wrap gap-2">
+            <Chip label="Show" selected={!draft.hideShared} onClick={() => setDraft(d => ({ ...d, hideShared: false }))} />
+            <Chip label="Hide" selected={!!draft.hideShared} onClick={() => setDraft(d => ({ ...d, hideShared: true }))} />
+          </div>
+          <p className="font-body text-xs text-neutral-500 pt-2">Friends' models you painted for them, or they painted for you.</p>
         </Section>
 
         <hr className="border-neutral-800" />

@@ -15,9 +15,22 @@ from the app:
 
 What is already decided and should be kept to:
 
-- **The game is fixed when a pack is created** and cannot be changed afterwards,
-  because the game-specific mandatory categories resolve exactly once, at
-  creation.
+- **The game is fixed when a pack is created** and cannot be changed afterwards.
+  The reason given here used to be that the game-specific mandatory categories
+  resolve exactly once — but EVERY entry in `CATEGORY_REGISTRY` carries
+  `gameId: null`, so that filter has never matched anything and nothing about
+  the category set actually depends on the game. Immutability stays because
+  changing the game under a published event would be a lie to its readers, not
+  because the registry needs it.
+- **A pack may have NO game**, and null is a CHOICE rather than a gap: a
+  narrative campaign that welcomes any ruleset, a club night that plays
+  whatever people bring. The create flow offers "Any game system" as a row in
+  the picker, above the recents, so an empty field means chosen-agnostic rather
+  than unanswered. Three states have to be told apart wherever the game is
+  shown — a game, a chosen-agnostic pack (`game_id` null), and a `game_id`
+  the catalogue did not return, which is the only real "Unknown game".
+  A game-agnostic pack has no artwork to fall back on, so it shows no banner
+  unless the organiser uploads one.
 - **The editor lives at `/app/<packId>/edit`** — keyed by row id, so it is
   stable, works for drafts with no slug, and survives the slug being set.
 - **On a phone, selecting is navigating — and that is BattlePack's rule, not
@@ -40,7 +53,10 @@ What is already decided and should be kept to:
   `App.tsx`, the database trigger's reserved list, and the rewrite in
   [vercel.json](vercel.json) that sends slugs to the social-preview function.
   Miss the last one and that route is served the preview function instead of
-  the app.
+  the app. `/@username` (a user's profile) shares the same root: `SlugRoute` in
+  `App.tsx` sends anything starting with `@` to `ProfilePage`, and the rewrite
+  skips `@`. No slug can collide, since the trigger only allows letters, digits
+  and hyphens.
 - **The social preview is server-rendered by [api/og.ts](api/og.ts).** No
   crawler runs JavaScript, so for a SPA the tags have to be in the HTML on
   arrival — `vercel.json` rewrites `/<slug>` to an edge function that looks the
@@ -138,6 +154,39 @@ per-venue gate, which is why the grant alone changes nothing.
 The same `location_apps` row also decides whether that venue sees BattlePlan's
 Upcoming Events column — deliberately one switch, so a shop can never have the
 column without the app or the reverse.
+
+**A pack names a VENUE OR A CLUB, and may name only one.** `location_id` is
+nullable (20261130020000) so an event with no address is expressible — a
+campaign played across its players' own tables, a club night that moves around
+— but `battlepacks_has_an_organisation` requires one of the two to be set.
+That is not tidiness: edit rights come from the organisation and never from
+whoever created the pack, so a pack naming neither is editable by nobody, and
+Event Basics could orphan one with a single keystroke. Both pickers therefore
+withhold their "none" option when they are the last one standing
+(`onlyOrganisation` in EventBasicsForm). A venue-less pack holds no tables and
+never appears in BattlePlan's Upcoming Events column, both of which are correct
+rather than gaps. A pack with NEITHER a venue nor a club is still refused: it
+would have to be editable by its creator, which reverses the "no owner clause"
+decision rather than extending it.
+
+**A pack can also name PEOPLE** (`battlepack_admins`, 20261130010000), which is
+the one edit right that is not derived from an organisation — and the only one
+that works for an event nobody's organisation owns: an individual running
+something with a club, at no venue. Three things about it:
+
+- **It is additive and revokes nothing.** A venue's admins and a hosting club's
+  keep their rights whatever is in the table, so removing someone from the list
+  cannot take away access that came from their shop.
+- **`can_edit_battlepack` is NOT the only gate**, and this is the trap. UPDATE
+  and DELETE call it, so they follow a new branch automatically. The SELECT
+  policy INLINES the same tests instead of calling it — teaching only the
+  function gives an event admin the right to edit a pack they cannot read,
+  which fails as a blank editor rather than a permission error. Both were
+  changed together, and both have to be next time.
+- **No acceptance step, and every admin is equal.** A row IS the grant, the way
+  a venue adds staff; and an event admin can publish, delete, and add or remove
+  other event admins. A list only its creator may extend is the same single
+  point of failure one step along.
 
 Row-level access is WIDER than the app gate and that is intended: a venue's
 admins and staff can read `battlepacks` at their venue whether or not

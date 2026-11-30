@@ -53,6 +53,8 @@ import { ImageEditor } from '../components/ImageEditor';
 import { GamePicker } from '../components/GamePicker';
 import { CollectionPicker } from '../components/CollectionPicker';
 import { AddCollectionModal } from '../components/AddCollectionModal';
+import { SuggestionRow, SuggestContentsModal } from '../components/SuggestContentsModal';
+import type { Suggestion } from '../components/SuggestContentsModal';
 import { AddModelModal } from '../components/AddModelModal';
 import { AddModelsToCollectionModal } from '../components/AddModelsToCollectionModal';
 import { AddPaintRecipeModal } from '../components/AddPaintRecipeModal';
@@ -65,10 +67,27 @@ import { EditPaintModal } from '../components/EditPaintModal';
 import { EditRecipeModal } from '../components/EditRecipeModal';
 import { Section, Accordion, Chip, DateRange, GameMultiSelect } from '../components/filterControls';
 import { PickRow, ExistingPaintPicker, CloseIcon, CheckIcon, ChevronIcon } from '../components/paintPickerBits';
-import { EMPTY_MODEL_FILTERS, EMPTY_COLLECTION_FILTERS } from '../hooks/useCollection';
+import { EMPTY_MODEL_FILTERS, EMPTY_COLLECTION_FILTERS, EMPTY_RECIPE_FILTERS } from '../hooks/useCollection';
 import type {
-  CollectionBox, CollectionModel, ModelFilters, CollectionFilters, PaintRef, ModelRecipeGroup,
+  CollectionBox, CollectionModel, ModelFilters, CollectionFilters, PaintRef, ModelRecipeGroup, RecipeSummary, RecipeFilters,
 } from '../hooks/useCollection';
+import { RecipeFilterSheet } from '../components/RecipeFilterSheet';
+import { RecipeItem, RecipeGridItem, RecipeCardBody } from '../components/RecipeItem';
+import { PhotoFinder } from '../components/PhotoFinder';
+import { ShoppingListItem } from '../components/ShoppingListItem';
+import { DeskItem } from '../components/DeskItem';
+import { AddToDeskModal } from '../components/AddToDeskModal';
+import { MarkPaintedModal } from '../components/MarkPaintedModal';
+import { ShareModal } from '../components/ShareModal';
+import { PainterField } from '../components/PainterField';
+import { Switch } from '../components/Switch';
+import { FriendModelModal } from '../components/FriendModelModal';
+import { PAINTED_BY_ME, painterLine, type PainterValue } from '../lib/painters';
+import type { FriendModelPayload } from '../lib/sharing';
+import type { Opponent } from '@battleplans/ui';
+import { ShoppingItemModal } from '../components/ShoppingItemModal';
+import type { ShoppingItem } from '../hooks/useShoppingList';
+import type { PendingPhoto, WebImage } from '../lib/imageSearch';
 import type { PaintPack, LibraryPaint } from '../hooks/usePaintPacks';
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -127,6 +146,38 @@ const DEMO_MODEL: CollectionModel = {
   images: [PHOTO_A, PHOTO_B],
   game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' },
   boxName: 'Leviathan Box Set',
+  onDesk: false,
+  startedPaintingDate: '2026-09-01',
+};
+
+const DEMO_MODEL_SHARED_FOR: CollectionModel = {
+  id: 'm-s1', name: 'Ork Warboss', status: 'Painted', count: 1, images: [PHOTO_B],
+  game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, boxName: null, onDesk: false, startedPaintingDate: null,
+  shared: { ownerId: 'u-2', direction: 'painted_by_viewer', ownerName: 'Priya' },
+};
+
+const DEMO_MODEL_SHARED_BY: CollectionModel = {
+  ...DEMO_MODEL_SHARED_FOR, id: 'm-s2', name: 'Blood Bowl Lineman', status: 'Partially Painted', images: [],
+  game: { name: 'Blood Bowl', slug: 'blood-bowl' },
+  shared: { ownerId: 'u-3', direction: 'painted_for_viewer', ownerName: '@sam' },
+};
+
+const DEMO_PEOPLE: Opponent[] = [
+  { id: 'op-1', name: 'Marcus' },
+  { id: 'op-2', name: 'Priya', linkedUserId: 'u-2', isFriend: true },
+  { id: null,   name: 'Jordan', linkedUserId: 'u-4', isFriend: true },
+];
+
+const DEMO_FRIEND_MODEL: FriendModelPayload = {
+  direction: 'painted_by_viewer',
+  owner: { id: 'u-2', handle: 'priya', avatar_path: null },
+  item: {
+    id: 'm-s1', name: 'Ork Warboss', status: 'Painted', count: 1, painted_date: '2026-10-30',
+    started_painting_date: '2026-10-02', on_desk: false, painting_notes: 'Glazed the skin twice.',
+    lore_name: null, lore_description: null, image_path: null, game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' },
+    images: [], recipes: [], direct_paints: [], included_in: [],
+    painted_by_me: false, painter_name: 'Bam', painted_for_name: null,
+  },
 };
 
 const DEMO_MODEL_WIP: CollectionModel = {
@@ -137,6 +188,8 @@ const DEMO_MODEL_WIP: CollectionModel = {
   images: [PHOTO_B],
   game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' },
   boxName: 'Leviathan Box Set',
+  onDesk: true,
+  startedPaintingDate: '2026-10-02',
 };
 
 const DEMO_MODEL_BARE: CollectionModel = {
@@ -147,7 +200,18 @@ const DEMO_MODEL_BARE: CollectionModel = {
   images: [],
   game: null,
   boxName: null,
+  onDesk: false,
+  startedPaintingDate: null,
 };
+
+/** Desk models at different stages: a fresh one, one primed, one at the last
+ *  step (Partially Painted — only Mark Painted left). */
+const DEMO_DESK: CollectionModel[] = [
+  { ...DEMO_MODEL_WIP, id: 'd-3' },
+  { ...DEMO_MODEL_BARE, id: 'd-2', name: 'Kill Team Kommandos', status: 'Primed', images: [PHOTO_A],
+    game: { name: 'Kill Team', slug: 'kill-team' }, onDesk: true, startedPaintingDate: '2026-10-08' },
+  { ...DEMO_MODEL_BARE, id: 'd-1', onDesk: true, startedPaintingDate: '2026-10-12' },
+];
 
 const DEMO_PAINTS: LibraryPaint[] = [
   { id: 1, name: 'Macragge Blue',    brand: 'Citadel', sub_brand: 'Base',  type: 'Base',   swatch: '#0d407f' },
@@ -176,7 +240,38 @@ const DEMO_RECIPE: ModelRecipeGroup = {
     DEMO_PAINT_REF,
     { hobbyItemId: 3, name: 'Nuln Oil', brand: 'Citadel', type: 'Paint', swatch: '#14100e', note: 'Recess shade', ownerId: null },
   ],
+  images: [PHOTO_A],
 };
+
+/** Recipes as listed in the Recipes column: with photos and in use, a long
+ *  paint list that overflows the swatch row, and a bare new recipe. */
+const DEMO_RECIPE_SUMMARY: RecipeSummary = { ...DEMO_RECIPE, images: [PHOTO_A, PHOTO_B], modelCount: 3, createdAt: '2026-10-01T00:00:00Z' };
+const DEMO_RECIPE_LONG: RecipeSummary = {
+  id: 'rc-2',
+  name: 'Blood Angels Red',
+  description: 'Mephiston base, Carroburg wash, Evil Sunz layer, Wild Rider edge.',
+  paints: ['#960c0c', '#4a1010', '#b81d1d', '#e0402a', '#f07a4a', '#ffd0a0', '#14100e', '#2b2b2b', '#c9c9c9', '#ffffff']
+    .map((swatch, i) => ({ hobbyItemId: 100 + i, name: `Paint ${i + 1}`, brand: 'Citadel', type: 'Paint', swatch, note: null, ownerId: null })),
+  images: [],
+  modelCount: 1,
+  createdAt: '2026-09-20T00:00:00Z',
+};
+const DEMO_RECIPE_EMPTY: RecipeSummary = {
+  id: 'rc-3', name: 'Weathered Bone', description: null, paints: [], images: [], modelCount: 0,
+  createdAt: '2026-10-10T00:00:00Z',
+};
+
+/** Shopping list items: plain, with notes + photo, and bought. */
+const DEMO_SHOPPING: ShoppingItem[] = [
+  { id: 'sh-1', title: 'Nuln Oil', category: 'paint', notes: null, imageUrl: null, bought: false, boughtAt: null, createdAt: '2026-10-08T00:00:00Z' },
+  { id: 'sh-2', title: 'Leviathan Box Set', category: 'model', notes: 'Check the local store first — they had it for $20 less last month.', imageUrl: PHOTO_A, bought: false, boughtAt: null, createdAt: '2026-10-07T00:00:00Z' },
+  { id: 'sh-3', title: 'Super glue', category: 'other', notes: 'The thin one', imageUrl: null, bought: true, boughtAt: '2026-10-08T01:00:00Z', createdAt: '2026-10-01T00:00:00Z' },
+];
+
+/** Web results as the image-search function returns them. */
+const DEMO_WEB_RESULTS: WebImage[] = [PHOTO_A, PHOTO_B, PHOTO_A, PHOTO_B, PHOTO_A, PHOTO_B].map((url, i) => ({
+  thumbnail: url, image: `${url}&r=${i}`, title: `Result ${i + 1}`, source: i % 2 ? 'warhammer.com' : 'ebay.co.uk', width: 600, height: 600,
+}));
 
 const DEMO_PACK: PaintPack = {
   id: 'pk-1',
@@ -205,10 +300,24 @@ const DEMO_PACK_ADDED: PaintPack = {
 // ── Local nav ────────────────────────────────────────────────────────────────
 
 /** Sidebar entries for this app's own sections, appended after the shared ones. */
+const DEMO_SUGGESTIONS: Suggestion[] = [
+  { key: 'a', name: 'RX-78-2 Gundam', count: 1, selected: true, existing: null, useExisting: false },
+  { key: 'b', name: 'Zaku II', count: 2, selected: false, existing: null, useExisting: false },
+  { key: 'c', name: 'Char’s Zaku II', count: 1, selected: true, existing: { id: 'm1', name: 'Char’s Zaku II' }, useExisting: true },
+  { key: 'd', name: 'Guncannon', count: 1, selected: true, existing: { id: 'm2', name: 'Guncannon' }, useExisting: false },
+  { key: 'manual', name: '', count: 1, selected: true, existing: null, useExisting: false },
+];
+
 const LOCAL_NAV: GalleryNavItem[] = [
   { href: '#nav-navbar',              label: 'Navbar',                icon: <Widget2 className="w-5 h-5" /> },
   { href: '#nav-box-item',            label: 'Box Item',              icon: <Bookmark className="w-5 h-5" /> },
   { href: '#nav-model-item',          label: 'Model Item',            icon: <Shield className="w-5 h-5" /> },
+  { href: '#nav-painter-field',       label: 'Painter Field',         icon: <Pen2 className="w-5 h-5" /> },
+  { href: '#nav-friend-model',        label: 'Friend Model',          icon: <Bookmark className="w-5 h-5" /> },
+  { href: '#nav-recipe-item',         label: 'Recipe Item',           icon: <Clipboard className="w-5 h-5" /> },
+  { href: '#nav-shopping-list',       label: 'Shopping List',         icon: <ListCheck className="w-5 h-5" /> },
+  { href: '#nav-painting-desk',       label: 'Painting Desk',         icon: <Pen2 className="w-5 h-5" /> },
+  { href: '#nav-share-modal',         label: 'Share Modal',           icon: <AddCircle className="w-5 h-5" /> },
   { href: '#nav-collection-thumb',    label: 'Collection Thumb',      icon: <Gallery className="w-5 h-5" /> },
   { href: '#nav-paint-item',          label: 'Paint Item',            icon: <ListCheck className="w-5 h-5" /> },
   { href: '#nav-paint-pack-item',     label: 'Paint Pack Item',       icon: <ListCheck className="w-5 h-5" /> },
@@ -221,6 +330,8 @@ const LOCAL_NAV: GalleryNavItem[] = [
   { href: '#nav-paint-picker-bits',   label: 'Paint Picker Bits',     icon: <Clipboard className="w-5 h-5" /> },
   { href: '#nav-pickers',             label: 'Game & Collection Pickers', icon: <Clipboard className="w-5 h-5" /> },
   { href: '#nav-image-editor',        label: 'Image Editor',          icon: <Pen2 className="w-5 h-5" /> },
+  { href: '#nav-photo-finder',        label: 'Photo Finder',          icon: <Gallery className="w-5 h-5" /> },
+  { href: '#nav-suggest-contents',    label: 'Suggest Contents',      icon: <ListCheck className="w-5 h-5" /> },
   { href: '#nav-add-modals',          label: 'Add Modals',            icon: <AddCircle className="w-5 h-5" /> },
   { href: '#nav-detail-modals',       label: 'Detail Modals',         icon: <Bookmark className="w-5 h-5" /> },
   { href: '#nav-edit-modals',         label: 'Edit Modals',           icon: <Pen2 className="w-5 h-5" /> },
@@ -229,6 +340,10 @@ const LOCAL_NAV: GalleryNavItem[] = [
 // ── Gallery page ─────────────────────────────────────────────────────────────
 
 const ComponentGallery = () => {
+  const [painter,        setPainter]        = useState<PainterValue>(PAINTED_BY_ME);
+  const [friendModelOpen,setFriendModelOpen]= useState(false);
+  const [suggestions,    setSuggestions]    = useState<Suggestion[]>(DEMO_SUGGESTIONS);
+  const [suggestOpen,    setSuggestOpen]    = useState(false);
   const [packDetail,     setPackDetail]     = useState<PaintPack | null>(null);
   const [packFilterOpen, setPackFilterOpen] = useState(false);
   const [packBrands,     setPackBrands]     = useState<string[]>([]);
@@ -236,6 +351,8 @@ const ComponentGallery = () => {
   const [modelFilterOpen,setModelFilterOpen]= useState(false);
   const [collFilters,    setCollFilters]    = useState<CollectionFilters>(EMPTY_COLLECTION_FILTERS);
   const [collFilterOpen, setCollFilterOpen] = useState(false);
+  const [recipeFilters,  setRecipeFilters]  = useState<RecipeFilters>(EMPTY_RECIPE_FILTERS);
+  const [recipeFilterOpen, setRecipeFilterOpen] = useState(false);
   const [confirmOpen,    setConfirmOpen]    = useState(false);
   const [game,           setGame]           = useState<string | null>(null);
   const [collection,     setCollection]     = useState<string | null>(null);
@@ -261,6 +378,18 @@ const ComponentGallery = () => {
   const [editModelOpen,     setEditModelOpen]     = useState(false);
   const [editPaintOpen,     setEditPaintOpen]     = useState(false);
   const [editRecipeOpen,    setEditRecipeOpen]    = useState(false);
+  const [createRecipeOpen,  setCreateRecipeOpen]  = useState(false);
+  const [desk,              setDesk]              = useState<CollectionModel[]>(DEMO_DESK);
+  const [deskFinishing,     setDeskFinishing]     = useState<CollectionModel | null>(null);
+  const [addToDeskOpen,     setAddToDeskOpen]     = useState(false);
+  const [shareKind,         setShareKind]         = useState<"model" | "box" | "recipe" | null>(null);
+  const [shopping,          setShopping]          = useState<ShoppingItem[]>(DEMO_SHOPPING);
+  const [shoppingEditing,   setShoppingEditing]   = useState<ShoppingItem | null>(null);
+
+  // PhotoFinder demo state — one starting empty, one with picks and results.
+  const [finderEmpty,  setFinderEmpty]  = useState<PendingPhoto[]>([]);
+  const [finderPicked, setFinderPicked] = useState<PendingPhoto[]>(() => DEMO_WEB_RESULTS.slice(0, 2)
+    .map((image, i) => ({ id: `demo-${i}`, preview: image.thumbnail, source: { kind: 'web' as const, image } })));
 
   return (
     <GalleryShell appName="BattleBench" nav={[...SHARED_GALLERY_NAV, ...LOCAL_NAV]} backTo="/app">
@@ -328,6 +457,145 @@ const ComponentGallery = () => {
       </GallerySection>
 
       {/* ════════════════════════════════════════════════════════════════
+          PAINTING DESK
+          The desk card, the add-to-desk chooser, and the finish dialog.
+      ════════════════════════════════════════════════════════════════ */}
+      <GallerySection id="nav-painting-desk" title="Painting Desk / Item, Add & Mark Painted">
+        <div className="w-full flex flex-col gap-4">
+          <div className="max-w-xl flex flex-col gap-1.5">
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500">DeskItem — Next step advances the demo; Mark Painted opens the dialog</p>
+            {desk.map(m => (
+              <DeskItem
+                key={m.id}
+                model={m}
+                onClick={() => alert('Open model')}
+                onNextStep={next => setDesk(prev => prev.map(x => x.id === m.id ? { ...x, status: next } : x))}
+                onMarkPainted={() => setDeskFinishing(m)}
+                onRemove={() => setDesk(prev => prev.filter(x => x.id !== m.id))}
+              />
+            ))}
+            <DeskItem model={{ ...DEMO_MODEL_BARE, id: 'd-static', name: 'Read-only (no handlers)', onDesk: true }} />
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Button onClick={() => setAddToDeskOpen(true)}>Add to Desk</Button>
+            <Button variant="outline" color="secondary" onClick={() => setDesk(DEMO_DESK)}>Reset demo</Button>
+          </div>
+        </div>
+        <GalleryNote>
+          DeskItem shows the four-step progress bar (Unpainted → Assembled →
+          Primed → Partially Painted), the started date, and Next step / Mark
+          Painted; at Partially Painted only Mark Painted is left. Remove from
+          desk is in its ⋯ menu. AddToDeskModal's lists and MarkPaintedModal's
+          save need a session, so here they show empty states / fail on save —
+          they're shown for the layout. MarkPaintedModal defaults the date to
+          today; its optional photo becomes the cover.
+        </GalleryNote>
+        <AddToDeskModal
+          open={addToDeskOpen}
+          onClose={() => setAddToDeskOpen(false)}
+          userId={null}
+          onAdded={() => {}}
+          onNewModel={() => alert('Opens Add Model in desk mode')}
+        />
+        <MarkPaintedModal
+          model={deskFinishing ? { id: deskFinishing.id, name: deskFinishing.name } : null}
+          userId={null}
+          onClose={() => setDeskFinishing(null)}
+          onDone={() => {}}
+        />
+      </GallerySection>
+
+      {/* ════════════════════════════════════════════════════════════════
+          SHARE MODAL
+      ════════════════════════════════════════════════════════════════ */}
+      <GallerySection id="nav-share-modal" title="Share Modal">
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={() => setShareKind("model")}>Share a model</Button>
+          <Button variant="outline" color="secondary" onClick={() => setShareKind("box")}>Share a collection</Button>
+          <Button variant="outline" color="secondary" onClick={() => setShareKind("recipe")}>Share a recipe</Button>
+        </div>
+        <GalleryNote>
+          Three settings — Not shared, Anyone with the link, Public — saved the
+          moment one is picked; with a link it shows Copy and (where the device
+          has one) the native share sheet. It loads and saves by item id, so
+          signed out with these stub ids it stays on its loading state; open it
+          from a real model, collection or recipe to see it work. The public
+          page it links to is /s/:code (SharedItemPage).
+        </GalleryNote>
+        <ShareModal kind={shareKind ?? "model"} itemId={shareKind ? "stub-item-id" : null} itemName="Leviathan Box Set" onClose={() => setShareKind(null)} />
+      </GallerySection>
+
+      {/* ════════════════════════════════════════════════════════════════
+          SHOPPING LIST
+          A row in the Shopping List column, and the item editor it opens.
+      ════════════════════════════════════════════════════════════════ */}
+      <GallerySection id="nav-shopping-list" title="Shopping List / Item & Modal">
+        <div className="w-full max-w-md flex flex-col gap-1.5">
+          <p className="font-body text-xs text-gray-400 dark:text-gray-500">ShoppingListItem — tick the box, or click the row to open ShoppingItemModal</p>
+          {shopping.map(i => (
+            <ShoppingListItem
+              key={i.id}
+              item={i}
+              onToggle={b => setShopping(prev => prev.map(x => x.id === i.id ? { ...x, bought: b, boughtAt: b ? new Date().toISOString() : null } : x))}
+              onClick={() => setShoppingEditing(i)}
+            />
+          ))}
+          <ShoppingListItem item={{ ...DEMO_SHOPPING[0], id: 'sh-static', title: 'Not clickable (no onClick)' }} />
+        </div>
+        <GalleryNote>
+          States: a bare item, one with notes and a photo, and a bought item
+          (dimmed, struck through) — one of each category, so all three
+          category badges (Paint, Box/Model, Other) show. The tick box toggles without opening the row.
+          The modal saves title/notes by id, so with these stub items Save fails
+          and its photo editor shows empty — it's here for the layout. Its photo
+          is ImageEditor with <code>kind="shopping"</code> and{' '}
+          <code>max={'{1}'}</code>: one photo, “Replace” instead of “Add”, no
+          cover star, and “Find a photo online” searching for the title.
+        </GalleryNote>
+        <ShoppingItemModal
+          item={shoppingEditing}
+          onClose={() => setShoppingEditing(null)}
+          onChanged={() => {}}
+          onDelete={item => { setShopping(prev => prev.filter(x => x.id !== item.id)); setShoppingEditing(null); }}
+        />
+      </GallerySection>
+
+      {/* ════════════════════════════════════════════════════════════════
+          RECIPE ITEM
+          A paint recipe in the Recipes column. Same frame as Box/Model Item.
+      ════════════════════════════════════════════════════════════════ */}
+      <GallerySection id="nav-recipe-item" title="Recipe Item / List, Grid & Body">
+        <div className="w-full flex flex-col gap-6">
+          <div className="max-w-xl flex flex-col gap-2">
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500">RecipeItem — the list row</p>
+            <RecipeItem recipe={DEMO_RECIPE_SUMMARY} onClick={() => alert('Open recipe')} />
+            <RecipeItem recipe={DEMO_RECIPE_LONG}    onClick={() => alert('Open recipe')} />
+            <RecipeItem recipe={DEMO_RECIPE_EMPTY} />
+          </div>
+
+          <div className="max-w-2xl">
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">RecipeGridItem — the gallery tile</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <RecipeGridItem recipe={DEMO_RECIPE_SUMMARY} onClick={() => alert('Open')} />
+              <RecipeGridItem recipe={DEMO_RECIPE_LONG}    onClick={() => alert('Open')} />
+              <RecipeGridItem recipe={DEMO_RECIPE_EMPTY} />
+            </div>
+          </div>
+
+          <div className="max-w-xl rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">RecipeCardBody — the shared inner layout</p>
+            <RecipeCardBody recipe={DEMO_RECIPE_SUMMARY} />
+          </div>
+        </div>
+        <GalleryNote>
+          Three states: photographed and used on several models; a ten-paint
+          recipe whose swatches overflow into “+2” with no photo (falls back to
+          the name tile); and a brand-new recipe with no paints, photos or models
+          — the swatch row and model badge drop out.
+        </GalleryNote>
+      </GallerySection>
+
+      {/* ════════════════════════════════════════════════════════════════
           MODEL ITEM
       ════════════════════════════════════════════════════════════════ */}
       <GallerySection id="nav-model-item" title="Model Item / List, Grid & Body">
@@ -339,6 +607,8 @@ const ComponentGallery = () => {
             <ModelItem model={DEMO_MODEL}      onClick={() => alert('Open model')} />
             <ModelItem model={DEMO_MODEL_WIP}  onClick={() => alert('Open model')} />
             <ModelItem model={DEMO_MODEL_BARE} />
+            <ModelItem model={DEMO_MODEL_SHARED_FOR} onClick={() => setFriendModelOpen(true)} />
+            <ModelItem model={DEMO_MODEL_SHARED_BY}  onClick={() => setFriendModelOpen(true)} />
           </div>
 
           <div className="max-w-2xl">
@@ -362,7 +632,39 @@ const ComponentGallery = () => {
         <GalleryNote>
           Status drives the badge: Painted, Partially Painted, and None
           (unpainted) are shown here — Assembled and Primed are the other two. A
-          model with several photos auto-rotates them in its thumbnail.
+          model with several photos auto-rotates them in its thumbnail. The last
+          two are friends' models credited to you (<code>shared</code>): "Painted
+          for" when you painted it for them, "Painted by" when they painted it for
+          you. Tapping one opens the read-only Friend Model view.
+        </GalleryNote>
+      </GallerySection>
+
+      <GallerySection id="nav-painter-field" title="Painter Field / Switch">
+        <div className="w-full max-w-md flex flex-col gap-6">
+          <PainterField value={painter} onChange={setPainter} options={DEMO_PEOPLE} />
+          <div className="flex flex-col gap-3">
+            <Switch label="On" checked onChange={() => {}} />
+            <Switch label="Off" checked={false} onChange={() => {}} />
+            <Switch label="Disabled" checked disabled onChange={() => {}} />
+          </div>
+        </div>
+        <GalleryNote>
+          "Painted by me" is on by default; turn it off to pick who painted it, or
+          leave it on and turn on "Painted for someone else" to pick who it's for.
+          The picker is the shared Opponent Picker in <code>single</code> mode, with
+          Friends listed on focus. Now: {painterLine(painter) ?? 'painted by me'}.
+          Switch on its own is the toggle used here and in the paint pack editor.
+        </GalleryNote>
+      </GallerySection>
+
+      <GallerySection id="nav-friend-model" title="Friend Model">
+        <Button size="sm" variant="outline" color="primary" onClick={() => setFriendModelOpen(true)}>Open a friend's model</Button>
+        <FriendModelModal modelId={friendModelOpen ? 'demo' : null} ownerName="Priya" payload={DEMO_FRIEND_MODEL}
+          onClose={() => setFriendModelOpen(false)} />
+        <GalleryNote>
+          A friend's model credited to you, read-only — the share page's model view
+          in a Sheet. Loaded with <code>get_friend_model</code>, which only answers
+          while you're friends; otherwise it says the model isn't shared any more.
         </GalleryNote>
       </GallerySection>
 
@@ -373,12 +675,19 @@ const ComponentGallery = () => {
           <CollectionThumb images={[]} iconUrl={GAME_ICON} name="Falls back to the game icon" />
           <CollectionThumb images={[]} iconUrl={null} name="Untouched Sprues" />
           <CollectionThumb images={[]} iconUrl={null} name="Small" className="w-[64px] h-[64px]" />
+          {/* In a row taller than 108px, as in a card with extra lines. */}
+          <div className="flex items-stretch h-[170px] w-72 rounded-lg overflow-hidden border border-gray-200 dark:border-neutral-700">
+            <CollectionThumb images={[PHOTO_A]} iconUrl={null} name="Stretched" />
+            <p className="p-3 font-body text-xs text-gray-500 dark:text-neutral-400">Taller card — the photo fills its full height.</p>
+          </div>
         </div>
         <GalleryNote>
-          The square photo thumbnail used by every list row and tile. With no
-          images it falls back to the game icon, then to the name's initials.
+          The photo thumbnail used by every list row. At least 108px square by
+          default, and it stretches to the card's full height when the card is
+          taller (the last example) — never a gap under the photo. With no images
+          it falls back to the game icon, then to the name's initials.{' '}
           <code>dots</code> adds the carousel indicator; <code>className</code>{' '}
-          sets the size.
+          sets the size (pass a fixed <code>h-*</code> to stop it stretching).
         </GalleryNote>
       </GallerySection>
 
@@ -440,12 +749,13 @@ const ComponentGallery = () => {
           </div>
           <div className="w-64">
             <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">
-              Clickable (opens a Lightbox in the app)
+              Swipeable + clickable (opens a Lightbox in the app)
             </p>
             <ImageCarousel
               images={[PHOTO_A, PHOTO_B]}
               alt="Model photos"
               dots
+              swipe
               onImageClick={() => alert('Open lightbox')}
             />
           </div>
@@ -458,7 +768,8 @@ const ComponentGallery = () => {
           Auto-rotates through the images it is given. <code>autoHeight</code> lets
           it size to the image instead of filling its box; in the detail modals it
           is paired with the shared &lt;Lightbox&gt; via{' '}
-          <code>onImageClick</code>.
+          <code>onImageClick</code>. <code>swipe</code> lets the user drag between
+          photos (heroes only — card thumbnails sit in rows that scroll sideways).
         </GalleryNote>
       </GallerySection>
 
@@ -566,14 +877,22 @@ const ComponentGallery = () => {
           <Button variant="outline" color="secondary" onClick={() => setPackFilterOpen(true)}>
             Paint pack filters
           </Button>
+          <Button variant="outline" color="secondary" onClick={() => setRecipeFilterOpen(true)}>
+            Recipe filters
+          </Button>
 
           <GalleryNote>
-            All three are bottom sheets on mobile and centred dialogs at lg+. The
-            model and collection sheets load their game list and available years
-            from Supabase when opened, so signed out those groups are empty — the
-            status and type chips still work. The pack sheet takes its brands as a
-            prop, so it is fully live here. Applied model filters:{' '}
-            {JSON.stringify(modelFilters)}.
+            All four are bottom sheets on mobile and centred dialogs at lg+. The
+            model, collection and recipe sheets open with a single-choice “Sort
+            By” section (Newest added is the default and isn't counted as a
+            filter), and a single-choice “Your Photos” section (has / needs a photo
+            the user uploaded — photo-search finds don’t count). The model and
+            collection sheets load their game list and
+            available years from Supabase when opened, so signed out those groups
+            are empty — the sort, status and type chips still work. The pack and
+            recipe sheets take their brands as a prop, so they're fully live here.
+            Applied model filters: {JSON.stringify(modelFilters)}. Applied recipe
+            filters: {JSON.stringify(recipeFilters)}.
           </GalleryNote>
 
           <ModelFilterSheet
@@ -596,6 +915,13 @@ const ComponentGallery = () => {
             brands={['Citadel', 'Army Painter', 'Vallejo', 'Scale75']}
             value={packBrands}
             onApply={b => { setPackBrands(b); setPackFilterOpen(false); }}
+          />
+          <RecipeFilterSheet
+            open={recipeFilterOpen}
+            onClose={() => setRecipeFilterOpen(false)}
+            brands={['Citadel', 'OP Paints', 'Two Thin Coats']}
+            value={recipeFilters}
+            onApply={f => { setRecipeFilters(f); setRecipeFilterOpen(false); }}
           />
         </div>
       </GallerySection>
@@ -675,7 +1001,10 @@ const ComponentGallery = () => {
             empty states. CollectionPicker is scoped by <code>gameId</code> — that
             is why the add-model flow picks a game first — and{' '}
             <code>enabled={'{false}'}</code> is how it stays disabled until one is
-            chosen.
+            chosen. GamePicker also takes <code>recentIds</code> (from{' '}
+            <code>useRecentGameIds</code>): those games list first, above a
+            divider, then the rest A–Z — the Add Model / Add Collection forms
+            pass the user's recently used games.
           </GalleryNote>
         </div>
       </GallerySection>
@@ -684,14 +1013,87 @@ const ComponentGallery = () => {
           IMAGE EDITOR
       ════════════════════════════════════════════════════════════════ */}
       <GallerySection id="nav-image-editor" title="Image Editor">
-        <div className="w-full max-w-lg">
-          <ImageEditor kind="model" id="stub-model-id" onChanged={() => {}} />
+        <div className="w-full flex flex-wrap gap-8 items-start">
+          <div className="w-80">
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">Upload only (recipes)</p>
+            <ImageEditor kind="recipe" id="stub-recipe-id" onChanged={() => {}} />
+          </div>
+          <div className="w-80">
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">With searchQuery (Edit Model / Edit Collection)</p>
+            <ImageEditor kind="box" id="stub-box-id" onChanged={() => {}} searchQuery="Leviathan Box Set Warhammer 40,000" />
+          </div>
         </div>
         <GalleryNote>
           Manages the photo set for one model or box — upload, reorder, set the
           primary, delete. It loads and writes by id, so with this stub id it shows
           the empty state; uploads will fail without a session. Note deletes are
-          surgical: only the exact object key it created is removed.
+          surgical: only the exact object key it created is removed. Takes{' '}
+          <code>kind="model" | "box" | "recipe"</code>. Given a{' '}
+          <code>searchQuery</code> it adds “Find a photo online” (PhotoFinder in
+          searchOnly mode) — a tapped result is saved straight away.
+        </GalleryNote>
+      </GallerySection>
+
+      {/* ════════════════════════════════════════════════════════════════
+          PHOTO FINDER
+          Photos for a model/collection that doesn't exist yet.
+      ════════════════════════════════════════════════════════════════ */}
+      <GallerySection id="nav-photo-finder" title="Photo Finder">
+        <div className="w-full flex flex-wrap gap-8 items-start">
+          <div className="w-80">
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">Empty, no name yet</p>
+            <PhotoFinder value={finderEmpty} onChange={setFinderEmpty} suggestedQuery=""
+              searchHint="Enter a name to search for a photo online." />
+          </div>
+          <div className="w-80">
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">Two picked, search open</p>
+            <PhotoFinder value={finderPicked} onChange={setFinderPicked}
+              suggestedQuery="Leviathan Box Set Warhammer 40,000" initialResults={DEMO_WEB_RESULTS} />
+          </div>
+          <div className="w-80">
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">searchOnly (inside ImageEditor)</p>
+            <PhotoFinder searchOnly value={finderPicked} onChange={setFinderPicked}
+              suggestedQuery="Leviathan Box Set Warhammer 40,000" initialResults={DEMO_WEB_RESULTS} />
+          </div>
+        </div>
+        <GalleryNote>
+          Used in Add Model and Add Collection. Uploads and web picks are staged
+          as PendingPhotos (the first is the cover) and uploaded once the row
+          exists. The second demo is seeded with stub results; a live search
+          calls the <code>image-search</code> Edge Function and needs a session
+          and the BRAVE_SEARCH_API_KEY secret.
+        </GalleryNote>
+      </GallerySection>
+
+      {/* ════════════════════════════════════════════════════════════════
+          SUGGEST CONTENTS
+          "What's in the box?" — the suggestion rows are presentational and
+          driven with literal data; the modal looks a box up by id, so here it
+          shows its loading / error state.
+      ════════════════════════════════════════════════════════════════ */}
+      <GallerySection id="nav-suggest-contents" title="Suggest Contents / Row & Modal">
+        <div className="flex flex-col gap-1.5 max-w-md">
+          {suggestions.map(s => (
+            <SuggestionRow key={s.key} suggestion={s}
+              onChange={next => setSuggestions(prev => prev.map(r => (r.key === next.key ? next : r)))}
+              onRemove={s.key === 'manual' ? () => setSuggestions(prev => prev.filter(r => r.key !== 'manual')) : undefined} />
+          ))}
+        </div>
+        <div className="mt-3">
+          <Button variant="outline" color="secondary" onClick={() => setSuggestOpen(true)}>Open Suggest Contents</Button>
+        </div>
+        <SuggestContentsModal
+          boxId={suggestOpen ? 'stub-box-id' : null}
+          userId={null}
+          onClose={() => setSuggestOpen(false)}
+          onAdded={() => setSuggestOpen(false)}
+          onPickExisting={() => setSuggestOpen(false)}
+        />
+        <GalleryNote>
+          Rows, top to bottom: a plain suggestion; one unticked; one matching a
+          model the user already owns (links theirs); the same, switched to
+          making a new one; and a row added by hand (removable). Names and counts
+          are editable in place. The modal needs a session and a real box id.
         </GalleryNote>
       </GallerySection>
 
@@ -803,11 +1205,16 @@ const ComponentGallery = () => {
           <Button onClick={() => setEditModelOpen(true)}>Edit Model</Button>
           <Button variant="outline" color="secondary" onClick={() => setEditPaintOpen(true)}>Edit Paint</Button>
           <Button variant="outline" color="secondary" onClick={() => setEditRecipeOpen(true)}>Edit Recipe</Button>
+          <Button variant="outline" color="secondary" onClick={() => setCreateRecipeOpen(true)}>Add Recipe (create mode)</Button>
 
           <GalleryNote>
             Edit Paint and Edit Recipe take the row to edit as a prop, so those two
             are populated and truthful here. Edit Collection and Edit Model fetch by
-            id and will show their not-found state against these stub ids.
+            id and will show their not-found state against these stub ids. Edit
+            Recipe is shown as the Recipes column opens it — with Used On and
+            Delete; from a model those two are left off. Its photos load by id, so
+            they show empty here. With no recipe and an onCreate it's the Add
+            Recipe form (name and description only).
           </GalleryNote>
 
           <EditCollectionModal
@@ -834,6 +1241,16 @@ const ComponentGallery = () => {
             onClose={() => setEditRecipeOpen(false)}
             recipe={DEMO_RECIPE}
             onChanged={() => {}}
+            models={[DEMO_MODEL, DEMO_MODEL_WIP]}
+            onOpenModel={() => alert('Open model')}
+            onDelete={() => setEditRecipeOpen(false)}
+          />
+          <EditRecipeModal
+            open={createRecipeOpen}
+            onClose={() => setCreateRecipeOpen(false)}
+            recipe={null}
+            onChanged={() => {}}
+            onCreate={async () => { setCreateRecipeOpen(false); return true; }}
           />
         </div>
       </GallerySection>

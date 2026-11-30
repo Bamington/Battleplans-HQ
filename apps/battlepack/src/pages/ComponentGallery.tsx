@@ -22,7 +22,7 @@
  * Navigate to this page at: http://localhost:5177/gallery
  */
 
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   GalleryShell,
   GallerySection,
@@ -77,7 +77,7 @@ import { timeSchedule } from '../lib/packs';
 import { addDays, daysBetween, leagueLabels, withLeagueDates } from '../lib/leagues';
 import type {
   GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, PublicPack,
-  ScheduleItem, ScheduleKind, ScheduleSegment,
+  PackAdmin, ScheduleItem, ScheduleKind, ScheduleSegment,
 } from '../lib/packs';
 import { icsForEvents, packCalendarEvents } from '../lib/calendar';
 import { keyInfoRows, periodRange } from '../components/packBody';
@@ -990,6 +990,39 @@ const PublishPanelDemo = () => {
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
   });
   const [blocked, setBlocked] = useState(true);
+  // An in-memory event-admin list, so the section can actually be used here.
+  // The real one goes through SECURITY DEFINER functions, which answer nothing
+  // without a session — the demo would show a permanently broken section.
+  const [admins, setAdmins] = useState<PackAdmin[]>([
+    { user_id: 'u1', handle: 'wordtweak', avatar_path: null, added_at: '2026-11-28T00:00:00Z' },
+  ]);
+  /**
+   * THE LIST LIVES IN A REF, not only in state, because the panel writes and
+   * then immediately re-reads — which is right, since the database is what
+   * decides whether an add changed anything. Served from state, that re-read
+   * returned the list as it was BEFORE the write: ops built in one render close
+   * over that render's `admins`, and `setAdmins` has not re-rendered yet. The
+   * live ops do not have this problem, because their re-read is a round trip.
+   */
+  const adminsRef = useRef(admins);
+  const putAdmins = (next: PackAdmin[]) => { adminsRef.current = next; setAdmins(next); };
+
+  const adminOps = useMemo(() => ({
+    list: async () => adminsRef.current,
+    add: async (_packId: string, handle: string) => {
+      const name = handle.trim().replace(/^@/, '');
+      // The same two answers the database gives: an unknown name is an error,
+      // and adding someone twice is a no-op rather than a duplicate row.
+      if (name.toLowerCase() === 'nobody') throw new Error('No user with that username.');
+      if (adminsRef.current.some(a => a.handle.toLowerCase() === name.toLowerCase())) return;
+      putAdmins([...adminsRef.current, {
+        user_id: `u-${name}`, handle: name, avatar_path: null, added_at: new Date().toISOString(),
+      }]);
+    },
+    remove: async (_packId: string, userId: string) => {
+      putAdmins(adminsRef.current.filter(a => a.user_id !== userId));
+    },
+  }), []);
 
   const outstanding = blocked
     ? CATEGORY_REGISTRY.filter(c => ['event-timeline', 'key-info'].includes(c.key))
@@ -1004,6 +1037,7 @@ const PublishPanelDemo = () => {
           outstanding={outstanding}
           onSelectCategory={() => {}}
           checkSlug={async candidate => !TAKEN.includes(candidate.trim().toLowerCase())}
+          adminOps={adminOps}
           onPublish={async slug => setPack(p => ({ ...p, status: 'published', slug }))}
           onUnpublish={async () => setPack(p => ({ ...p, status: 'unpublished' }))}
         />
@@ -1368,6 +1402,23 @@ const ComponentGallery = () => {
             gameImage={GAME_BANNERS['warhammer-40-000']}
             gameLogo={GAME_BANNERS['warhammer-40-000']}
             subtitle="2000 Points"
+          />
+        </div>
+
+        <GalleryNote>
+          A GAME-AGNOSTIC pack names no system, and the strip closes up around
+          the gap. The dashes sit between the parts that exist rather than
+          after each one — written the old way this read "Glancing Hit -  -
+          Narrative campaign", with a dash either side of nothing. With no game
+          there is also no artwork to fall back on, so a pack like this wants a
+          banner of its own more than most.
+        </GalleryNote>
+        <div className="w-full max-w-2xl bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
+          <PackHero
+            name="The Omniverse Paradox"
+            clubName="Glancing Hit"
+            gameName="Any game system"
+            subtitle="Narrative campaign"
           />
         </div>
       </GallerySection>

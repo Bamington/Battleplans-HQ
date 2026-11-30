@@ -1,0 +1,64 @@
+-- 20261130000000_battlepack_game_optional.sql
+--
+-- A pack may run no particular game.
+--
+-- Some events are game-agnostic on purpose. The one that prompted this is a
+-- narrative campaign whose own description reads "miniature & game agnostic":
+-- one ruleset is suggested, and three others plus homebrew are explicitly fine.
+-- Until now BattlePack forced the organiser to pick one of 116 games and
+-- publish it as fact, which for that event is simply wrong — and picking the
+-- nearest match would tell every reader the campaign is something it is not.
+--
+-- ── Why this is a smaller change than the docs claim ─────────────────────────
+--
+-- `apps/battlepack/CLAUDE.md` says the game is fixed at creation "because the
+-- game-specific mandatory categories resolve exactly once, at creation", and
+-- that changing it later would mean reconciling categories an organiser may
+-- have already typed into.
+--
+-- That is true of the design and false of the code: EVERY entry in
+-- CATEGORY_REGISTRY carries `gameId: null`. The filter in `visibleCategories`
+-- (`c.gameId === null || c.gameId === gameId`) is live and has never matched a
+-- game-specific category, because none has ever been written. The constraint
+-- was defending a feature that was designed and not built.
+--
+-- So nothing about the category set depends on the game today, and a null game
+-- makes that filter's own null-check meaningful for the first time.
+--
+-- ── Why this is safe in front of the deployed app ────────────────────────────
+--
+-- Relaxing a NOT NULL is additive: every existing row still satisfies it, and
+-- the deployed build cannot create a null — its create form requires a game.
+-- The deployed build also already READS a null game without breaking:
+--
+--   * `games.find(g => g.id === pack.game_id) ?? null` in EventBasicsForm,
+--     PackEditor and PublicPack is null-safe as written;
+--   * `battlepack_by_slug` resolves 'game' through a scalar subquery, which
+--     returns null rather than failing;
+--   * `visibleCategories(null, rows)` keeps every category, since they are all
+--     `gameId: null`;
+--   * `api/og.ts` already returns null from `gameArtUrl` for a missing slug.
+--
+-- The one thing it cannot do is OFFER the choice, which is the app change this
+-- migration goes out with.
+--
+-- ── What is deliberately not here ────────────────────────────────────────────
+--
+-- Many games per pack. The campaign above actually names four acceptable
+-- systems, so a join table is the more faithful model — but it is a much larger
+-- change, and a pack would still need one primary game for its artwork. A null
+-- game is the honest first answer, and it does not block that one: a join table
+-- later reads a null `game_id` as "no primary", which is exactly right.
+--
+-- Also not here: who may add a game to the catalogue. WARSURGE, the system that
+-- campaign suggests, is not among the 116. If adding one stays impossible, this
+-- column becomes the workaround for a missing catalogue entry rather than a
+-- statement about the event — a different problem wearing the same coat.
+--
+-- Idempotent: safe to re-run.
+
+ALTER TABLE public.battlepacks
+    ALTER COLUMN game_id DROP NOT NULL;
+
+COMMENT ON COLUMN public.battlepacks.game_id IS
+  'The game this event runs, or NULL when it is deliberately game-agnostic — a narrative campaign that welcomes any ruleset, a club night that plays whatever people bring. NULL is a CHOICE the organiser makes, not a missing value: the create flow offers it explicitly. Still immutable after creation.';
