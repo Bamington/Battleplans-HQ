@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { supabase, authRedirectTo, Input, Button, Checkbox } from '@battleplans/ui';
+import { supabase, authRedirectTo, useAuthDestination, Input, Button } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
 
 declare const __APP_VERSION__: string;
@@ -44,6 +44,18 @@ export default function Login() {
   // Where to go after signing in (e.g. back to a profile). Same-site paths only.
   const next = useSearchParams()[0].get('next');
   const afterSignIn = next && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
+
+  // ALREADY SIGNED IN? THEN THIS IS NOT THE PAGE. A bookmark, a home-screen
+  // icon saved from here, or the landing page's own Log in button all arrive
+  // with a perfectly good session in storage, and the form used to be shown
+  // regardless — so people signed in again, and again. Straight through
+  // instead, to wherever they were headed. Waits while the server is
+  // unreachable rather than showing the form: the session is still there, the
+  // network is not.
+  const destination = useAuthDestination(afterSignIn, '/login');
+  useEffect(() => {
+    if (destination === afterSignIn) navigate(afterSignIn, { replace: true });
+  }, [destination, afterSignIn, navigate]);
 
   const [mode,            setMode]            = useState<Mode>('signin');
   const [email,           setEmail]           = useState('');
@@ -199,9 +211,12 @@ export default function Login() {
                   />
                 )}
 
+                {/* No "Remember me": the session is ALWAYS kept on this
+                    device, so a switch for it would be a promise about
+                    behaviour that does not change. The one that was here was
+                    wired to nothing and defaulted to off. */}
                 {isSignIn && (
-                  <div className="flex items-center justify-between w-full">
-                    <Checkbox label="Remember me" />
+                  <div className="flex items-center justify-end w-full">
                     <a
                       href="#"
                       className="font-body font-medium text-base text-primary-400 underline"
