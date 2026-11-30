@@ -22,6 +22,18 @@ What is already decided and should be kept to:
   the category set actually depends on the game. Immutability stays because
   changing the game under a published event would be a lie to its readers, not
   because the registry needs it.
+- **An organiser can ADD a game**, through `battlepack_add_game`
+  (20261130050000) — offered in the create flow's picker only when the search
+  matches nothing. It is the only way to insert into `games` from a client:
+  the table has RLS on with SELECT and UPDATE policies and no INSERT policy at
+  all, for anyone, including admins. A new game lands `supported = false` with
+  `created_by` set, which is what those columns already mean, and a name whose
+  slug matches an existing game RETURNS that game rather than duplicating it —
+  "Warhammer 40,000" and "warhammer 40000" slug the same. Promoting one to
+  supported is an admin judgement with no home yet; BattleCards' ManageGames is
+  the natural one. The `created_by` values already in the catalogue are a
+  fossil of the old BattlePlan, where anyone could add a game: 41 of those 62
+  rows are unsupported near-duplicates, which is why the slug check exists.
 - **A pack may have NO game**, and null is a CHOICE rather than a gap: a
   narrative campaign that welcomes any ruleset, a club night that plays
   whatever people bring. The create flow offers "Any game system" as a row in

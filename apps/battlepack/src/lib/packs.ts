@@ -250,6 +250,24 @@ export interface GameOption {
  * or not somebody has authored cards for it, so BattlePack reads past that gate
  * the same way BattlePlan does.
  */
+/**
+ * Add a game the catalogue does not have, and return its id.
+ *
+ * The ONLY way to insert into `games` from a client: the table has RLS on with
+ * no INSERT policy at all, so this goes through a SECURITY DEFINER function
+ * (20261130050000) which writes a name and a slug and lets every other column
+ * take its default — `supported` false, `created_by` the caller.
+ *
+ * A name whose slug already exists RETURNS THAT GAME rather than failing or
+ * duplicating. "Warhammer 40,000" and "warhammer 40000" slug the same, so an
+ * organiser who types a game that is already here simply finds it.
+ */
+export async function addGame(name: string): Promise<string> {
+  const { data, error } = await supabase.rpc('battlepack_add_game', { game_name: name });
+  if (error) throw error;
+  return data as string;
+}
+
 export async function listGames(): Promise<GameOption[]> {
   const { data, error } = await supabase
     .from('game_catalogue')
