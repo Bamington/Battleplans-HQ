@@ -797,6 +797,8 @@ const DemoRow = ({ name, detail }: { name: string; detail: string }) => (
 const SearchSelectGalleryDemo = () => {
   const [game,  setGame]  = useState('');
   const [games, setGames] = useState<string[]>(['bb', 'kt']);
+  // What the `onCreate` demo added, kept so the picker has something to select.
+  const [added, setAdded] = useState('');
 
   const OPTIONS: SearchSelectOption[] = [
     { value: 'bb',    label: 'Blood Bowl',        icon: <img src={logoBloodBowl} alt="" className="size-6 rounded object-contain" /> },
@@ -843,10 +845,32 @@ const SearchSelectGalleryDemo = () => {
           disabled
         />
       </div>
+      <div className="w-64">
+        <SearchSelect
+          label="Game (can add)"
+          placeholder="Choose Game"
+          searchPlaceholder="Search games…"
+          value={added || game}
+          onChange={setGame}
+          options={[...OPTIONS, ...(added ? [{ value: added, label: added }] : [])]}
+          onCreate={setAdded}
+          createLabel={t => `Add “${t}” as a new game`}
+          helperText="Search for something not listed — try WARSURGE."
+        />
+      </div>
       <GalleryNote>
-        Single: {game || '(none)'} · Multiple: {games.length ? games.join(', ') : '(none)'}.
+        Single: {game || '(none)'} · Multiple: {games.length ? games.join(', ') : '(none)'}
+        {added ? ` · Added: ${added}` : ''}.
         The panel floats above the trigger and flips upward when there is not enough
         room below.
+      </GalleryNote>
+      <GalleryNote>
+        `onCreate` turns the empty state into a way out of it, for a picker whose
+        list can legitimately be incomplete. It appears ONLY when nothing matches:
+        a row offering to add what you typed, sitting under a list of near-misses,
+        is how a catalogue fills with duplicates. The handler is given the search
+        text and owns what happens next — creating the record, selecting it —
+        because only the caller knows what adding means.
       </GalleryNote>
     </div>
   );

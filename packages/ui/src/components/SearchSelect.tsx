@@ -25,6 +25,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState 
 import { createPortal } from 'react-dom';
 import AltArrowDown from '../icons/AltArrowDown';
 import Magnifer from '../icons/Magnifer';
+import AddCircle from '../icons/AddCircle';
 
 /** Panel geometry, in viewport coordinates (the panel is position:fixed). */
 interface PanelPos {
@@ -65,6 +66,21 @@ interface SearchSelectBaseProps {
   disabled?:          boolean;
   /** Message shown when the search matches no options */
   emptyLabel?:        string;
+  /**
+   * Offered instead of `emptyLabel` when the search matches nothing, so a
+   * missing entry can be added without leaving the picker.
+   *
+   * Only in the empty state, deliberately: a row offering to add what you
+   * typed, sitting under a list of things that nearly match, is how duplicates
+   * get made. If nothing matches at all, the thing genuinely is not here.
+   *
+   * The handler is given the search text as typed. Resolving it — creating the
+   * record, selecting it, closing the panel — is the caller's job, because only
+   * the caller knows what "add" means.
+   */
+  onCreate?:          (term: string) => void;
+  /** The row's words, given the search text. Defaults to `Add “<term>”`. */
+  createLabel?:       (term: string) => string;
 }
 
 /**
@@ -98,6 +114,8 @@ const SearchSelect = (props: SearchSelectProps) => {
     options,
     disabled          = false,
     emptyLabel        = 'No matches found.',
+    onCreate,
+    createLabel,
   } = props;
 
   const multiple = props.multiple === true;
@@ -287,7 +305,21 @@ const SearchSelect = (props: SearchSelectProps) => {
             {/* Options — flexes into whatever height the panel was given. */}
             <div className="flex flex-col gap-px flex-1 min-h-0 overflow-y-auto">
               {filtered.length === 0 ? (
-                <p className="font-body text-sm text-gray-400 text-center py-3">{emptyLabel}</p>
+                onCreate && search.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => { onCreate(search.trim()); setOpen(false); setSearch(''); }}
+                    className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-start font-body text-sm
+                               text-primary-300 hover:bg-gray-600 transition-colors"
+                  >
+                    <AddCircle className="w-4 h-4 shrink-0" />
+                    <span className="min-w-0 truncate">
+                      {(createLabel ?? (t => `Add “${t}”`))(search.trim())}
+                    </span>
+                  </button>
+                ) : (
+                  <p className="font-body text-sm text-gray-400 text-center py-3">{emptyLabel}</p>
+                )
               ) : (
                 filtered.map(option => {
                   const isSelected = values.includes(option.value);
