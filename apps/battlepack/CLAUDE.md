@@ -15,9 +15,22 @@ from the app:
 
 What is already decided and should be kept to:
 
-- **The game is fixed when a pack is created** and cannot be changed afterwards,
-  because the game-specific mandatory categories resolve exactly once, at
-  creation.
+- **The game is fixed when a pack is created** and cannot be changed afterwards.
+  The reason given here used to be that the game-specific mandatory categories
+  resolve exactly once — but EVERY entry in `CATEGORY_REGISTRY` carries
+  `gameId: null`, so that filter has never matched anything and nothing about
+  the category set actually depends on the game. Immutability stays because
+  changing the game under a published event would be a lie to its readers, not
+  because the registry needs it.
+- **A pack may have NO game**, and null is a CHOICE rather than a gap: a
+  narrative campaign that welcomes any ruleset, a club night that plays
+  whatever people bring. The create flow offers "Any game system" as a row in
+  the picker, above the recents, so an empty field means chosen-agnostic rather
+  than unanswered. Three states have to be told apart wherever the game is
+  shown — a game, a chosen-agnostic pack (`game_id` null), and a `game_id`
+  the catalogue did not return, which is the only real "Unknown game".
+  A game-agnostic pack has no artwork to fall back on, so it shows no banner
+  unless the organiser uploads one.
 - **The editor lives at `/app/<packId>/edit`** — keyed by row id, so it is
   stable, works for drafts with no slug, and survives the slug being set.
 - **On a phone, selecting is navigating — and that is BattlePack's rule, not

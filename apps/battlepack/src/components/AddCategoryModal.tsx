@@ -27,7 +27,7 @@ export interface AddCategoryModalProps {
   open: boolean;
   onClose: () => void;
   /** The pack's game, so game-specific categories resolve correctly. */
-  gameId: string;
+  gameId: string | null;
   rows: Record<string, PackCategoryRow>;
   /** Add (or un-hide) the chosen category. */
   onAdd: (key: string) => Promise<void>;

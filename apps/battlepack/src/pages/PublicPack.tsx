@@ -161,7 +161,10 @@ export default function PublicPack() {
         <div className="mx-auto w-full max-w-4xl bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
           <PackHero
             name={pack.name}
-            gameName={game?.name}
+            /* Named, not blank: "this event is not tied to one ruleset" is
+               worth a reader knowing. `pack.game_id` tells a chosen-agnostic
+               pack apart from a game the lookup did not return. */
+            gameName={game?.name ?? (pack.game_id ? undefined : 'Any game system')}
             gameIcon={art.icon}
             gameImage={art.banner}
             gameLogo={art.banner}

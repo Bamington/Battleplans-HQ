@@ -277,11 +277,18 @@ const EventBasicsForm = ({
           {gameArt
             ? <img src={gameArt} alt="" className="w-4 h-4 rounded object-cover shrink-0" />
             : <Notebook className="w-4 h-4 text-gray-500 shrink-0" />}
-          <span className="font-body text-sm text-gray-300 truncate">{game?.name ?? 'Unknown game'}</span>
+          {/* THREE STATES, and only one of them is an error. A game, no game
+              at all (chosen: this event welcomes any system), or a game_id
+              pointing at a row this user's catalogue did not return. The last
+              one is the only "Unknown game". */}
+          <span className="font-body text-sm text-gray-300 truncate">
+            {game ? game.name : pack.game_id ? 'Unknown game' : 'Any game system'}
+          </span>
         </div>
         <p className="font-body text-xs text-gray-500">
-          The game is set when a pack is created and cannot be changed — it decides
-          which categories the pack has.
+          {pack.game_id
+            ? 'The game is set when a pack is created and cannot be changed.'
+            : 'This event is not tied to one ruleset. Set at creation and cannot be changed.'}
         </p>
       </div>
 
