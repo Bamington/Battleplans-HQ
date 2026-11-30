@@ -74,6 +74,7 @@ import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Notebook from '../icons/Notebook';
 import { OpponentPicker } from '../components/OpponentPicker';
 import { ProfileSectionsView, type ProfileSectionsData } from '../bench/ProfileSections';
+import LocationProfileView, { type LocationProfile, type LocationProfileSlot } from '../components/LocationProfileView';
 import type { SharedModel } from '../bench/SharedViews';
 import type { Opponent, SelectedOpponent } from '../hooks/useOpponents';
 import Pagination from '../components/Pagination';
@@ -1284,7 +1285,7 @@ const DEMO_PROFILE_SECTIONS: ProfileSectionsData = {
     { id: 3, date_played: '2026-10-25', result: 'drew', game: null, venue: null, photo_path: null },
   ],
   venues: [
-    { id: 'v-1', name: 'Guf Werribee', icon: '🎲', address: '1 Watton St, Werribee VIC', country: 'AU', visits: 23 },
+    { id: 'v-1', name: 'Guf Werribee', icon: '🎲', address: '1 Watton St, Werribee VIC', country: 'AU', visits: 23, slug: 'guf-werribee' },
     { id: 'v-2', name: 'Top Table Games', icon: null, address: null, country: 'AU', visits: 9 },
     { id: 'v-3', name: 'Havoc Games', icon: '⚔️', address: null, country: 'AU', visits: 1 },
   ],
@@ -1295,6 +1296,110 @@ const DEMO_PROFILE_SECTIONS_EMPTY: ProfileSectionsData = {
   battles: { played: 0, won: 0, lost: 0, drew: 0, this_year: 0, games: 0, current_streak: 0, longest_streak: 0, most_played: [], most_wins: null, most_losses: null },
   recent_battles: [],
   venues: [],
+};
+
+/** A public venue as a signed-out visitor sees it: tables, two events. */
+/** Three back-to-back sessions most days, an evening on Wed–Fri, shut Mondays. */
+const DEMO_HOURS: LocationProfileSlot[] = (['Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const).flatMap(day => [
+  { day, start: '10:30', end: '15:00', name: 'Morning', interval_weeks: 1, anchor_date: null, audience: 'anyone' as const },
+  { day, start: '15:00', end: '18:00', name: 'Afternoon', interval_weeks: 1, anchor_date: null, audience: 'anyone' as const },
+  ...(['Wednesday', 'Thursday', 'Friday'].includes(day)
+    ? [{ day, start: '18:00', end: '22:00', name: 'Evening', interval_weeks: 1, anchor_date: null, audience: 'anyone' as const }]
+    : []),
+]);
+
+/** A placeholder banner: a 2.4:1 gradient, so the gallery needs no network. */
+const DEMO_COVER = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4c1d95"/><stop offset="1" stop-color="#0f172a"/></linearGradient></defs><rect width="1200" height="500" fill="url(#g)"/></svg>')}`;
+
+const DEMO_VENUE_PROFILE: LocationProfile = {
+  location: { id: 'loc-1', slug: 'burrow-games', name: 'Burrow Games', kind: 'venue', icon: '🐇', address: '12 Warren Rd, Footscray VIC 3011', country: 'AU', is_test: false },
+  viewer: { can_manage: false, is_member: false },
+  tables: [{ label: 'Wargaming', count: 8 }, { label: 'TCG', count: 4 }],
+  hours: DEMO_HOURS,
+  stats: {
+    bookings: 488,
+    games: [
+      { name: 'Warhammer 40,000', slug: 'warhammer-40k', count: 212 },
+      { name: 'Age of Sigmar', slug: 'age-of-sigmar', count: 96 },
+      { name: 'Kill Team', slug: 'kill-team', count: 71 },
+      { name: 'Bolt Action', slug: 'bolt-action', count: 38 },
+      { name: 'Star Wars: Shatterpoint', slug: 'star-wars-shatterpoint', count: 24 },
+    ],
+    days: [
+      { dow: 2, count: 31 }, { dow: 3, count: 58 }, { dow: 4, count: 74 },
+      { dow: 5, count: 96 }, { dow: 6, count: 148 }, { dow: 7, count: 81 },
+    ],
+  },
+  profile: {
+    about: 'Footscray’s friendliest games shop. **Eight wargaming tables** with terrain supplied, four TCG tables, and a paint station you can use for free.',
+    cover_url: null,
+    cover_aspect: null,
+    tagline: 'Est. 2019',
+    links: [
+      { label: 'Online shop', url: 'https://example.com/shop' },
+      { label: 'Instagram', url: 'https://instagram.com/example' },
+    ],
+    rules: '- Painted or primed models preferred\n- No outside food at the tables\n- Pack down 15 minutes before close',
+    rules_url: null,
+  },
+  clubs: [
+    { id: 'loc-2', slug: 'mini-myths', name: 'Mini Myths', icon: null, home: true },
+    { id: 'loc-9', slug: 'western-wargamers', name: 'Western Wargamers', icon: '⚔️', home: false },
+  ],
+  events: [
+    { id: 'e-1', name: 'Spring Crusade GT', slug: 'spring-crusade', starts_on: '2026-11-21', ends_on: '2026-11-22', hosted: false, game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, host: { name: 'Mini Myths', slug: 'mini-myths' } },
+    { id: 'e-2', name: 'Kill Team League Night', slug: 'kt-league', starts_on: '2026-12-04', ends_on: null, hosted: false, game: { name: 'Kill Team', slug: 'kill-team' } },
+  ],
+  past_events: [
+    { id: 'p-1', name: 'Battle for the Amethyst City', slug: 'amethyst-city', starts_on: '2026-07-19', ends_on: null, hosted: false, game: { name: 'Age of Sigmar', slug: 'age-of-sigmar' }, host: { name: 'Mini Myths', slug: 'mini-myths' } },
+    { id: 'p-2', name: 'Winter Kill Team Open', slug: 'winter-kt', starts_on: '2026-06-28', ends_on: null, hosted: false, game: { name: 'Kill Team', slug: 'kill-team' } },
+  ],
+};
+
+/** A club, seen by one of its members who also runs it. No address, no tables. */
+const DEMO_CLUB_PROFILE: LocationProfile = {
+  location: { id: 'loc-2', slug: 'mini-myths', name: 'Mini Myths', kind: 'club', icon: null, address: null, country: null, is_test: true },
+  viewer: { can_manage: true, is_member: true },
+  tables: [],
+  // A fortnightly members' night — a club's nights are all its hours.
+  hours: [{ day: 'Thursday', start: '18:30', end: '22:30', name: 'Club Night', interval_weeks: 2, anchor_date: '2026-11-05', audience: 'members' }],
+  stats: null,
+  settings: { show_stats: false, is_public: false },
+  profile: {
+    about: 'A not-for-profit wargaming club in Melbourne’s west, running 20–30 events a year. Competitive or casual, hobby hero or table titan — everyone is welcome.',
+    cover_url: DEMO_COVER,
+    cover_aspect: 2.4,
+    tagline: 'Gaming for everyone',
+    links: [
+      { label: 'Join our Discord', url: 'https://discord.gg/example' },
+      { label: 'Website', url: 'https://example.com' },
+    ],
+    rules: 'Be gracious in victory and defeat, explain your army, and roll dice where everyone can see them.',
+    rules_url: 'https://example.com/code-of-conduct',
+  },
+  venues: [
+    { id: 'loc-1', slug: 'burrow-games', name: 'Burrow Games', icon: '🐇', address: '12 Warren Rd, Footscray VIC 3011', home: true },
+    { id: 'loc-8', slug: null, name: 'Top Deck Arena', icon: null, address: '40 Main St, Sunshine VIC 3020', home: false },
+  ],
+  events: [
+    { id: 'e-3', name: 'Mini Myths Open', slug: 'mm-open', starts_on: null, ends_on: null, hosted: true, game: null, venue: { name: 'Top Deck Arena', slug: null } },
+    { id: 'e-1', name: 'Spring Crusade GT', slug: 'spring-crusade', starts_on: '2026-11-21', ends_on: '2026-11-22', hosted: true, game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
+  ],
+  past_events: ['Purple Palette 5', 'Battle for the Amethyst City', 'Time for Armageddon!', 'Duel of the Fates', 'Fumble Rumble', 'Friday Night Hobby', 'War for Werribee'].map((name, i) => ({
+    id: `cp-${i}`, name, slug: `past-${i}`, starts_on: `2026-0${8 - i}-1${i}`, ends_on: null, hosted: true,
+    game: i % 2 ? { name: 'Age of Sigmar', slug: 'age-of-sigmar' } : { name: 'Warhammer 40,000', slug: 'warhammer-40k' },
+    venue: { name: 'Burrow Games', slug: 'burrow-games' },
+  })),
+};
+
+/** A venue with nothing listed yet: the empty states. */
+const DEMO_VENUE_PROFILE_EMPTY: LocationProfile = {
+  location: { id: 'loc-3', slug: 'new-shop', name: 'The New Shop', kind: 'venue', icon: '', address: '1 High St, Ballarat VIC 3350', country: 'AU', is_test: false },
+  viewer: { can_manage: false, is_member: false },
+  tables: [],
+  hours: [],
+  stats: null,
+  events: [],
 };
 
 const DEMO_OPPONENTS: Opponent[] = [
@@ -1319,6 +1424,7 @@ export const SHARED_GALLERY_NAV: GalleryNavItem[] = [
   { href: '#nav-avatars',              label: 'Avatars',              icon: <UserRounded className="w-5 h-5" /> },
   { href: '#nav-friends-modals',       label: 'Friends Modals',       icon: <UserPlusRounded className="w-5 h-5" /> },
   { href: '#nav-profile-sections',     label: 'Profile Sections',     icon: <Star className="w-5 h-5" /> },
+  { href: '#nav-location-profile',     label: 'Location Profile',     icon: <UsersGroupRounded className="w-5 h-5" /> },
   { href: '#nav-avatar-picker',        label: 'Avatar Picker',        icon: <UserCircle className="w-5 h-5" /> },
   { href: '#nav-editable-list-item',   label: 'Editable List Item',   icon: <ListCheck className="w-5 h-5" /> },
   { href: '#nav-panel-section',        label: 'Panel Section',        icon: <ListCheck className="w-5 h-5" /> },
@@ -1910,6 +2016,18 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
         </div>
       </GallerySection>
 
+      <GallerySection title="Button / As a Link">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button href="#nav-buttons">Same tab</Button>
+          <Button href="https://example.com" external rightIcon={<ExternalLink className="w-4 h-4" />}>Join our Discord</Button>
+          <Button href="https://example.com" external size="xs" variant="outline" color="secondary" rightIcon={<ExternalLink className="w-3.5 h-3.5" />}>Instagram</Button>
+        </div>
+        <GalleryNote>
+          With href, Button renders an &lt;a&gt; styled the same — for navigation, where a button
+          inside a link would be invalid. external opens a new tab.
+        </GalleryNote>
+      </GallerySection>
+
       <GallerySection id="nav-counter" title="Counter">
         <div className="space-y-6">
 
@@ -2110,6 +2228,35 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           tab of Edit Profile. get_profile_sections returns only what the viewer may
           see; tap a model or collection to open it read-only (the share-link view).
           An empty section (switched on, nothing in it) says so.
+        </GalleryNote>
+      </GallerySection>
+
+      <GallerySection id="nav-location-profile" title="LocationProfileView">
+        <div className="w-full max-w-2xl">
+          <LocationProfileView profile={DEMO_VENUE_PROFILE} eventHref={slug => `#${slug}`} placeHref={slug => `#${slug}`} onBook={() => {}} onBookDate={() => {}} />
+        </div>
+        <div className="w-full max-w-2xl">
+          <LocationProfileView profile={DEMO_CLUB_PROFILE} eventHref={slug => `#${slug}`} placeHref={slug => `#${slug}`} onBook={() => {}} onBookDate={() => {}} onManage={() => {}} />
+        </div>
+        <div className="w-full max-w-2xl">
+          <LocationProfileView profile={DEMO_VENUE_PROFILE_EMPTY} eventHref={slug => `#${slug}`} onBook={() => {}} />
+        </div>
+        <GalleryNote>
+          A venue or club's page at /@slug — the same address space as players.
+          ProfilePage asks get_location_profile when the name isn't a user's.
+          Book a table shows for a venue with opening hours; Manage only for its
+          admins. Upcoming Events is hidden when there are none. Opening Hours come
+          from bookable timeslots (back-to-back slots merge into one range), and each
+          open day gets a Book table button for a signed-in viewer, starting New
+          Booking on that day's next date. Store Stats appear only when the venue
+          switches them on and has 10+ bookings in the last year, as ranked lists with no numbers: the top 5 games and the 3 best days.
+          The hand-written parts (cover banner — at most 400px tall —, About, tagline, links, House Rules / Code of
+          Conduct) come from the profile editor and hide when empty. With no booking to
+          offer, the first link becomes the main button. Where We Play / Clubs That Play
+          Here link clubs and stores both ways; events (upcoming and past, from BattlePack)
+          name whichever of venue and host club the page isn't. Clubs are private unless
+          their admins switch the page public. Shown: a public venue with stats and clubs,
+          a private test club seen by its admin, and a venue with nothing listed.
         </GalleryNote>
       </GallerySection>
 
