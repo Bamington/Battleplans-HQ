@@ -43,13 +43,11 @@ import { useState, useEffect, useRef } from 'react';
 import AppNavbar from '../components/AppNavbar';
 import { AppFooter } from '@battleplans/ui';
 import { useIsAdmin } from '@battleplans/ui';
-import { useUpdates, MarkdownBody, UpdateModal, Pagination, useAutoPageSize, ColumnHeader } from '@battleplans/ui';
-import type { AppUpdate } from '@battleplans/ui';
+import { NewsColumn, Pagination, useAutoPageSize, ColumnHeader, ColumnShell, COLUMN_ROW, ColumnTabBar } from '@battleplans/ui';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@battleplans/ui';
 import DeckListItem from '../components/DeckListItem';
 import PackListItem, { type PackBadge } from '../components/PackListItem';
-import BlogEntryPreview from '../components/BlogEntryPreview';
 import { Modal } from '@battleplans/ui';
 import GamePickerItem from '../components/GamePickerItem';
 import { Input } from '@battleplans/ui';
@@ -60,7 +58,6 @@ import { Pen2 } from '@battleplans/ui';
 import { Box } from '@battleplans/ui';
 import { Widget2 } from '@battleplans/ui';
 import { Layers } from '@battleplans/ui';
-import { InfoCircle } from '@battleplans/ui';
 import { AltArrowRight } from '@battleplans/ui';
 import { TrashBinMinimalistic } from '@battleplans/ui';
 import { UserRounded } from '@battleplans/ui';
@@ -107,6 +104,12 @@ import logoBloodBowl from '../../../../packages/ui/src/assets/games/logos/logo-b
 import logoKillTeam from '../../../../packages/ui/src/assets/games/logos/logo-kill-team.png';
 // Placeholder SVG for now — swap to logo-starcraft.png once branded art lands.
 import logoStarcraft from '../../../../packages/ui/src/assets/games/logos/logo-starcraft.svg';
+import logoGundamAssemble from '../../../../packages/ui/src/assets/games/logos/logo-gundam-assemble.png';
+import iconGundamAssemble from '../../../../packages/ui/src/assets/games/icons/gundam-assemble.png';
+import { deckUrl, GAME_PAGES } from './DeckPage';
+import { Select } from '@battleplans/ui';
+import { useGameCapabilities, availableModes } from '../hooks/useGameCapabilities';
+import type { CardMode } from '../lib/database.types';
 
 // ── Game definitions ──────────────────────────────────────────────────────────
 // Keyed by the game's slug (matches the value seeded into public.games).
@@ -148,9 +151,23 @@ const GAMES = [
     thumbnailSrc: iconRyg as string,
     thumbnailBg: 'bg-[#1a1612]',
   },
+  {
+    id: 'gundam-assemble',
+    name: 'Gundam Assemble',
+    logoSrc: logoGundamAssemble,
+    thumbnailSrc: iconGundamAssemble as string,
+    thumbnailBg: 'bg-[#45100f]',
+  },
 ] as const;
+// Which games appear in the pickers (and in which modes) is not decided here:
+// it comes from each game's simple_access / custom_access levels via
+// useGameCapabilities(). Games without an entry above show their name instead
+// of a logo.
 
-type GameSlug = typeof GAMES[number]['id'];
+const MODE_OPTIONS: Record<CardMode, { value: CardMode; label: string }> = {
+  custom: { value: 'custom', label: 'Custom cards — design your own with the card builder' },
+  simple: { value: 'simple', label: 'Simple cards — pick official cards from packs' },
+};
 
 /** Returns the UI assets for a game slug, or undefined if unknown. */
 const gameAssets = (slug: string) => GAMES.find(g => g.id === slug);
@@ -161,37 +178,18 @@ const gameAssets = (slug: string) => GAMES.find(g => g.id === slug);
 // height — change a row's design, change the constant with it.
 //
 // DeckListItem   = 64 thumbnail + 2 padding (p-px) + 2 border            -> 68
-// BlogEntryPreview: measured at 227px with a fully-clamped 5-line SM body.
-// Rounded up: a high value costs a little whitespace, a low one clips a row.
 //
 // The Packs column is deliberately absent: its rows are content-driven heights
-// (wrapping badges, free-text descriptions), so it scrolls instead.
+// (wrapping badges, free-text descriptions), so it scrolls instead. News &
+// Updates is the shared NewsColumn, which sizes its own pages.
 const DECK_ITEM_H = 68;
 const DECK_GAP    = 12;  // gap-3
-const NEWS_ITEM_H = 232;
-const NEWS_GAP    = 12;  // gap-3
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function AppHome() {
   const navigate = useNavigate();
   const { isAdmin } = useIsAdmin();
-
-  // ── News & Updates ─────────────────────────────────────────────────────────
-  const { updates, loading: updatesLoading } = useUpdates('battlecards');
-  const [selectedUpdate, setSelectedUpdate] = useState<AppUpdate | null>(null);
-
-  const newsListRef  = useRef<HTMLDivElement>(null);
-  const newsPageSize = useAutoPageSize(newsListRef, NEWS_ITEM_H, NEWS_GAP);
-  const [newsPage, setNewsPage] = useState(0);
-
-  const newsTotalPages = Math.max(1, Math.ceil(updates.length / newsPageSize));
-  const newsSafePage   = Math.min(newsPage, newsTotalPages - 1);
-  const newsPaginated  = updates.slice(newsSafePage * newsPageSize, (newsSafePage + 1) * newsPageSize);
-
-  useEffect(() => {
-    if (newsPage > newsTotalPages - 1) setNewsPage(newsTotalPages - 1);
-  }, [newsTotalPages, newsPage]);
 
   // ── Your Decks ─────────────────────────────────────────────────────────────
   const deckListRef  = useRef<HTMLDivElement>(null);
@@ -248,7 +246,7 @@ export default function AppHome() {
   const [showPackCreate,    setShowPackCreate]    = useState(false);
   const [packName,          setPackName]          = useState('');
   const [packDescription,   setPackDescription]   = useState('');
-  const [packGame,          setPackGame]          = useState<GameSlug | null>(null);
+  const [packGame,          setPackGame]          = useState<string | null>(null);
   const [creatingPack,      setCreatingPack]      = useState(false);
   const [packCreateError,   setPackCreateError]   = useState<string | null>(null);
 
@@ -275,12 +273,26 @@ export default function AppHome() {
   // ── Modal state ────────────────────────────────────────────────────────────
   const [showModal,    setShowModal]    = useState(false);
   const [deckName,     setDeckName]     = useState('');
-  const [selectedGame, setSelectedGame] = useState<GameSlug | null>(null);
+  const [selectedGame, setSelectedGame] = useState<string | null>(null);
+  const [selectedMode, setSelectedMode] = useState<CardMode | null>(null);
+
+  // ── Game capabilities (role-aware) ─────────────────────────────────────────
+  const { games: capGames, bySlug: capBySlug } = useGameCapabilities();
+  const modesFor = (slug: string) => availableModes(capBySlug[slug], Boolean(GAME_PAGES[slug]));
+  /** Games this user can start a deck (or pack) for, with logo assets if any. */
+  const pickerGames = capGames
+    .filter(g => modesFor(g.slug).length > 0)
+    .map(g => ({ id: g.slug, name: g.name, logoSrc: gameAssets(g.slug)?.logoSrc as string | undefined }));
+  const selectedModes = selectedGame ? modesFor(selectedGame) : [];
+  const pickGame = (slug: string) => {
+    setSelectedGame(slug);
+    setSelectedMode(modesFor(slug)[0] ?? null);
+  };
   const [creating,     setCreating]     = useState(false);
   const [createError,  setCreateError]  = useState<string | null>(null);
 
   const trimmed   = deckName.trim();
-  const canCreate = trimmed.length >= 1 && trimmed.length <= 99 && selectedGame !== null;
+  const canCreate = trimmed.length >= 1 && trimmed.length <= 99 && selectedGame !== null && selectedMode !== null;
 
   // ── Load data ──────────────────────────────────────────────────────────────
 
@@ -625,6 +637,7 @@ export default function AppHome() {
   const openModal = () => {
     setDeckName('');
     setSelectedGame(null);
+    setSelectedMode(null);
     setCreateError(null);
     setShowModal(true);
   };
@@ -633,7 +646,7 @@ export default function AppHome() {
 
   const handleCreate = async () => {
     if (!canCreate || !userId) return;
-    const gameId = gameIdMap[selectedGame!];
+    const gameId = capBySlug[selectedGame!]?.gameId ?? gameIdMap[selectedGame!];
     if (!gameId) return;
 
     setCreating(true);
@@ -641,7 +654,7 @@ export default function AppHome() {
 
     const { data, error } = await supabase
       .from('decks')
-      .insert({ name: trimmed, game_id: gameId, user_id: userId })
+      .insert({ name: trimmed, game_id: gameId, user_id: userId, card_mode: selectedMode })
       .select('*, game:games(id, name, slug, stat_schema, created_at)')
       .single();
 
@@ -673,7 +686,7 @@ export default function AppHome() {
       );
     }
 
-    navigate(`/app/builder/${selectedGame}?deckId=${(data as DeckWithGame).id}`);
+    navigate(deckUrl(selectedGame!, (data as DeckWithGame).id));
   };
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -687,30 +700,12 @@ export default function AppHome() {
       {/* ── Body ──────────────────────────────────────────────────────────── */}
       <div className="flex flex-col flex-1 min-h-0 pt-3 md:pt-9 lg:px-9">
 
-        {/* ── Main content ─────────────────────────────────────────────────
-            On desktop/tablet: fills remaining height, centres panels both
-            horizontally and vertically.
-            On mobile: allows horizontal scroll so both panels are reachable.
-        ─────────────────────────────────────────────────────────────────── */}
-        <div className="flex flex-1 min-h-0 items-stretch lg:justify-center">
-
-          {/* ── Panel row ─────────────────────────────────────────────────
-              Mobile: overflows horizontally (horizontal-scroll UX)
-              Desktop: centred flex row with gap
-          ────────────────────────────────────────────────────────────── */}
-          <div className="flex gap-2.5 min-h-0 items-stretch overflow-x-auto snap-x snap-mandatory lg:overflow-x-visible lg:snap-none w-full lg:w-auto lg:flex-1 lg:justify-center px-3 md:px-9 py-2 scroll-px-3 md:scroll-px-9 lg:p-0">
+        {/* ── Main content — the shared column row ─────────────────────── */}
+        <div className="flex flex-1 min-h-0 items-stretch">
+          <div className={`${COLUMN_ROW} py-2 lg:py-0`}>
 
             {/* ── Left panel: Packs ───────────────────────────────────── */}
-            <div
-              className={[
-                'shrink-0 w-[90vw] max-w-[90vw] snap-start snap-always',
-                'md:w-[40vw] md:max-w-[40vw]',
-                'lg:w-auto lg:flex-1 lg:max-w-[384px] lg:min-w-0',
-                'self-stretch flex flex-col min-h-0',
-                'bg-gray-900 border border-gray-700 rounded-lg shadow-sm overflow-hidden',
-              ].join(' ')}
-            >
-              <div className="flex flex-col gap-4 items-center p-5 flex-1 min-h-0">
+            <ColumnShell tabLabel="Packs">
 
                 <ColumnHeader icon={<Box className="size-12 text-blue-400" />} title="Packs" />
 
@@ -871,20 +866,10 @@ export default function AppHome() {
 
                 )}
 
-              </div>
-            </div>
+            </ColumnShell>
 
             {/* ── Middle panel: Your Decks ────────────────────────────── */}
-            <div
-              className={[
-                'shrink-0 w-[90vw] max-w-[90vw] snap-start snap-always',
-                'md:w-[40vw] md:max-w-[40vw]',
-                'lg:w-auto lg:flex-1 lg:max-w-[384px] lg:min-w-0',
-                'self-stretch flex flex-col min-h-0',
-                'bg-gray-900 border border-gray-700 rounded-lg shadow-sm overflow-hidden',
-              ].join(' ')}
-            >
-              <div className="flex flex-col gap-4 items-center p-5 flex-1 min-h-0">
+            <ColumnShell tabLabel="Decks">
 
                 {loading ? (
 
@@ -966,7 +951,7 @@ export default function AppHome() {
                                   ? <img src={assets.thumbnailSrc} alt="" className="size-full object-cover" />
                                   : undefined
                               }
-                              onClick={() => navigate(`/app/builder/${deck.game.slug}?deckId=${deck.id}`)}
+                              onClick={() => navigate(deckUrl(deck.game.slug, deck.id))}
                               onDuplicate={() => handleDuplicate(deck.id)}
                               onDelete={() => confirmDelete(deck.id)}
                             />
@@ -988,54 +973,17 @@ export default function AppHome() {
 
                 )}
 
-              </div>
-            </div>
+            </ColumnShell>
 
-            {/* ── Right panel: News & Updates ─────────────────────────── */}
-            <div
-              className={[
-                'shrink-0 w-[90vw] max-w-[90vw] snap-start snap-always',
-                'md:w-[40vw] md:max-w-[40vw]',
-                'lg:w-auto lg:flex-1 lg:max-w-[384px] lg:min-w-0',
-                'self-stretch flex flex-col min-h-0',
-                'bg-gray-900 border border-gray-700 rounded-lg shadow-sm overflow-hidden',
-              ].join(' ')}
-            >
-              <div className="flex flex-col gap-4 items-center p-5 w-full flex-1 min-h-0">
-
-                <ColumnHeader
-                  icon={<InfoCircle className="size-12 text-blue-400" />}
-                  title="News & Updates"
-                  description="Find out what's happening with Battlecards."
-                />
-
-                <div ref={newsListRef} className="flex flex-col gap-3 w-full flex-1 min-h-0 overflow-hidden">
-                  {updatesLoading ? (
-                    <p className="font-body text-sm text-gray-500">Loading…</p>
-                  ) : updates.length === 0 ? (
-                    <p className="font-body text-sm text-gray-500 text-center">
-                      No updates yet. Check back soon.
-                    </p>
-                  ) : newsPaginated.map(u => (
-                    <BlogEntryPreview
-                      key={u.id}
-                      title={u.title}
-                      body={<MarkdownBody>{u.body ?? ''}</MarkdownBody>}
-                      onRead={() => setSelectedUpdate(u)}
-                    />
-                  ))}
-                </div>
-
-                <Pagination page={newsSafePage} totalPages={newsTotalPages} onPage={setNewsPage} />
-
-              </div>
-            </div>
+            {/* ── Right panel: News & Updates — the shared column ─────── */}
+            <NewsColumn app="battlecards" appName="Battlecards" />
 
           </div>
         </div>
 
         {/* ── Version footer ────────────────────────────────────────────────── */}
         <AppFooter className="shrink-0" appName="Battlecards" version={__APP_VERSION__} buildDate={__APP_BUILD_DATE__} />
+        <ColumnTabBar />
 
       </div>
 
@@ -1125,16 +1073,27 @@ export default function AppHome() {
           </p>
 
           <div className="flex flex-col gap-1.5">
-            {GAMES.map(game => (
+            {pickerGames.map(game => (
               <GamePickerItem
                 key={game.id}
                 logoSrc={game.logoSrc}
                 logoAlt={game.name}
                 selected={selectedGame === game.id}
-                onClick={() => !creating && setSelectedGame(game.id)}
+                onClick={() => !creating && pickGame(game.id)}
               />
             ))}
           </div>
+
+          {/* Card style — only when the selected game offers more than one mode */}
+          {selectedModes.length > 1 && (
+            <Select
+              label="Card style"
+              options={selectedModes.map(m => MODE_OPTIONS[m])}
+              value={selectedMode ?? ''}
+              disabled={creating}
+              onChange={e => setSelectedMode(e.target.value as CardMode)}
+            />
+          )}
 
           {/* Inline error */}
           {createError && (
@@ -1169,7 +1128,7 @@ export default function AppHome() {
         onClose={() => setShowImport(false)}
         onImported={(deckId, gameSlug) => {
           setShowImport(false);
-          navigate(`/app/builder/${gameSlug}?deckId=${deckId}`);
+          navigate(deckUrl(gameSlug, deckId));
         }}
       />
 
@@ -1331,7 +1290,7 @@ export default function AppHome() {
           </p>
 
           <div className="flex flex-col gap-1.5">
-            {GAMES.map(game => (
+            {pickerGames.map(game => (
               <GamePickerItem
                 key={game.id}
                 logoSrc={game.logoSrc}
@@ -1367,9 +1326,6 @@ export default function AppHome() {
 
         </div>
       </Modal>
-
-      {/* ── Full release note ─────────────────────────────────────────── */}
-      <UpdateModal open={!!selectedUpdate} onClose={() => setSelectedUpdate(null)} update={selectedUpdate} />
 
     </div>
   );

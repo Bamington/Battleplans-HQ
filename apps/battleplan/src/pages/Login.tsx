@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, authRedirectTo, useAuthDestination, signInWithProvider, Input, Button } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
 
@@ -41,17 +41,21 @@ type Mode = 'signin' | 'signup';
 
 export default function Login() {
   const navigate = useNavigate();
+  // Where to go after signing in (e.g. back to a profile). Same-site paths only.
+  const next = useSearchParams()[0].get('next');
+  const afterSignIn = next && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
+
   // ALREADY SIGNED IN? THEN THIS IS NOT THE PAGE. A bookmark, a home-screen
   // icon saved from here, or the landing page's own Log in button all arrive
   // with a perfectly good session in storage, and the form used to be shown
-  // regardless — so people signed in again, and again. Straight through to
-  // the app instead. Waits while the server is unreachable rather than
-  // showing the form: the session is still there, the network is not.
-  const destination = useAuthDestination('/app', '/login');
+  // regardless — so people signed in again, and again. Straight through
+  // instead, to wherever they were headed. Waits while the server is
+  // unreachable rather than showing the form: the session is still there, the
+  // network is not.
+  const destination = useAuthDestination(afterSignIn, '/login');
   useEffect(() => {
-    if (destination === '/app') navigate('/app', { replace: true });
-  }, [destination, navigate]);
-
+    if (destination === afterSignIn) navigate(afterSignIn, { replace: true });
+  }, [destination, afterSignIn, navigate]);
 
   const [mode,            setMode]            = useState<Mode>('signin');
   const [email,           setEmail]           = useState('');
@@ -80,7 +84,7 @@ export default function Login() {
         setError(error.message);
         setLoading(false);
       } else {
-        navigate('/app');
+        navigate(afterSignIn);
       }
     } else {
       if (password !== confirmPassword) {

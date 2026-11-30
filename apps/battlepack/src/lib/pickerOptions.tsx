@@ -49,6 +49,16 @@ function recentFirst<T extends { id: string; name: string }>(
   }));
 }
 
+/**
+ * The value a game-agnostic pack carries in the picker.
+ *
+ * A row rather than an empty field: "no game" is a thing an organiser CHOOSES —
+ * a narrative campaign that welcomes any ruleset, a club night that plays
+ * whatever people bring — and a blank required field says "you forgot" instead.
+ * Empty string, not null, because that is what <SearchSelect> round-trips.
+ */
+export const ANY_GAME = '';
+
 export function gameOptions(games: GameOption[], recentIds: string[] = []): SearchSelectOption[] {
   return recentFirst(games, recentIds, g => ({
     value: g.id,
@@ -60,6 +70,24 @@ export function gameOptions(games: GameOption[], recentIds: string[] = []): Sear
       />
     ),
   }));
+}
+
+/**
+ * The same list with "Any game system" at the top.
+ *
+ * Above the recents, not buried at the bottom of 116 games: an organiser who
+ * wants it is looking for it, and an organiser who does not reads one extra row
+ * before the game they came for.
+ */
+export function gameOptionsWithAny(games: GameOption[], recentIds: string[] = []): SearchSelectOption[] {
+  return [
+    {
+      value: ANY_GAME,
+      label: 'Any game system',
+      icon: <IconChip fallback={<Widget2 className="w-3.5 h-3.5 text-neutral-400" />} />,
+    },
+    ...gameOptions(games, recentIds),
+  ];
 }
 
 /**

@@ -81,6 +81,29 @@ export const PackHero = ({
   name, gameName, gameIcon, gameImage, gameLogo, bannerImage, bannerAspect, clubName, clubIcon, subtitle, menu,
 }: PackHeroProps) => {
   const custom = !!bannerImage;
+  /**
+   * The muted strip under the title, as the parts that actually exist.
+   *
+   * BUILT AS A LIST so the dashes can go BETWEEN them. Each part used to be
+   * written out with its own separator, which was fine while the game was
+   * mandatory and broke the moment it was not: a game-agnostic pack rendered
+   * "Mini Myths -  - Escalation League", with a dash either side of nothing.
+   */
+  const strip = [
+    clubName ? (
+      <span key="club" className="flex items-center gap-1">
+        {clubIcon && <img src={clubIcon} alt="" className="w-[22px] h-[22px] rounded object-cover" />}
+        {clubName}
+      </span>
+    ) : null,
+    gameName ? (
+      <span key="game" className="flex items-center gap-1">
+        {gameIcon && <img src={gameIcon} alt="" className="w-[22px] h-[22px] rounded object-cover" />}
+        {gameName}
+      </span>
+    ) : null,
+    subtitle ? <span key="subtitle">{subtitle}</span> : null,
+  ].filter(Boolean);
   const image  = bannerImage || gameImage;
   // A custom banner keeps its own shape; game artwork gets the band it was
   // drawn for.
@@ -118,20 +141,7 @@ export const PackHero = ({
       {/* One muted strip: the club if there is one, then icon + game, then any
           extra facts, each separated by a dash. */}
       <div className="flex items-center justify-center flex-wrap gap-2.5 font-body font-bold text-sm leading-5 text-gray-300 opacity-50">
-        {clubName && (
-          <>
-            <span className="flex items-center gap-1">
-              {clubIcon && <img src={clubIcon} alt="" className="w-[22px] h-[22px] rounded object-cover" />}
-              {clubName}
-            </span>
-            <span>-</span>
-          </>
-        )}
-        <span className="flex items-center gap-1">
-          {gameIcon && <img src={gameIcon} alt="" className="w-[22px] h-[22px] rounded object-cover" />}
-          {gameName}
-        </span>
-        {subtitle && <><span>-</span><span>{subtitle}</span></>}
+        {strip.flatMap((part, i) => (i === 0 ? [part] : [<span key={`sep-${i}`}>-</span>, part]))}
       </div>
     </div>
   </header>

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Sheet, Lightbox, UserRounded, Box, Button, AddCircle } from '@battleplans/ui';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Sheet, Lightbox, UserRounded, Box, Button, AddCircle, Magnifer, Star, StarBold } from '@battleplans/ui';
 import { GAME_ICONS } from './gameIcons';
 import { ImageCarousel } from './ImageCarousel';
 import { ModelItem } from './ModelItem';
@@ -7,8 +7,10 @@ import { KebabMenu } from './KebabMenu';
 import { EditCollectionModal } from './EditCollectionModal';
 import { AddModelModal } from './AddModelModal';
 import { AddModelsToCollectionModal } from './AddModelsToCollectionModal';
+import { SuggestContentsModal } from './SuggestContentsModal';
 import { ConfirmDialog } from './ConfirmDialog';
-import { useBoxDetail, deleteBox, useUserId } from '../hooks/useCollection';
+import { ShareModal } from './ShareModal';
+import { useBoxDetail, deleteBox, useUserId, uploadBoxImage, setFavourite } from '../hooks/useCollection';
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -57,18 +59,39 @@ export function CollectionDetailModal({ boxId, onClose, onOpenModel, onChanged }
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** The Share dialog. */
+  const [sharing, setSharing] = useState(false);
   /** Pick existing models to add to this collection. */
   const [addExisting, setAddExisting] = useState(false);
   /** Create a brand-new model already filed into this collection. */
   const [addNew, setAddNew] = useState(false);
+  /** "Find What's in This Box" — suggested contents (boxes only). */
+  const [suggesting, setSuggesting] = useState(false);
   useEffect(() => {
-    setLightbox(null); setEditing(false); setConfirmDelete(false);
+    setLightbox(null); setEditing(false); setConfirmDelete(false); setSharing(false);
     setAddExisting(false); setAddNew(false);
   }, [boxId]);
   const iconUrl = box?.game?.slug ? GAME_ICONS[box.game.slug] ?? null : null;
 
   /** Both add flows change this collection's membership. */
   const afterAdd = () => { refetch(); onChanged?.(); };
+
+  // "Add Photo" on the empty hero: the system file picker, saved straight
+  // away as the cover (it's the first photo).
+  const photoRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  useEffect(() => { setUploadError(null); }, [boxId]);
+  const addPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !boxId || !userId) return;
+    setUploading(true); setUploadError(null);
+    const { error } = await uploadBoxImage(boxId, userId, file, true);
+    setUploading(false);
+    if (error) { setUploadError('Could not upload the photo. Please try again.'); return; }
+    refetch(); onChanged?.();
+  };
 
   const doDelete = async () => {
     if (boxId) { await deleteBox(boxId); onChanged?.(); onClose(); }
@@ -79,6 +102,9 @@ export function CollectionDetailModal({ boxId, onClose, onOpenModel, onChanged }
     <Sheet open={boxId !== null} onClose={onClose} className="max-w-2xl">
       {box ? (
         <>
+          {/* The whole modal scrolls as one, hero included (on mobile the
+              Sheet already does this; on desktop this is the scroll region). */}
+          <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
           {/* Hero — sized to the tallest image; fixed frame for the fallback. */}
           {box.images.length > 0 ? (
             <ImageCarousel
@@ -86,19 +112,27 @@ export function CollectionDetailModal({ boxId, onClose, onOpenModel, onChanged }
               alt={box.name}
               dots
               autoHeight
+              swipe
               onImageClick={setLightbox}
               className="w-full shrink-0 bg-neutral-950 max-h-[55vh]"
             />
           ) : (
             <div className="h-56 shrink-0 relative overflow-hidden bg-neutral-950 flex items-center justify-center">
-              {iconUrl ? (
-                <>
-                  <img src={iconUrl} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-2xl scale-125 opacity-40" />
-                  <img src={iconUrl} alt="" className="relative w-24 h-24 rounded-lg object-cover shadow-lg" />
-                </>
-              ) : (
-                <span className="relative font-heading text-white text-lg text-center px-6">{box.name}</span>
+              {iconUrl && (
+                <img src={iconUrl} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-2xl scale-125 opacity-40" />
               )}
+              <div className="relative flex flex-col items-center gap-3">
+                {iconUrl
+                  ? <img src={iconUrl} alt="" className="w-24 h-24 rounded-lg object-cover shadow-lg" />
+                  : <span className="font-heading text-white text-lg text-center px-6">{box.name}</span>}
+                {/* No photo yet: offer one straight from the device. */}
+                <Button size="sm" variant="outline" color="primary" loading={uploading} disabled={!userId}
+                  onClick={() => photoRef.current?.click()}>
+                  Add Photo
+                </Button>
+                {uploadError && <span className="font-body text-xs text-red-400">{uploadError}</span>}
+              </div>
+              <input ref={photoRef} type="file" accept="image/*" className="hidden" onChange={addPhoto} />
             </div>
           )}
 
@@ -117,13 +151,21 @@ export function CollectionDetailModal({ boxId, onClose, onOpenModel, onChanged }
               label="Collection actions"
               items={[
                 { label: 'Edit', onClick: () => setEditing(true) },
+                { label: 'Share', onClick: () => setSharing(true) },
                 { label: 'Delete', onClick: () => setConfirmDelete(true), danger: true },
               ]}
             />
           </div>
 
-          {/* Body — the desktop scroll region (mobile scrolls with the sheet). */}
-          <div className="px-5 py-4 lg:overflow-y-auto lg:flex-1 lg:min-h-0 flex flex-col gap-4">
+          {/* Body */}
+          <div className="px-5 py-4 flex flex-col gap-4">
+            {/* Favourites show on the profile, if the owner shares them. */}
+            <Button size="sm" variant={box.isFavourite ? 'filled' : 'outline'} color="primary" className="self-start"
+              leftIcon={box.isFavourite ? <StarBold className="w-4 h-4" /> : <Star className="w-4 h-4" />}
+              aria-pressed={box.isFavourite}
+              onClick={async () => { await setFavourite('boxes', box.id, !box.isFavourite); refetch(); onChanged?.(); }}>
+              {box.isFavourite ? 'Favourite' : 'Add to Favourites'}
+            </Button>
             <div className="bg-neutral-900 border border-neutral-700 rounded-lg flex flex-col divide-y divide-neutral-800">
               <DetailRow icon={<Box className="w-4 h-4" />}>{box.type}</DetailRow>
               <DetailRow icon={<UserRounded className="w-4 h-4" />}>
@@ -171,6 +213,17 @@ export function CollectionDetailModal({ boxId, onClose, onOpenModel, onChanged }
                 Add New Model
               </Button>
             </div>
+            {box.type === 'Box' && (
+              <Button
+                variant="ghost" color="primary" size="sm"
+                leftIcon={<Magnifer className="w-4 h-4" />}
+                className="w-full justify-center -mt-2"
+                onClick={() => setSuggesting(true)}
+              >
+                Find What’s in This Box
+              </Button>
+            )}
+          </div>
           </div>
 
           <Lightbox
@@ -179,6 +232,13 @@ export function CollectionDetailModal({ boxId, onClose, onOpenModel, onChanged }
             startIndex={lightbox ?? 0}
             onClose={() => setLightbox(null)}
             alt={box.name}
+          />
+
+          <ShareModal
+            kind="box"
+            itemId={sharing ? box.id : null}
+            itemName={box.name}
+            onClose={() => setSharing(false)}
           />
 
           <EditCollectionModal
@@ -194,6 +254,16 @@ export function CollectionDetailModal({ boxId, onClose, onOpenModel, onChanged }
             userId={userId}
             onClose={() => setAddExisting(false)}
             onAdded={afterAdd}
+            dismissLabel="Cancel"
+          />
+
+          {/* Look the box up and add what comes in it. */}
+          <SuggestContentsModal
+            boxId={suggesting ? boxId : null}
+            userId={userId}
+            onClose={() => setSuggesting(false)}
+            onAdded={afterAdd}
+            onPickExisting={() => { setSuggesting(false); setAddExisting(true); }}
             dismissLabel="Cancel"
           />
 

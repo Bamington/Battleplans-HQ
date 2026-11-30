@@ -836,7 +836,9 @@ export default function PackEditor() {
           <div className="mx-auto w-full max-w-4xl bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
             <PackHero
               name={pack.name}
-              gameName={game?.name}
+              /* Same three states as the Event Basics field: a game, a
+                 chosen-agnostic pack, or an id the catalogue did not return. */
+              gameName={game?.name ?? (pack.game_id ? undefined : 'Any game system')}
               /* Shared artwork maps first — games.icon / games.image are empty
                  for most of the catalogue, which is why the icon was missing. */
               gameIcon={gameArt.icon}

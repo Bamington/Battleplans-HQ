@@ -1,70 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@battleplans/ui';
+import { painterValueOf, type PainterColumns, type PainterPerson, type PainterValue } from '../lib/painters';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
-
-export type ModelStatus = 'None' | 'Assembled' | 'Primed' | 'Partially Painted' | 'Painted';
+// The display shapes and image helpers live in @battleplans/ui (bench/types),
+// so other apps can show a model read-only. They're re-exported from here.
+import { modelImageUrl, modelCarouselImages, DESK_STEPS } from '@battleplans/ui';
+import type { ModelStatus, CollectionGame, CollectionModel, CollectionBox, ModelImageRow, PaintRef, ModelRecipeGroup } from '@battleplans/ui';
+export { modelImageUrl, modelCarouselImages, DESK_STEPS };
+export type { ModelStatus, CollectionGame, CollectionModel, CollectionBox, ModelImageRow, PaintRef, ModelRecipeGroup };
 
 /** Collection-list filter (more options to come). */
 export type CollectionFilter = 'all' | 'painted';
 
-export interface CollectionGame {
-  name: string;
-  slug: string;
-}
-
-export interface CollectionModel {
-  id: string;
-  name: string;
-  status: ModelStatus;
-  count: number;
-  /** The model's photos as URLs (primary first) — auto-rotated in a carousel. */
-  images: string[];
-  game: CollectionGame | null;
-  /** Name of the first box/collection this model belongs to, if any. */
-  boxName: string | null;
-}
-
-export interface CollectionBox {
-  id: string;
-  name: string;
-  type: 'Box' | 'Collection';
-  includesString: string | null;
-  game: CollectionGame | null;
-  /** How many models are linked to this box. */
-  modelCount: number;
-  /** True when the collection has models and every one of them is painted. */
-  allPainted: boolean;
-  /** True when the collection has models and every one is unpainted ('None'). */
-  allUnpainted: boolean;
-  /** True when any member has a status other than unpainted. */
-  anyProgress: boolean;
-  /**
-   * Carousel images: the box's own cover photos, then one photo per member
-   * model, de-duplicated. Mirrors the old app's collection carousel.
-   */
-  images: string[];
-}
-
-// ── Image helper ──────────────────────────────────────────────────────────────
-
-/**
- * Build a public URL for a stored model image. Image locations are kept as
- * bucket object paths ('{user_id}/{file}') rather than full URLs, so the host
- * is resolved here at read time and a future project move needs no data change.
- */
-export function modelImageUrl(path: string | null | undefined): string | null {
-  if (!path) return null;
-  return supabase.storage.from('model-images').getPublicUrl(path).data.publicUrl;
-}
-
 // ── Row shapes returned by the embedded selects ───────────────────────────────
-
-interface ModelImageRow {
-  image_path: string | null;
-  is_primary: boolean;
-  display_order: number;
-}
 
 interface ModelRow {
   id: string;
@@ -72,9 +21,14 @@ interface ModelRow {
   status: ModelStatus;
   count: number;
   image_path: string | null;
+  on_desk: boolean;
+  started_painting_date: string | null;
   game: CollectionGame | null;
   model_boxes: { box: { name: string } | null }[] | null;
   model_images: ModelImageRow[] | null;
+  user_id: string;
+  painter_id: string | null;
+  painted_for_id: string | null;
 }
 
 interface BoxImageRow {
@@ -95,8 +49,9 @@ interface BoxRow {
 }
 
 const MODEL_SELECT =
-  'id, name, status, count, image_path, game:games ( name, slug ), ' +
-  'model_boxes ( box:boxes ( name ) ), model_images ( image_path, is_primary, display_order )';
+  'id, name, status, count, image_path, on_desk, started_painting_date, game:games ( name, slug ), ' +
+  'user_id, painter_id, painted_for_id, ' +
+  'model_boxes ( box:boxes ( name ) ), model_images ( image_path, is_primary, display_order, is_progress, created_at )';
 const BOX_SELECT =
   'id, name, type, includes_string, game:games ( name, slug ), ' +
   'model_boxes ( model:models ( image_path, status ) ), ' +
@@ -105,18 +60,6 @@ const BOX_SELECT =
 /** How many rows are fetched per page as the collection is scrolled. */
 const PAGE_SIZE = 24;
 
-/** A model's photos as URLs, primary first then by display order; falls back to
- *  the model's own image_path when it has no model_images rows. */
-function modelCarouselImages(rows: ModelImageRow[] | null, fallbackPath: string | null): string[] {
-  const urls = (rows ?? [])
-    .slice()
-    .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.display_order - b.display_order)
-    .map(r => modelImageUrl(r.image_path))
-    .filter((u): u is string => !!u);
-  if (urls.length) return urls;
-  const fb = modelImageUrl(fallbackPath);
-  return fb ? [fb] : [];
-}
 
 function mapModel(r: ModelRow): CollectionModel {
   return {
@@ -127,7 +70,20 @@ function mapModel(r: ModelRow): CollectionModel {
     images: modelCarouselImages(r.model_images, r.image_path),
     game: r.game,
     boxName: r.model_boxes?.find(mb => mb.box)?.box?.name ?? null,
+    onDesk: r.on_desk ?? false,
+    startedPaintingDate: r.started_painting_date ?? null,
   };
+}
+
+/** mapModel for a list that may hold friends' models: anything not owned by
+ *  `viewerId` is one, read-only, credited to the viewer. */
+function mapModelFor(viewerId: string | null) {
+  return (r: ModelRow): CollectionModel => ({
+    ...mapModel(r),
+    shared: viewerId && r.user_id && r.user_id !== viewerId
+      ? { ownerId: r.user_id, direction: r.painter_id ? 'painted_by_viewer' : 'painted_for_viewer' }
+      : null,
+  });
 }
 
 /** Resolve one box_image row: a bucket object path, else an external link. */
@@ -190,6 +146,47 @@ type QueryStep = (q: any) => any;
  *  each render, re-triggering the load effect and looping forever. */
 const NO_FILTER: QueryStep = q => q;
 
+/** One ORDER BY term. Nulls go last unless said otherwise. */
+interface OrderBy { column: string; ascending: boolean; nullsFirst?: boolean }
+
+/** Newest added first — the default order of every list. */
+const NEWEST_FIRST: OrderBy[] = [{ column: 'created_at', ascending: false }];
+
+// ── Sorting ───────────────────────────────────────────────────────────────────
+
+export type ModelSort =
+  | 'added_desc' | 'added_asc' | 'name_asc' | 'name_desc'
+  | 'purchase_desc' | 'purchase_asc' | 'painted_desc' | 'status';
+export type CollectionSort = Exclude<ModelSort, 'painted_desc' | 'status'>;
+
+/** Sort choices as offered in the filter sheets, in display order. */
+export const MODEL_SORTS: { value: ModelSort; label: string }[] = [
+  { value: 'added_desc',    label: 'Newest added' },
+  { value: 'added_asc',     label: 'Oldest added' },
+  { value: 'name_asc',      label: 'Name A–Z' },
+  { value: 'name_desc',     label: 'Name Z–A' },
+  { value: 'purchase_desc', label: 'Purchased (newest)' },
+  { value: 'purchase_asc',  label: 'Purchased (oldest)' },
+  { value: 'painted_desc',  label: 'Recently painted' },
+  { value: 'status',        label: 'Painting status' },
+];
+export const COLLECTION_SORTS = MODEL_SORTS
+  .filter((s): s is { value: CollectionSort; label: string } => s.value !== 'painted_desc' && s.value !== 'status');
+
+/** Each sort as ORDER BY terms. Ties fall back to newest added; items with no
+ *  purchase/painted date go last either way. Painting status runs Unpainted →
+ *  Painted (models.status_rank), then by name. */
+const SORT_ORDER: Record<ModelSort, OrderBy[]> = {
+  added_desc:    NEWEST_FIRST,
+  added_asc:     [{ column: 'created_at', ascending: true }],
+  name_asc:      [{ column: 'name', ascending: true }, ...NEWEST_FIRST],
+  name_desc:     [{ column: 'name', ascending: false }, ...NEWEST_FIRST],
+  purchase_desc: [{ column: 'purchase_date', ascending: false, nullsFirst: false }, ...NEWEST_FIRST],
+  purchase_asc:  [{ column: 'purchase_date', ascending: true,  nullsFirst: false }, ...NEWEST_FIRST],
+  painted_desc:  [{ column: 'painted_date',  ascending: false, nullsFirst: false }, ...NEWEST_FIRST],
+  status:        [{ column: 'status_rank', ascending: true }, { column: 'name', ascending: true }],
+};
+
 function usePagedCollection<Row, T>(
   userId: string | null,
   table: string,
@@ -197,6 +194,14 @@ function usePagedCollection<Row, T>(
   map: (row: Row) => T,
   /** Adds filters to the query (e.g. status). Must be stable across renders. */
   applyFilter: QueryStep = NO_FILTER,
+  /** The column holding the row's owner — recipes call it `owner`. */
+  ownerColumn = 'user_id',
+  /** ORDER BY terms; must be stable across renders. Paging needs a total
+   *  order, so `id` is always added last as the tie-break. */
+  order: OrderBy[] = NEWEST_FIRST,
+  /** Replaces the "owned by me" filter (e.g. mine OR shared with me). Must be
+   *  stable across renders. */
+  ownerFilter?: QueryStep,
 ): PagedList<T> {
   const [items,       setItems]       = useState<T[]>([]);
   const [loading,     setLoading]     = useState(true);
@@ -213,17 +218,14 @@ function usePagedCollection<Row, T>(
   // same page twice and produce duplicate keys.
   const loadingMoreRef = useRef(false);
 
-  const fetchRange = useCallback((from: number, to: number) =>
-    applyFilter(
-      supabase
-        .from(table)
-        .select(select)
-        .eq('user_id', userId!)
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false }))
+  const fetchRange = useCallback((from: number, to: number) => {
+    const base = supabase.from(table).select(select);
+    let q = ownerFilter ? ownerFilter(base) : base.eq(ownerColumn, userId!);
+    for (const o of order) q = q.order(o.column, { ascending: o.ascending, nullsFirst: o.nullsFirst ?? false });
+    return applyFilter(q.order('id', { ascending: false }))
       .range(from, to)
-      .then(({ data }: { data: unknown }) => ((data as Row[]) ?? []).map(map)),
-    [userId, table, select, map, applyFilter]);
+      .then(({ data }: { data: unknown }) => ((data as Row[]) ?? []).map(map));
+  }, [userId, table, select, map, applyFilter, ownerColumn, order, ownerFilter]);
 
   const load = useCallback(async () => {
     const gen = ++genRef.current;
@@ -285,10 +287,32 @@ export interface ModelFilters {
   statuses:     ModelStatus[];
   /** Selected game ids (empty = any). */
   gameIds:      string[];
+  /** Has / needs the user's own photo (null = either). */
+  photo:        OwnPhotoFilter | null;
+  /** Show friends' models credited to you (painted by or for you). Optional
+   *  so filters saved before this existed read as the default, shown. */
+  hideShared?:  boolean;
+  /** List order. Lives with the filters (same sheet, same saved state) but
+   *  isn't counted as one. */
+  sort:         ModelSort;
 }
+
+/**
+ * "Your Photos": whether the user has added a photo of their own — one they
+ * uploaded, not one picked through the photo finder. Backed by the
+ * has_own_photo computed field (a model's legacy image_path counts; a
+ * collection counts only its own photos, not its models').
+ */
+export type OwnPhotoFilter = 'has' | 'needs';
+
+export const OWN_PHOTO_OPTIONS: { value: OwnPhotoFilter; label: string }[] = [
+  { value: 'has',   label: 'Has your photo' },
+  { value: 'needs', label: 'Needs your photo' },
+];
 
 export const EMPTY_MODEL_FILTERS: ModelFilters = {
   purchaseFrom: null, purchaseTo: null, paintedFrom: null, paintedTo: null, statuses: [], gameIds: [],
+  photo: null, sort: 'added_desc',
 };
 
 /** How many filter groups are active — for the "Filters (N)" badge. */
@@ -297,11 +321,19 @@ export function activeModelFilterCount(f: ModelFilters): number {
     (f.purchaseFrom || f.purchaseTo ? 1 : 0) +
     (f.paintedFrom  || f.paintedTo  ? 1 : 0) +
     (f.statuses.length ? 1 : 0) +
-    (f.gameIds.length  ? 1 : 0)
+    (f.gameIds.length  ? 1 : 0) +
+    (f.photo ? 1 : 0) +
+    (f.hideShared ? 1 : 0)
   );
 }
 
 export function useModels(userId: string | null, filters: ModelFilters, search = '') {
+  // Mine, plus (unless hidden) friends' models credited to me — the
+  // shared_with_me computed field, which RLS also checks.
+  const ownerFilter = useCallback<QueryStep>(
+    q => (filters.hideShared ? q.eq('user_id', userId!) : q.or(`user_id.eq.${userId},shared_with_me.is.true`)),
+    [userId, filters.hideShared]);
+  const map = useMemo(() => mapModelFor(userId), [userId]);
   const applyFilter = useCallback<QueryStep>(q => {
     let x = q;
     if (search)                  x = x.ilike('name', `%${search}%`);
@@ -311,10 +343,11 @@ export function useModels(userId: string | null, filters: ModelFilters, search =
     if (filters.purchaseTo)      x = x.lte('purchase_date', filters.purchaseTo);
     if (filters.paintedFrom)     x = x.gte('painted_date', filters.paintedFrom);
     if (filters.paintedTo)       x = x.lte('painted_date', filters.paintedTo);
+    if (filters.photo)           x = x.eq('has_own_photo', filters.photo === 'has');
     return x;
   }, [filters, search]);
   const { items, ...rest } = usePagedCollection<ModelRow, CollectionModel>(
-    userId, 'models', MODEL_SELECT, mapModel, applyFilter);
+    userId, 'models', MODEL_SELECT, map, applyFilter, 'user_id', SORT_ORDER[filters.sort] ?? NEWEST_FIRST, ownerFilter);
   return { models: items, ...rest };
 }
 
@@ -379,10 +412,14 @@ export interface CollectionFilters {
   types:        ('Box' | 'Collection')[];
   paint:        CollectionPaint[];
   gameIds:      string[];
+  /** Has / needs the user's own photo — the collection's own photos only. */
+  photo:        OwnPhotoFilter | null;
+  /** List order — not counted as a filter. */
+  sort:         CollectionSort;
 }
 
 export const EMPTY_COLLECTION_FILTERS: CollectionFilters = {
-  purchaseFrom: null, purchaseTo: null, types: [], paint: [], gameIds: [],
+  purchaseFrom: null, purchaseTo: null, types: [], paint: [], gameIds: [], photo: null, sort: 'added_desc',
 };
 
 export function activeCollectionFilterCount(f: CollectionFilters): number {
@@ -390,7 +427,8 @@ export function activeCollectionFilterCount(f: CollectionFilters): number {
     (f.paint.length ? 1 : 0) +
     (f.types.length ? 1 : 0) +
     (f.gameIds.length ? 1 : 0) +
-    (f.purchaseFrom || f.purchaseTo ? 1 : 0)
+    (f.purchaseFrom || f.purchaseTo ? 1 : 0) +
+    (f.photo ? 1 : 0)
   );
 }
 
@@ -422,11 +460,12 @@ export function useBoxes(userId: string | null, filters: CollectionFilters, sear
     if (filters.types.length)   x = x.in('type', filters.types);
     if (filters.purchaseFrom)   x = x.gte('purchase_date', filters.purchaseFrom);
     if (filters.purchaseTo)     x = x.lte('purchase_date', filters.purchaseTo);
+    if (filters.photo)          x = x.eq('has_own_photo', filters.photo === 'has');
     return x;
   }, [search, searchGameIds, filters]);
 
   const { items, ...rest } = usePagedCollection<BoxRow, CollectionBox>(
-    userId, 'boxes', BOX_SELECT, mapBox, applyFilter);
+    userId, 'boxes', BOX_SELECT, mapBox, applyFilter, 'user_id', SORT_ORDER[filters.sort] ?? NEWEST_FIRST);
   return { boxes: items, ...rest };
 }
 
@@ -455,28 +494,6 @@ export function useMatchingGameIds(search: string): string[] {
 
 // ── Model detail (the click-a-model modal) ────────────────────────────────────
 
-/** A paint used on a model, resolved for display. */
-export interface PaintRef {
-  /** The hobby_items id — for unlinking a direct paint from the model. */
-  hobbyItemId: number;
-  name: string;
-  brand: string;
-  type: string;            // 'Paint' | 'Spray'
-  swatch: string | null;
-  /** Where/how it was used (a model_hobby_items.section note). */
-  note: string | null;
-  /** The hobby_item's owner — the paint is editable only if this is you. */
-  ownerId: string | null;
-}
-
-/** A recipe applied to a model: a named, ordered group of paints. */
-export interface ModelRecipeGroup {
-  /** The recipes id — for unlinking the recipe from the model. */
-  id: string;
-  name: string;
-  description: string | null;
-  paints: PaintRef[];
-}
 
 export interface ModelDetail {
   id: string;
@@ -497,9 +514,50 @@ export interface ModelDetail {
   recipes: ModelRecipeGroup[];
   /** Individual paints applied outside a recipe. */
   directPaints: PaintRef[];
+  /** On the Painting Desk right now. */
+  onDesk: boolean;
+  /** "Started Painting" (YYYY-MM-DD). */
+  startedPaintingDate: string | null;
+  /** Its Painting Desk progress photos as URLs, oldest first — the Painting
+   *  tab's progress strip. (They're in `images` too only while the model has
+   *  no finished photo.) */
+  progressImages: string[];
+  /** Who painted it: me, someone else, or me for someone else. */
+  painter: PainterValue;
+  /** Starred — shown in Favourites on the owner's profile (if they share it). */
+  isFavourite: boolean;
 }
 
 interface HobbyItemRef { id: number; name: string; brand: string; type: string; swatch: string | null; owner: string | null }
+
+/** A recipe with its ordered paints and its photos — shared by the model
+ *  detail embed and the Recipes column. */
+interface RecipeRow {
+  id: string;
+  name: string;
+  description: string | null;
+  recipe_items: { display_order: number; hobby_item: HobbyItemRef | null }[] | null;
+  recipe_images: ModelImageRow[] | null;
+}
+
+const RECIPE_SELECT =
+  'id, name, description, ' +
+  'recipe_items ( display_order, hobby_item:hobby_items ( id, name, brand, type, swatch, owner ) ), ' +
+  'recipe_images ( image_path, is_primary, display_order )';
+
+function mapRecipeGroup(r: RecipeRow): ModelRecipeGroup {
+  return {
+    id: r.id,
+    name: r.name,
+    description: r.description,
+    paints: (r.recipe_items ?? [])
+      .slice()
+      .sort((a, b) => a.display_order - b.display_order)
+      .map(ri => paintRef(ri.hobby_item, null))
+      .filter((p): p is PaintRef => !!p),
+    images: modelCarouselImages(r.recipe_images, null),
+  };
+}
 
 interface ModelDetailRow {
   id: string;
@@ -512,24 +570,32 @@ interface ModelDetailRow {
   painting_notes: string | null;
   lore_name: string | null;
   lore_description: string | null;
+  on_desk: boolean;
+  started_painting_date: string | null;
   game: CollectionGame | null;
   model_images: ModelImageRow[] | null;
   model_boxes: { box: BoxRow | null }[] | null;
   model_recipes: {
     description: string | null;
     sort_order: number;
-    recipe: { id: string; name: string; description: string | null; recipe_items: { display_order: number; hobby_item: HobbyItemRef | null }[] | null } | null;
+    recipe: RecipeRow | null;
   }[] | null;
   model_hobby_items: { section: string | null; sort_order: number; hobby_item: HobbyItemRef | null }[] | null;
+  painted_by_me: boolean;
+  painter: PainterPerson | null;
+  painted_for: PainterPerson | null;
+  is_favourite: boolean;
 }
 
 const MODEL_DETAIL_SELECT =
   'id, name, status, count, image_path, purchase_date, painted_date, painting_notes, lore_name, lore_description, ' +
-  'game:games ( name, slug ), ' +
-  'model_images ( image_path, is_primary, display_order ), ' +
+  'on_desk, started_painting_date, game:games ( name, slug ), painted_by_me, is_favourite, ' +
+  'painter:opponents!models_painter_id_fkey ( id, name, linked_user_id ), ' +
+  'painted_for:opponents!models_painted_for_id_fkey ( id, name, linked_user_id ), ' +
+  'model_images ( image_path, is_primary, display_order, is_progress, created_at ), ' +
   'model_boxes ( box:boxes ( id, name, type, includes_string, game:games ( name, slug ), ' +
     'box_images ( image_path, image_url, is_primary, display_order ), model_boxes ( model:models ( image_path, status ) ) ) ), ' +
-  'model_recipes ( description, sort_order, recipe:recipes ( id, name, description, recipe_items ( display_order, hobby_item:hobby_items ( id, name, brand, type, swatch, owner ) ) ) ), ' +
+  `model_recipes ( description, sort_order, recipe:recipes ( ${RECIPE_SELECT} ) ), ` +
   'model_hobby_items ( section, sort_order, hobby_item:hobby_items ( id, name, brand, type, swatch, owner ) )';
 
 function paintRef(h: HobbyItemRef | null, note: string | null): PaintRef | null {
@@ -555,21 +621,23 @@ function mapModelDetail(r: ModelDetailRow): ModelDetail {
     recipes: (r.model_recipes ?? [])
       .slice()
       .sort((a, b) => a.sort_order - b.sort_order)
-      .map(mr => ({
-        id: mr.recipe?.id ?? '',
-        name: mr.recipe?.name ?? 'Recipe',
-        description: mr.description || mr.recipe?.description || null,
-        paints: (mr.recipe?.recipe_items ?? [])
-          .slice()
-          .sort((a, b) => a.display_order - b.display_order)
-          .map(ri => paintRef(ri.hobby_item, null))
-          .filter(isPaint),
-      })),
+      .map(mr => mr.recipe
+        ? { ...mapRecipeGroup(mr.recipe), description: mr.description || mr.recipe.description || null }
+        : { id: '', name: 'Recipe', description: mr.description || null, paints: [], images: [] }),
     directPaints: (r.model_hobby_items ?? [])
       .slice()
       .sort((a, b) => a.sort_order - b.sort_order)
       .map(mhi => paintRef(mhi.hobby_item, mhi.section))
       .filter(isPaint),
+    onDesk: r.on_desk ?? false,
+    startedPaintingDate: r.started_painting_date ?? null,
+    progressImages: (r.model_images ?? [])
+      .filter(i => i.is_progress)
+      .sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''))
+      .map(i => modelImageUrl(i.image_path))
+      .filter((u): u is string => !!u),
+    painter: painterValueOf(r.painted_by_me, r.painter, r.painted_for),
+    isFavourite: r.is_favourite ?? false,
   };
 }
 
@@ -612,6 +680,8 @@ export interface BoxDetail {
   images: string[];
   /** The models in this collection — the "Includes" list. */
   includes: CollectionModel[];
+  /** Starred — shown in Favourites on the owner's profile (if they share it). */
+  isFavourite: boolean;
 }
 
 interface BoxMemberRow {
@@ -620,6 +690,8 @@ interface BoxMemberRow {
   status: ModelStatus;
   count: number;
   image_path: string | null;
+  on_desk: boolean;
+  started_painting_date: string | null;
   game: CollectionGame | null;
   model_images: ModelImageRow[] | null;
 }
@@ -635,13 +707,14 @@ interface BoxDetailRow {
   game: CollectionGame | null;
   box_images: BoxImageRow[] | null;
   model_boxes: { model: BoxMemberRow | null }[] | null;
+  is_favourite: boolean;
 }
 
 const BOX_DETAIL_SELECT =
-  'id, name, type, game_id, purchase_date, includes_string, image_path, game:games ( name, slug ), ' +
+  'id, name, type, game_id, purchase_date, includes_string, image_path, is_favourite, game:games ( name, slug ), ' +
   'box_images ( image_path, image_url, is_primary, display_order ), ' +
-  'model_boxes ( model:models ( id, name, status, count, image_path, ' +
-    'game:games ( name, slug ), model_images ( image_path, is_primary, display_order ) ) )';
+  'model_boxes ( model:models ( id, name, status, count, image_path, on_desk, started_painting_date, ' +
+    'game:games ( name, slug ), model_images ( image_path, is_primary, display_order, is_progress, created_at ) ) )';
 
 /** A collection member, mapped for a ModelItem row. `boxName` is dropped (null)
  *  — it's redundant inside the collection it belongs to, so the row's subtitle
@@ -655,6 +728,8 @@ function mapMember(m: BoxMemberRow): CollectionModel {
     images: modelCarouselImages(m.model_images, m.image_path),
     game: m.game,
     boxName: null,
+    onDesk: m.on_desk ?? false,
+    startedPaintingDate: m.started_painting_date ?? null,
   };
 }
 
@@ -673,7 +748,13 @@ function mapBoxDetail(r: BoxDetailRow): BoxDetail {
     allPainted: statuses.length > 0 && statuses.every(s => s === 'Painted'),
     images: boxCarouselImages(r as unknown as BoxRow),
     includes: members.map(mapMember),
+    isFavourite: r.is_favourite ?? false,
   };
+}
+
+/** Star or unstar a model or collection (Favourites on the profile). RLS keeps it to the owner. */
+export function setFavourite(table: 'models' | 'boxes', id: string, on: boolean) {
+  return supabase.from(table).update({ is_favourite: on }).eq('id', id);
 }
 
 /** Full detail for one collection, for the click-a-collection modal. */
@@ -702,11 +783,25 @@ export type ModelPatch = Partial<{
   painting_notes: string | null;
   lore_name: string | null;
   lore_description: string | null;
-}>;
+  painted_date: string | null;
+} & PainterColumns>;
+
+/**
+ * A model with a painted date is Painted. Every model save goes through this,
+ * so the rule holds wherever the date was set (Painting tab, Edit form).
+ * Moving a model *off* Painted clears its date — the Painting tab confirms
+ * that with the user first and sends both together.
+ */
+function withPaintedRule<P extends { status?: ModelStatus; painted_date?: string | null; on_desk?: boolean }>(patch: P): P {
+  const p = patch.painted_date ? { ...patch, status: 'Painted' as const } : patch;
+  // A painted model is finished, so it's off the Painting Desk — however it
+  // got painted (the desk's Mark Painted, the status dropdown, the Edit form).
+  return p.status === 'Painted' ? { ...p, on_desk: false } : p;
+}
 
 /** Persist an inline edit to a model. RLS restricts this to the owner. */
 export function updateModel(modelId: string, patch: ModelPatch) {
-  return supabase.from('models').update(patch).eq('id', modelId);
+  return supabase.from('models').update(withPaintedRule(patch)).eq('id', modelId);
 }
 
 // ── Edit / delete a model or collection ───────────────────────────────────────
@@ -726,13 +821,55 @@ export function useAllGames(enabled: boolean): GameOption[] {
   return games;
 }
 
-export interface ModelEditFields { name: string; game_id: string | null; count: number; purchase_date: string | null; painted_date: string | null }
+/** How much recent history (per table) to scan to find `limit` distinct games. */
+const RECENT_GAME_SCAN_ROWS = 50;
+
+/**
+ * The games on the user's most recently added collections and models, newest
+ * first and de-duplicated — floated to the top of the GamePicker. Mirrors
+ * BattlePlan's useRecentBookedGames, with "recently added" standing in for
+ * "recently booked".
+ */
+export function useRecentGameIds(userId: string | null, enabled: boolean, limit = 5): string[] {
+  const [ids, setIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (!enabled || !userId) return;
+    let cancelled = false;
+    const recent = (table: 'boxes' | 'models') => supabase.from(table)
+      .select('game_id, created_at')
+      .eq('user_id', userId)
+      .not('game_id', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(RECENT_GAME_SCAN_ROWS);
+    Promise.all([recent('boxes'), recent('models')]).then(([b, m]) => {
+      if (cancelled) return;
+      type Row = { game_id: string; created_at: string | null };
+      const rows = [...((b.data as Row[] | null) ?? []), ...((m.data as Row[] | null) ?? [])]
+        .sort((x, y) => (y.created_at ?? '').localeCompare(x.created_at ?? ''));
+      const seen: string[] = [];
+      for (const r of rows) {
+        if (!seen.includes(r.game_id)) seen.push(r.game_id);
+        if (seen.length >= limit) break;
+      }
+      setIds(seen);
+    });
+    return () => { cancelled = true; };
+  }, [userId, enabled, limit]);
+  return ids;
+}
+
+export interface ModelEditFields {
+  name: string; game_id: string | null; count: number;
+  purchase_date: string | null; painted_date: string | null;
+  /** "Started Painting" — set by the Painting Desk, editable here. */
+  started_painting_date: string | null;
+}
 export interface BoxEditFields   { name: string; type: 'Box' | 'Collection'; game_id: string | null; purchase_date: string | null; includes_string: string | null }
 
 /** The raw editable fields for a model (includes game_id, which the detail
  *  view doesn't carry). */
 export async function fetchModelEdit(modelId: string): Promise<ModelEditFields | null> {
-  const { data } = await supabase.from('models').select('name, game_id, count, purchase_date, painted_date').eq('id', modelId).single();
+  const { data } = await supabase.from('models').select('name, game_id, count, purchase_date, painted_date, started_painting_date').eq('id', modelId).single();
   return (data as ModelEditFields) ?? null;
 }
 export async function fetchBoxEdit(boxId: string): Promise<BoxEditFields | null> {
@@ -741,7 +878,7 @@ export async function fetchBoxEdit(boxId: string): Promise<BoxEditFields | null>
 }
 
 export function updateModelInfo(modelId: string, fields: ModelEditFields) {
-  return supabase.from('models').update(fields).eq('id', modelId);
+  return supabase.from('models').update(withPaintedRule<ModelEditFields & { status?: ModelStatus }>(fields)).eq('id', modelId);
 }
 export function updateBoxInfo(boxId: string, fields: Partial<BoxEditFields>) {
   return supabase.from('boxes').update(fields).eq('id', boxId);
@@ -765,15 +902,32 @@ export interface NewModelFields {
   status: ModelStatus;
   purchase_date: string | null;
   painted_date: string | null;
+  /** Created straight onto the Painting Desk. */
+  on_desk?: boolean;
+  started_painting_date?: string | null;
+  /** Who painted it — omitted means painted by me. */
+  painted_by_me?: boolean;
+  painter_id?: string | null;
+  painted_for_id?: string | null;
 }
 
 /** Add a model to the user's collection. Photos are added afterwards via the
  *  model's Edit form, which needs the new row's id. */
 export async function createModel(userId: string, fields: NewModelFields): Promise<{ id: string | null; error: string | null }> {
   const { data, error } = await supabase.from('models')
-    .insert({ ...fields, user_id: userId })
+    .insert({ ...withPaintedRule(fields), user_id: userId })
     .select('id').single();
   return { id: (data as { id: string } | null)?.id ?? null, error: error?.message ?? null };
+}
+
+/** Add several models in one insert (e.g. a box's suggested contents). Returns
+ *  the new ids in the same order. */
+export async function createModels(userId: string, rows: NewModelFields[]): Promise<{ ids: string[]; error: string | null }> {
+  if (!rows.length) return { ids: [], error: null };
+  const { data, error } = await supabase.from('models')
+    .insert(rows.map(fields => ({ ...withPaintedRule(fields), user_id: userId })))
+    .select('id');
+  return { ids: ((data as { id: string }[] | null) ?? []).map(r => r.id), error: error?.message ?? null };
 }
 
 export interface BoxOption {
@@ -877,16 +1031,19 @@ export interface EditableImage {
   isPrimary: boolean;
   /** The bucket object key, or null for a box's external cover-art link. */
   imagePath: string | null;
+  /** A Painting Desk progress photo — labelled in the editor, never the cover. */
+  isProgress?: boolean;
 }
 
-/** A model's photos, primary first then by display order, for the editor. */
+/** A model's photos for the editor: finished photos first (cover leading),
+ *  then progress photos. */
 export async function fetchModelImages(modelId: string): Promise<EditableImage[]> {
   const { data } = await supabase.from('model_images')
-    .select('id, image_path, is_primary, display_order')
+    .select('id, image_path, is_primary, display_order, is_progress')
     .eq('model_id', modelId);
-  return ((data as { id: string; image_path: string; is_primary: boolean; display_order: number }[]) ?? [])
-    .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.display_order - b.display_order)
-    .map(r => ({ id: r.id, url: modelImageUrl(r.image_path) ?? '', isPrimary: r.is_primary, imagePath: r.image_path }))
+  return ((data as { id: string; image_path: string; is_primary: boolean; display_order: number; is_progress: boolean }[]) ?? [])
+    .sort((a, b) => Number(a.is_progress) - Number(b.is_progress) || Number(b.is_primary) - Number(a.is_primary) || a.display_order - b.display_order)
+    .map(r => ({ id: r.id, url: modelImageUrl(r.image_path) ?? '', isPrimary: r.is_primary && !r.is_progress, imagePath: r.image_path, isProgress: r.is_progress }))
     .filter(i => i.url);
 }
 
@@ -909,24 +1066,34 @@ function newImagePath(userId: string, fileName: string): string {
 }
 
 /** Upload a photo object then link it to a model. `isPrimary` sets the cover. */
-export async function uploadModelImage(modelId: string, userId: string, file: File, isPrimary: boolean): Promise<{ error: string | null }> {
+/** Where a photo came from: the user's device, or the photo finder's web
+ *  search. Drives the "Has your photo / Needs your photo" filter. */
+export type PhotoSource = 'upload' | 'web';
+
+/** Upload a photo and link it to a model. `isProgress` marks a Painting Desk
+ *  work-in-progress photo (never primary). Returns the new row's id. */
+export async function uploadModelImage(
+  modelId: string, userId: string, file: File, isPrimary: boolean,
+  source: PhotoSource = 'upload', isProgress = false,
+): Promise<{ error: string | null; id?: string }> {
   const path = newImagePath(userId, file.name);
   const { error: upErr } = await supabase.storage.from('model-images')
     .upload(path, file, { contentType: file.type || undefined, upsert: false });
   if (upErr) return { error: upErr.message };
-  const { error: insErr } = await supabase.from('model_images')
-    .insert({ model_id: modelId, image_path: path, user_id: userId, is_primary: isPrimary });
-  return { error: insErr?.message ?? null };
+  const { data, error: insErr } = await supabase.from('model_images')
+    .insert({ model_id: modelId, image_path: path, user_id: userId, is_primary: isPrimary && !isProgress, source, is_progress: isProgress })
+    .select('id').single();
+  return { error: insErr?.message ?? null, id: (data as { id: string } | null)?.id };
 }
 
 /** Upload a photo object then link it to a collection. */
-export async function uploadBoxImage(boxId: string, userId: string, file: File, isPrimary: boolean): Promise<{ error: string | null }> {
+export async function uploadBoxImage(boxId: string, userId: string, file: File, isPrimary: boolean, source: PhotoSource = 'upload'): Promise<{ error: string | null }> {
   const path = newImagePath(userId, file.name);
   const { error: upErr } = await supabase.storage.from('model-images')
     .upload(path, file, { contentType: file.type || undefined, upsert: false });
   if (upErr) return { error: upErr.message };
   const { error: insErr } = await supabase.from('box_images')
-    .insert({ box_id: boxId, image_path: path, user_id: userId, is_primary: isPrimary });
+    .insert({ box_id: boxId, image_path: path, user_id: userId, is_primary: isPrimary, source });
   return { error: insErr?.message ?? null };
 }
 
@@ -1098,4 +1265,270 @@ export function addRecipeItems(recipeId: string, hobbyItemIds: number[], startOr
 /** Remove a paint from a recipe. */
 export function removeRecipeItem(recipeId: string, hobbyItemId: number) {
   return supabase.from('recipe_items').delete().eq('recipe_id', recipeId).eq('hobby_item_id', hobbyItemId);
+}
+
+// ── Recipe library (the Recipes column) ───────────────────────────────────────
+
+/** A recipe as listed in the Recipes column. */
+export interface RecipeSummary extends ModelRecipeGroup {
+  /** How many of the user's models use this recipe. */
+  modelCount: number;
+  createdAt: string;
+}
+
+interface RecipeListRow extends RecipeRow {
+  created_at: string | null;
+  model_recipes: { model_id: string }[] | null;
+}
+
+const RECIPE_LIST_SELECT = `${RECIPE_SELECT}, created_at, model_recipes ( model_id )`;
+
+function mapRecipeSummary(r: RecipeListRow): RecipeSummary {
+  return { ...mapRecipeGroup(r), modelCount: r.model_recipes?.length ?? 0, createdAt: r.created_at ?? '' };
+}
+
+export type RecipeSort = 'added_desc' | 'added_asc' | 'name_asc' | 'name_desc' | 'most_used';
+
+export const RECIPE_SORTS: { value: RecipeSort; label: string }[] = [
+  { value: 'added_desc', label: 'Newest added' },
+  { value: 'added_asc',  label: 'Oldest added' },
+  { value: 'name_asc',   label: 'Name A–Z' },
+  { value: 'name_desc',  label: 'Name Z–A' },
+  { value: 'most_used',  label: 'Most used' },
+];
+
+/** The Recipes column's sort + filter, saved like the other columns'. */
+export interface RecipeFilters {
+  sort: RecipeSort;
+  /** Only recipes using a paint from one of these brands (empty = any). */
+  brands: string[];
+}
+
+export const EMPTY_RECIPE_FILTERS: RecipeFilters = { sort: 'added_desc', brands: [] };
+
+/** Filters in effect, for the "Filters (N)" badge — sort isn't counted. */
+export const activeRecipeFilterCount = (f: RecipeFilters) => (f.brands.length ? 1 : 0);
+
+const byName = (a: RecipeSummary, b: RecipeSummary) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+const RECIPE_COMPARE: Record<RecipeSort, (a: RecipeSummary, b: RecipeSummary) => number> = {
+  added_desc: (a, b) => b.createdAt.localeCompare(a.createdAt),
+  added_asc:  (a, b) => a.createdAt.localeCompare(b.createdAt),
+  name_asc:   byName,
+  name_desc:  (a, b) => byName(b, a),
+  most_used:  (a, b) => b.modelCount - a.modelCount || byName(a, b),
+};
+
+/** A recipe library is small, so it's loaded whole and sorted/filtered here —
+ *  "most used" and "uses a Citadel paint" both read across related rows. */
+const MAX_RECIPES = 500;
+
+/**
+ * The user's recipes, name-searched, filtered by paint brand and sorted.
+ * Also returns every brand used across their recipes, for the filter sheet.
+ * Paging fields are kept (always "no more") so the column takes it like the
+ * other lists.
+ */
+export function useRecipes(userId: string | null, search = '', filters: RecipeFilters = EMPTY_RECIPE_FILTERS) {
+  const [all,     setAll]     = useState<RecipeSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const refetch = useCallback(async () => {
+    if (!userId) { setAll([]); setLoading(false); return; }
+    const { data } = await supabase.from('recipes').select(RECIPE_LIST_SELECT)
+      .eq('owner', userId).limit(MAX_RECIPES);
+    setAll(((data as unknown as RecipeListRow[]) ?? []).map(mapRecipeSummary));
+    setLoading(false);
+  }, [userId]);
+
+  useEffect(() => { setLoading(true); refetch(); }, [refetch]);
+
+  const term = search.toLowerCase();
+  const recipes = all
+    .filter(r => !term || r.name.toLowerCase().includes(term))
+    .filter(r => !filters.brands.length || r.paints.some(p => filters.brands.includes(p.brand)))
+    .sort(RECIPE_COMPARE[filters.sort] ?? RECIPE_COMPARE.added_desc);
+  const brands = [...new Set(all.flatMap(r => r.paints.map(p => p.brand)))].sort();
+
+  return { recipes, brands, loading, loadingMore: false, hasMore: false, loadMore: () => {}, refetch };
+}
+
+/** One recipe in full, plus the models that use it — for the recipe modal. */
+export function useRecipeDetail(recipeId: string | null) {
+  const [recipe,  setRecipe]  = useState<ModelRecipeGroup | null>(null);
+  const [models,  setModels]  = useState<CollectionModel[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const refetch = useCallback(async () => {
+    if (!recipeId) { setRecipe(null); setModels([]); setLoading(false); return; }
+    setLoading(true);
+    const [r, m] = await Promise.all([
+      supabase.from('recipes').select(RECIPE_SELECT).eq('id', recipeId).maybeSingle(),
+      supabase.from('model_recipes').select(`model:models ( ${MODEL_SELECT} )`).eq('recipe_id', recipeId),
+    ]);
+    setRecipe(r.data ? mapRecipeGroup(r.data as unknown as RecipeRow) : null);
+    setModels(((m.data as unknown as { model: ModelRow | null }[]) ?? [])
+      .map(x => x.model).filter((x): x is ModelRow => !!x).map(mapModel)
+      .sort((a, b) => a.name.localeCompare(b.name)));
+    setLoading(false);
+  }, [recipeId]);
+
+  useEffect(() => { refetch(); }, [refetch]);
+
+  return { recipe, models, loading, refetch };
+}
+
+/** Delete a recipe from the library. Its paint list, photo rows and every
+ *  model link go with it (ON DELETE CASCADE); the paints themselves stay. */
+export function deleteRecipe(recipeId: string) {
+  return supabase.from('recipes').delete().eq('id', recipeId);
+}
+
+// ── Recipe photos (recipe_images) ─────────────────────────────────────────────
+
+export async function fetchRecipeImages(recipeId: string): Promise<EditableImage[]> {
+  const { data } = await supabase.from('recipe_images')
+    .select('id, image_path, is_primary, display_order')
+    .eq('recipe_id', recipeId);
+  return ((data as { id: string; image_path: string; is_primary: boolean; display_order: number }[]) ?? [])
+    .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.display_order - b.display_order)
+    .map(r => ({ id: r.id, url: modelImageUrl(r.image_path) ?? '', isPrimary: r.is_primary, imagePath: r.image_path }))
+    .filter(i => i.url);
+}
+
+export async function uploadRecipeImage(recipeId: string, userId: string, file: File, isPrimary: boolean): Promise<{ error: string | null }> {
+  const path = newImagePath(userId, file.name);
+  const { error: upErr } = await supabase.storage.from('model-images')
+    .upload(path, file, { contentType: file.type || undefined, upsert: false });
+  if (upErr) return { error: upErr.message };
+  const { error: insErr } = await supabase.from('recipe_images')
+    .insert({ recipe_id: recipeId, image_path: path, user_id: userId, is_primary: isPrimary });
+  return { error: insErr?.message ?? null };
+}
+
+/** Row only — the storage object stays, as with model and collection photos. */
+export function deleteRecipeImage(id: string) {
+  return supabase.from('recipe_images').delete().eq('id', id);
+}
+
+export async function setRecipePrimaryImage(recipeId: string, id: string) {
+  await supabase.from('recipe_images').update({ is_primary: false }).eq('recipe_id', recipeId);
+  return supabase.from('recipe_images').update({ is_primary: true }).eq('id', id);
+}
+
+// ── Painting Desk ─────────────────────────────────────────────────────────────
+//
+// Models flagged on_desk. Collections are never on the desk: adding one puts
+// its unpainted models there. A model's progress runs through the ordinary
+// statuses — DESK_STEPS, then Painted, which takes it off the desk.
+
+
+/** The stage after `s`, or null when the next step is Mark Painted. */
+export function nextDeskStatus(s: ModelStatus): ModelStatus | null {
+  const i = DESK_STEPS.indexOf(s);
+  return i >= 0 && i < DESK_STEPS.length - 1 ? DESK_STEPS[i + 1] : null;
+}
+
+/** Today as YYYY-MM-DD in the user's own timezone (not UTC). */
+export function todayISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** The desk is a short working list — loaded whole. */
+const MAX_DESK = 200;
+
+/**
+ * The user's desk: furthest along first (Partially Painted at the top), then
+ * most recently started, then most recently added.
+ */
+export function useDeskModels(userId: string | null) {
+  const [models,  setModels]  = useState<CollectionModel[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const refetch = useCallback(async () => {
+    if (!userId) { setModels([]); setLoading(false); return; }
+    const { data } = await supabase.from('models').select(MODEL_SELECT)
+      .eq('user_id', userId).eq('on_desk', true)
+      .order('status_rank', { ascending: false })
+      .order('started_painting_date', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .limit(MAX_DESK);
+    setModels(((data as unknown as ModelRow[]) ?? []).map(mapModel));
+    setLoading(false);
+  }, [userId]);
+
+  useEffect(() => { setLoading(true); refetch(); }, [refetch]);
+
+  return { models, loading, refetch };
+}
+
+/**
+ * Put models on the desk. Each keeps its status; any without a Started
+ * Painting date gets today (a model already part-way through keeps its own).
+ */
+export async function addModelsToDesk(modelIds: string[]): Promise<{ error: string | null }> {
+  if (!modelIds.length) return { error: null };
+  const { error } = await supabase.from('models').update({ on_desk: true }).in('id', modelIds);
+  if (error) return { error: error.message };
+  const { error: dateErr } = await supabase.from('models')
+    .update({ started_painting_date: todayISO() })
+    .in('id', modelIds).is('started_painting_date', null);
+  return { error: dateErr?.message ?? null };
+}
+
+/** Take a model off the desk without marking it painted (shelved, abandoned). */
+export function removeFromDesk(modelId: string) {
+  return supabase.from('models').update({ on_desk: false }).eq('id', modelId);
+}
+
+/**
+ * Finish a desk model: optionally upload a finished photo (the user's own, and
+ * the new cover), then set Painted with the chosen date — which also takes it
+ * off the desk (withPaintedRule).
+ */
+export async function markDeskModelPainted(
+  modelId: string, userId: string, paintedDate: string, photo: File | null, painter?: PainterColumns,
+): Promise<{ error: string | null }> {
+  if (photo) {
+    const { error, id } = await uploadModelImage(modelId, userId, photo, false, 'upload', false);
+    if (error) return { error };
+    if (id) await setModelPrimaryImage(modelId, id);
+  }
+  const { error } = await updateModel(modelId, { status: 'Painted', painted_date: paintedDate, ...painter });
+  return { error: error?.message ?? null };
+}
+
+/** A model that can go on the desk: not Painted, not already there. */
+export interface DeskModelOption { id: string; name: string; status: ModelStatus; gameName: string | null }
+
+export async function fetchDeskModelOptions(userId: string, search: string): Promise<DeskModelOption[]> {
+  let q = supabase.from('models').select('id, name, status, game:games ( name )')
+    .eq('user_id', userId).eq('on_desk', false).neq('status', 'Painted');
+  if (search.trim()) q = q.ilike('name', `%${search.trim()}%`);
+  const { data } = await q.order('name').limit(50);
+  return ((data as unknown as { id: string; name: string; status: ModelStatus; game: { name: string } | null }[]) ?? [])
+    .map(m => ({ id: m.id, name: m.name, status: m.status, gameName: m.game?.name ?? null }));
+}
+
+/** A collection with models that could go on the desk, and which ones. */
+export interface DeskCollectionOption { id: string; name: string; gameName: string | null; modelIds: string[] }
+
+export async function fetchDeskCollectionOptions(userId: string, search: string): Promise<DeskCollectionOption[]> {
+  let q = supabase.from('boxes')
+    .select('id, name, game:games ( name ), model_boxes ( model:models ( id, status, on_desk ) )')
+    .eq('user_id', userId);
+  if (search.trim()) q = q.ilike('name', `%${search.trim()}%`);
+  const { data } = await q.order('name').limit(50);
+  type Row = { id: string; name: string; game: { name: string } | null; model_boxes: { model: { id: string; status: ModelStatus; on_desk: boolean } | null }[] | null };
+  return ((data as unknown as Row[]) ?? [])
+    .map(b => ({
+      id: b.id,
+      name: b.name,
+      gameName: b.game?.name ?? null,
+      modelIds: (b.model_boxes ?? [])
+        .map(mb => mb.model)
+        .filter((m): m is NonNullable<typeof m> => !!m && m.status !== 'Painted' && !m.on_desk)
+        .map(m => m.id),
+    }))
+    .filter(b => b.modelIds.length > 0);
 }

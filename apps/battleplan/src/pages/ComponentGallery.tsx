@@ -37,6 +37,7 @@ import {
 import { Widget2, Gallery, ListCheck, Shield, Bookmark, UsersGroupRounded, Home, Clipboard } from '@battleplans/ui';
 
 import AppNavbar from '../components/AppNavbar';
+import EditLocationProfileModal from '../components/EditLocationProfileModal';
 import { BattleItem, BattleCardBody } from '../components/BattleItem';
 import { BattleGridItem } from '../components/BattleGridItem';
 import { BattleDetailsModal } from '../components/BattleDetailsModal';
@@ -44,7 +45,6 @@ import { BlockedDateItem, BlockNewDateModal } from '../components/BlockedDates';
 import { BookingDetailModal, BookingInvitationModal, CustomerList } from '../components/BookingDetailModal';
 import { BookingItem } from '../components/BookingItem';
 import DatePickerInput from '../components/DatePickerInput';
-import { OpponentPicker } from '../components/OpponentPicker';
 import { StoreSelector, StoreIcon } from '../components/StoreSelector';
 import { VenueScopeHint } from '../components/VenueScopeHint';
 import { VENUE_REGIONS_FLOW } from '../welcomeFlows.tsx';
@@ -55,7 +55,7 @@ import { StaffItem, AddStaffModal } from '../components/LocationStaff';
 import { PersonItem, AddMemberModal } from '../components/ClubMembers';
 import type { Battle } from '../hooks/useBattles';
 import type { Booking, Location, LocationTimeslot, StoreTable, BlockedDate, BookingFee, StaffMember, ClubPerson } from '../hooks/useBookingData';
-import type { Opponent, SelectedOpponent } from '../hooks/useOpponents';
+
 import type { IncomingBookingShare } from '@battleplans/ui';
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -242,12 +242,6 @@ const DEMO_SHARE: IncomingBookingShare = {
   sharer: { id: 'u-1', handle: 'bamington', avatarUrl: null },
 };
 
-const DEMO_OPPONENTS: Opponent[] = [
-  { id: 'op-1', name: 'Marcus' },
-  { id: 'op-2', name: 'Priya' },
-  { id: 'op-3', name: 'Sam' },
-];
-
 // ── Local nav ────────────────────────────────────────────────────────────────
 
 /** Sidebar entries for this app's own sections, appended after the shared ones. */
@@ -260,7 +254,6 @@ const LOCAL_NAV: GalleryNavItem[] = [
   { href: '#nav-booking-detail',    label: 'Booking Detail',     icon: <Bookmark className="w-5 h-5" /> },
   { href: '#nav-booking-invite',    label: 'Booking Invitation', icon: <UsersGroupRounded className="w-5 h-5" /> },
   { href: '#nav-date-picker',       label: 'Date Picker Input',  icon: <Clipboard className="w-5 h-5" /> },
-  { href: '#nav-opponent-picker',   label: 'Opponent Picker',    icon: <UsersGroupRounded className="w-5 h-5" /> },
   { href: '#nav-store-selector',    label: 'Store Selector',     icon: <Home className="w-5 h-5" /> },
   { href: '#nav-venue-scope-hint',  label: 'Venue Scope Hint',   icon: <Home className="w-5 h-5" /> },
   { href: '#nav-welcome-flow',      label: 'Welcome Flow',       icon: <Bookmark className="w-5 h-5" /> },
@@ -270,6 +263,7 @@ const LOCAL_NAV: GalleryNavItem[] = [
   { href: '#nav-booking-fees',      label: 'Booking Fees',       icon: <ListCheck className="w-5 h-5" /> },
   { href: '#nav-location-staff',    label: 'Location Staff',     icon: <UsersGroupRounded className="w-5 h-5" /> },
   { href: '#nav-club-people',       label: 'Club People',        icon: <UsersGroupRounded className="w-5 h-5" /> },
+  { href: '#nav-location-profile-editor', label: 'Edit Location Profile', icon: <Home className="w-5 h-5" /> },
 ];
 
 // ── Gallery page ─────────────────────────────────────────────────────────────
@@ -285,8 +279,8 @@ const ComponentGallery = () => {
   const [feeOpen,        setFeeOpen]        = useState(false);
   const [staffOpen,      setStaffOpen]      = useState(false);
   const [peopleOpen,     setPeopleOpen]     = useState(false);
+  const [profileEdit,    setProfileEdit]    = useState<'venue' | 'club' | null>(null);
   const [date,           setDate]           = useState('2026-08-01');
-  const [opponents,      setOpponents]      = useState<SelectedOpponent[]>([{ id: 'op-1', name: 'Marcus' }]);
   const [selectedStore,  setSelectedStore]  = useState('loc-1');
   const [scopeShowingAll, setScopeShowingAll] = useState(false);
   // Which intro step of the real welcome flow is on screen; null = closed.
@@ -620,21 +614,6 @@ const ComponentGallery = () => {
           <GalleryNote>
             Selected: {date}. <code>min</code> is how the booking flow stops you
             picking a date that has already passed.
-          </GalleryNote>
-        </div>
-      </GallerySection>
-
-      <GallerySection id="nav-opponent-picker" title="Opponent Picker">
-        <div className="w-full max-w-md flex flex-col gap-3">
-          <OpponentPicker
-            value={opponents}
-            onChange={setOpponents}
-            options={DEMO_OPPONENTS}
-          />
-          <GalleryNote>
-            Picked: {opponents.length ? opponents.map(o => o.name).join(', ') : '(none)'}.
-            Typing a name that isn't in the roster offers to create it — those come
-            back with <code>id: null</code> and are created when the battle saves.
           </GalleryNote>
         </div>
       </GallerySection>
@@ -973,6 +952,35 @@ const ComponentGallery = () => {
             clubName="Fitzroy Wargamers"
             existingIds={DEMO_PEOPLE.map(p => p.userId)}
             onSaved={() => setPeopleOpen(false)}
+          />
+        </div>
+      </GallerySection>
+
+      {/* ════════════════════════════════════════════════════════════════
+          EDIT LOCATION PROFILE
+          "Edit Store Profile" / "Edit Club Profile" in the user menu.
+      ════════════════════════════════════════════════════════════════ */}
+      <GallerySection id="nav-location-profile-editor" title="Edit Location Profile">
+        <div className="w-full max-w-2xl flex flex-col gap-2">
+          <div className="flex gap-2">
+            <Button onClick={() => setProfileEdit('venue')}>Open as a Store</Button>
+            <Button variant="outline" onClick={() => setProfileEdit('club')}>Open as a Club</Button>
+          </div>
+          <GalleryNote>
+            Opened from the user menu by a venue or club admin while that location is
+            picked in the Viewing selector; staff only get View. The store demo has
+            an emoji icon, which reads as no logo (initials), and the club demo has
+            none. Saving goes through <code>update_location_profile</code> and the
+            logo to <code>location-icons/&lt;location id&gt;/</code>, so it fails
+            here without a real location you administer. A taken or malformed
+            profile name is caught before Save.
+          </GalleryNote>
+          <EditLocationProfileModal
+            open={profileEdit !== null}
+            onClose={() => setProfileEdit(null)}
+            location={profileEdit === 'club'
+              ? { id: 'loc-2', name: 'Fitzroy Wargamers', icon: null, slug: 'fitzroy-wargamers', kind: 'club' }
+              : { id: 'loc-1', name: 'Battleground North', icon: '🎲', slug: 'battleground-north', kind: 'venue' }}
           />
         </div>
       </GallerySection>
