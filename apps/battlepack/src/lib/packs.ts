@@ -61,7 +61,15 @@ export type ScheduleKind = 'round' | 'break' | 'event';
 export interface Pack {
   id: string;
   name: string;
-  game_id: string;
+  /**
+   * The game this event runs, or null when it is deliberately game-agnostic.
+   *
+   * NULL IS A CHOICE, not a missing value — a narrative campaign that welcomes
+   * any ruleset, a club night that plays whatever people bring. The create flow
+   * offers it explicitly rather than letting the field be skipped, so a pack
+   * with no game says so on purpose.
+   */
+  game_id: string | null;
   location_id: string | null;
   /** The club running it, when a club is. Distinct from location_id. */
   host_location_id: string | null;
@@ -409,7 +417,8 @@ export interface RecurrenceFields {
  */
 export async function createPack(fields: {
   name: string;
-  gameId: string;
+  /** Null means the event is deliberately game-agnostic. */
+  gameId: string | null;
   locationId?: string | null;
   description?: string | null;
   format?: string | null;
@@ -452,7 +461,7 @@ export async function createPack(fields: {
     .from('battlepacks')
     .insert({
       name: fields.name.trim(),
-      game_id: fields.gameId,
+      game_id: fields.gameId || null,
       location_id: fields.locationId || null,
       description: fields.description?.trim() || null,
       format: fields.format?.trim() || null,
@@ -543,7 +552,9 @@ export function shapeForTimeline(timeline: PackTimeline): ScheduleShape {
  */
 export function recentIdsFrom(packs: PackSummary[]): { games: string[]; venues: string[] } {
   const byNewest = [...packs].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const games  = [...new Set(byNewest.map(p => p.game_id))];
+  // A game-agnostic pack contributes nothing here: there is no game in it to
+  // offer back as a recent one.
+  const games  = [...new Set(byNewest.map(p => p.game_id).filter((id): id is string => !!id))];
   const venues = [...new Set(byNewest.map(p => p.location_id).filter((id): id is string => !!id))];
   return { games, venues };
 }
