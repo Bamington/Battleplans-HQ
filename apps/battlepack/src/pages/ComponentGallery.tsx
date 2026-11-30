@@ -1336,6 +1336,23 @@ const ComponentGallery = () => {
             subtitle="2000 Points"
           />
         </div>
+
+        <GalleryNote>
+          A GAME-AGNOSTIC pack names no system, and the strip closes up around
+          the gap. The dashes sit between the parts that exist rather than
+          after each one — written the old way this read "Glancing Hit -  -
+          Narrative campaign", with a dash either side of nothing. With no game
+          there is also no artwork to fall back on, so a pack like this wants a
+          banner of its own more than most.
+        </GalleryNote>
+        <div className="w-full max-w-2xl bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
+          <PackHero
+            name="The Omniverse Paradox"
+            clubName="Glancing Hit"
+            gameName="Any game system"
+            subtitle="Narrative campaign"
+          />
+        </div>
       </GallerySection>
 
       <GallerySection id="nav-pack-document" title="Pack Document">

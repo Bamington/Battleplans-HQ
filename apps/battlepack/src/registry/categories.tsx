@@ -385,7 +385,7 @@ export const CATEGORY_BY_KEY: Record<string, CategoryDefinition> =
  * publish check with no visible cause.
  */
 export function visibleCategories(
-  gameId: string,
+  gameId: string | null,
   rows: Record<string, PackCategoryRow>,
 ): CategoryDefinition[] {
   return CATEGORY_REGISTRY
@@ -407,7 +407,7 @@ export function visibleCategories(
  * resurface text the organiser has forgotten about. The picker should say so.
  */
 export function addableCategories(
-  gameId: string,
+  gameId: string | null,
   rows: Record<string, PackCategoryRow>,
 ): { category: CategoryDefinition; hasContent: boolean }[] {
   const visible = new Set(visibleCategories(gameId, rows).map(c => c.key));
