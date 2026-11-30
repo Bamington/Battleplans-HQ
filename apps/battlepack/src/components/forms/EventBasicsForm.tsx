@@ -96,18 +96,16 @@ const EventBasicsForm = ({
     : 'one-day';
 
   /**
-   * Which of the two fields is currently the ONLY thing naming an organisation.
+   * Has this event no organisation behind it — no venue, no club?
    *
-   * A pack must name a venue or a club — `battlepacks_has_an_organisation`,
-   * added with 20261130020000 — because edit rights come from the organisation
-   * and never from whoever created it. Clearing the last one would leave a pack
-   * nobody can edit, so whichever is alone does not offer a way to clear it.
-   * Null when both are set and either may go.
+   * Legal, and the third shape the create flow offers: an organiser-run event,
+   * editable by the people NAMED on it rather than by a shop's admins. Both
+   * fields may be cleared, because the trigger added in 20261130030000 names
+   * the owner and whoever cleared them, so a pack can never end up editable by
+   * nobody. Said out loud in the helper text, since the consequence — this
+   * stops being the venue's event — is not obvious from emptying a picker.
    */
-  const onlyOrganisation: 'location' | 'host' | null =
-    pack.location_id && !pack.host_location_id ? 'location'
-    : pack.host_location_id && !pack.location_id ? 'host'
-    : null;
+  const organiserRun = !pack.location_id && !pack.host_location_id;
 
   const league   = eventType === 'league';
   const multiDay = eventType === 'multi-day';
@@ -544,17 +542,13 @@ const EventBasicsForm = ({
           placeholder="None"
           searchPlaceholder="Search clubs…"
           emptyLabel="No clubs match that."
-          helperText={onlyOrganisation === 'host'
-            ? 'The club running this event. It cannot be removed while the event has no venue — one of the two has to say who is responsible for it.'
-            : 'The club running this event. Its admins can edit the pack, and its name appears under the title.'}
+          helperText="The club running this event. Its admins can edit the pack, and its name appears under the title."
           value={pack.host_location_id ?? ''}
           onChange={id => onChange({ host_location_id: id || null })}
           /* No "None" when the club is the only thing naming an organisation:
              the database refuses a pack with neither, and offering the option
              would surface that as a raw constraint error. */
-          options={onlyOrganisation === 'host'
-            ? venueOptions(clubs)
-            : [{ value: '', label: 'None' }, ...venueOptions(clubs)]}
+          options={[{ value: '', label: 'None' }, ...venueOptions(clubs)]}
         />
       )}
 
@@ -568,12 +562,12 @@ const EventBasicsForm = ({
         /* Same builder the New Event card uses, so the two pickers cannot
            drift apart on ordering or artwork. The "no venue" row appears only
            when a club is hosting — see onlyOrganisation. */
-        options={onlyOrganisation === 'location'
-          ? venueOptions(venues)
-          : [{ value: '', label: 'No fixed venue' }, ...venueOptions(venues)]}
-        helperText={!pack.location_id
-          ? 'This event has no address — it happens wherever its players are.'
-          : undefined}
+        options={[{ value: '', label: 'No fixed venue' }, ...venueOptions(venues)]}
+        helperText={organiserRun
+          ? 'No venue and no club: this event is yours, and only the people named in Publish can edit it.'
+          : !pack.location_id
+            ? 'This event has no address — it happens wherever its players are.'
+            : undefined}
       />
 
       {/* Markdown, like every other prose field. Debounced rather than saved on

@@ -57,6 +57,27 @@ export interface NewPackModalProps {
  * a day; a league is genuinely different and switching to it drops the clock
  * times, which is why Event Basics asks before doing it.
  */
+/**
+ * Who is behind the event, which decides who can edit it.
+ *
+ * Not cosmetic: each answer resolves to a different branch of
+ * `can_edit_battlepack`. A venue-run pack is editable by that venue's admins,
+ * a club-run one by the club's, and an organiser-run one by the person who
+ * made it — who is written into `battlepack_admins` by a trigger, because
+ * rights come from being NAMED on a pack and never from having created it.
+ *
+ * The consequence worth saying out loud: a venue-run pack belongs to the shop,
+ * so leaving the shop loses it. That is the deliberate design, and it is the
+ * thing someone choosing between these needs to know.
+ */
+type RunBy = 'venue' | 'club' | 'self';
+
+const RUN_BY: { id: RunBy; title: string; description: string }[] = [
+  { id: 'venue', title: 'A venue', description: 'A shop runs it. Every admin of that shop can edit it.' },
+  { id: 'club',  title: 'A club',  description: 'A club runs it — at a venue, or wherever players are.' },
+  { id: 'self',  title: 'Me',      description: 'Yours alone. You can name other people afterwards.' },
+];
+
 const TIMELINES: { id: PackTimeline; title: string; description: string; enabled: boolean }[] = [
   { id: 'one-day',   title: 'One-Day Tournament',   description: 'Starts and finishes on the same day.',        enabled: true },
   { id: 'multi-day', title: 'Multi-Day Tournament', description: 'Rounds across two or more days, each with its own timetable.', enabled: true },
@@ -79,6 +100,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
   // pack. Empty is fine as long as a venue is chosen.
   const [hostId,      setHostId]      = useState('');
   const [clubs,       setClubs]       = useState<LocationOption[]>([]);
+  const [runBy,       setRunBy]       = useState<RunBy>('venue');
   const [format,      setFormat]      = useState('');
   const [description, setDescription] = useState('');
   // undefined until the organiser crops one. Held rather than uploaded — see
@@ -128,6 +150,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
     // Pre-select the store being acted as, or the only one they have.
     setLocationId(defaultStoreId || (stores.length === 1 ? stores[0].id : ''));
     setHostId('');
+    setRunBy('venue');
     listMyClubs().then(setClubs).catch(() => {});
     setTimeline('one-day'); setStartDate(''); setStartTime('10:00');
     setRepeats('none'); setUntilDate('');
@@ -188,7 +211,13 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
   // states as battlepacks_has_an_organisation. Neither leaves a pack nobody
   // can edit, since edit rights come from the organisation and never from the
   // creator; both is the ordinary case, a club running an event at a shop.
-  const step1Valid = name.trim().length > 0 && (locationId !== '' || hostId !== '');
+  // Each shape asks for exactly what its branch of can_edit_battlepack needs,
+  // and organiser-run asks for nothing: the trigger names the creator.
+  const step1Valid = name.trim().length > 0 && (
+    runBy === 'venue' ? locationId !== ''
+    : runBy === 'club' ? hostId !== ''
+    : true
+  );
 
   /** A league is the one shape that measures in weeks and keeps no clock. */
   const league = timeline === 'league';
@@ -235,7 +264,11 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
       // The dates go to day one's SEGMENT, which createPack does — the pack's
       // own date columns are a cache the database recomputes from the days.
       const pack = await createPack({
-        name, gameId, locationId, hostLocationId: hostId, description, format, timeline,
+        name, gameId, description, format, timeline,
+        // Only what the chosen shape means. Carrying a stale id from a shape
+        // they moved away from would quietly make it a different kind of pack.
+        locationId:     runBy === 'self' ? null : locationId || null,
+        hostLocationId: runBy === 'club' ? hostId : null,
         startsOn: startDate || null,
         // A league keeps no clock: players arrange their own games inside a
         // round, so there is no time of day for one to start at.
@@ -314,38 +347,70 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
                 : 'Any game system — for a campaign or club night that welcomes more than one. This cannot be changed later.'}
             />
 
-            {/* Above Location, because it answers the earlier question: whose
-                event is this, before where it happens. Same order Event Basics
-                uses. Only shown when there is a club to choose — someone who
-                runs none would get a field whose only answer is None. */}
-            {clubs.length > 0 && (
+            {/* ── Who is running it ──────────────────────────────────────
+                Above the fields it governs, because it decides which of them
+                are asked for at all — and it is the question that decides who
+                can edit the pack afterwards. */}
+            <div className="flex flex-col gap-1.5">
+              <span className="block font-body text-sm font-medium text-neutral-100">Run by</span>
+              <div role="radiogroup" aria-label="Run by" className="flex items-stretch gap-1.5">
+                {RUN_BY.map(r => (
+                  <PickerTile
+                    key={r.id}
+                    title={r.title}
+                    description={r.description}
+                    selected={runBy === r.id}
+                    disabled={r.id === 'club' && clubs.length === 0}
+                    disabledHint="You do not administer a club yet."
+                    onSelect={() => setRunBy(r.id)}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {runBy === 'club' && (
               <SearchSelect
-                label="Host"
-                placeholder="None"
+                label="Club"
+                required
+                placeholder="Choose a club"
                 searchPlaceholder="Search clubs…"
                 emptyLabel="No clubs match that."
                 value={hostId}
                 onChange={setHostId}
-                options={[{ value: '', label: 'None' }, ...venueOptions(clubs)]}
-                helperText="The club running this event. Its admins can edit the pack, and its name appears under the title."
+                options={venueOptions(clubs)}
+                helperText="Its admins can edit this event, and its name appears under the title."
               />
             )}
 
-            <SearchSelect
-              label="Location"
-              placeholder={hostId ? 'None — no fixed venue' : 'Choose a location'}
-              searchPlaceholder="Search venues…"
-              emptyLabel="No venues match that."
-              value={locationId}
-              onChange={setLocationId}
-              /* Only stores this user administers — anything else would be an
-                 option the database refuses. A "None" row only when a host is
-                 set, because that is the only time no venue is legal. */
-              options={hostId ? [{ value: '', label: 'No fixed venue' }, ...venueOpts] : venueOpts}
-              helperText={hostId
-                ? 'Where it happens. Leave it as No fixed venue for an event played wherever players are — a campaign, or a club night that moves around.'
-                : 'Only the stores you administer. Every admin of this store will be able to edit the pack.'}
-            />
+            {/* Venue-run needs one; club-run may have one; organiser-run never
+                does, which is the whole point of the third tile. */}
+            {runBy !== 'self' && (
+              <SearchSelect
+                label="Location"
+                required={runBy === 'venue'}
+                placeholder={runBy === 'club' ? 'No fixed venue' : 'Choose a location'}
+                searchPlaceholder="Search venues…"
+                emptyLabel="No venues match that."
+                value={locationId}
+                onChange={setLocationId}
+                /* Only places this user administers — anything else would be an
+                   option the database refuses. A club-run event may name none,
+                   because the club is already what makes it editable. */
+                options={runBy === 'club'
+                  ? [{ value: '', label: 'No fixed venue' }, ...venueOpts]
+                  : venueOpts}
+                helperText={runBy === 'club'
+                  ? 'Where it happens, if it has one place. Leave it as No fixed venue for an event played wherever players are.'
+                  : 'Only the stores you administer. Every admin of this store will be able to edit the pack.'}
+              />
+            )}
+
+            {runBy === 'self' && (
+              <Callout>
+                This event is yours — no venue, no club. You can edit it, and you
+                can name other people in the Publish panel once it exists.
+              </Callout>
+            )}
 
             {/* Sits with the other facts rather than after the blurb: it is the
                 same kind of answer as the game and the venue, and Key Info shows
