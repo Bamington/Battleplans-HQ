@@ -559,6 +559,63 @@ export function recentIdsFrom(packs: PackSummary[]): { games: string[]; venues: 
   return { games, venues };
 }
 
+// ── Event admins ────────────────────────────────────────────────────────────
+//
+// People named on ONE pack who may edit it, on top of the venue's admins, the
+// venue's organisers and the hosting club's — see 20261130010000. The point is
+// the event nobody's organisation owns: an individual running something with a
+// club, at no venue.
+//
+// Everything here goes through a SECURITY DEFINER function rather than the
+// table, for the same reason the friends system does: the app has no read over
+// `user_profiles`, so a username can only be resolved behind the door.
+
+export interface PackAdmin {
+  user_id: string;
+  handle: string;
+  /** Bucket object key, not a URL — resolve with avatarUrl() at render time. */
+  avatar_path: string | null;
+  added_at: string;
+}
+
+/** Who is named on this pack. Empty for anyone who cannot edit it. */
+export async function listPackAdmins(packId: string): Promise<PackAdmin[]> {
+  const { data, error } = await supabase.rpc('battlepack_admin_list', { pack: packId });
+  if (error) throw error;
+  return (data ?? []) as PackAdmin[];
+}
+
+/**
+ * Name someone on this pack, by username.
+ *
+ * Adding a person who could already edit it through their venue or club is NOT
+ * an error — it is how they keep the pack if they later leave that
+ * organisation, which is the whole point of naming a person rather than a
+ * shop. The database treats a repeat add as a no-op.
+ */
+export async function addPackAdmin(packId: string, handle: string): Promise<void> {
+  const { error } = await supabase.rpc('battlepack_add_admin', {
+    pack: packId,
+    target_handle: handle.trim().replace(/^@/, ''),
+  });
+  if (error) throw error;
+}
+
+/**
+ * Take someone off the list.
+ *
+ * Only ever removes a row from `battlepack_admins`, so it cannot revoke rights
+ * that come from a venue or a club — those do not live in this table.
+ */
+export async function removePackAdmin(packId: string, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from('battlepack_admins')
+    .delete()
+    .eq('pack_id', packId)
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
 export async function updatePack(id: string, patch: Partial<Pack>): Promise<void> {
   const { error } = await supabase.from('battlepacks').update(patch).eq('id', id);
   if (error) throw error;
