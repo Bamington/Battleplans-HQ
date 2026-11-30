@@ -155,19 +155,28 @@ The same `location_apps` row also decides whether that venue sees BattlePlan's
 Upcoming Events column — deliberately one switch, so a shop can never have the
 column without the app or the reverse.
 
-**A pack names a VENUE OR A CLUB, and may name only one.** `location_id` is
-nullable (20261130020000) so an event with no address is expressible — a
-campaign played across its players' own tables, a club night that moves around
-— but `battlepacks_has_an_organisation` requires one of the two to be set.
-That is not tidiness: edit rights come from the organisation and never from
-whoever created the pack, so a pack naming neither is editable by nobody, and
-Event Basics could orphan one with a single keystroke. Both pickers therefore
-withhold their "none" option when they are the last one standing
-(`onlyOrganisation` in EventBasicsForm). A venue-less pack holds no tables and
-never appears in BattlePlan's Upcoming Events column, both of which are correct
-rather than gaps. A pack with NEITHER a venue nor a club is still refused: it
-would have to be editable by its creator, which reverses the "no owner clause"
-decision rather than extending it.
+**AN EVENT IS RUN BY A VENUE, A CLUB, OR A PERSON**, and the create flow asks
+which. The three are not cosmetic — each resolves to a different branch of
+`can_edit_battlepack`:
+
+- **Venue-run.** The shop's admins and organisers edit it. The pack belongs to
+  the shop, so leaving the shop loses it — the deliberate "no owner clause"
+  decision, and the thing someone choosing between these needs told.
+- **Club-run.** The club's admins and organisers edit it, at a venue or at no
+  venue at all (`location_id` is nullable since 20261130020000).
+- **Organiser-run.** No venue, no club. Its creator is written into
+  `battlepack_admins` by `battlepacks_name_creator`, so it is editable for
+  exactly the same reason a collaborator is — being NAMED on the pack, never
+  having created it. That is why there is still no `owner_id` branch: naming
+  them means the pack can be handed over, which an owner branch could not.
+
+The trigger fires on UPDATE as well as INSERT, and names BOTH the owner and
+whoever made the change. Clearing the venue is itself what removes a venue
+admin's rights, so the person doing it would otherwise lock themselves out of
+the pack they were editing.
+
+A venue-less pack holds no tables and never appears in BattlePlan's Upcoming
+Events column. Both are correct rather than gaps.
 
 **A pack can also name PEOPLE** (`battlepack_admins`, 20261130010000), which is
 the one edit right that is not derived from an organisation — and the only one
