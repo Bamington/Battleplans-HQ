@@ -1,7 +1,7 @@
 {
   "name": "@battleplans/battlepack",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.18.0",
   "type": "module",
   "main": "./src/App.tsx",
   "types": "./src/App.tsx",
