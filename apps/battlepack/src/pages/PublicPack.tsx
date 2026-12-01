@@ -22,13 +22,16 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { AppFooter, GAME_BANNERS, GAME_ICONS, Notebook, Tabs } from '@battleplans/ui';
+import { useNavigate, useParams } from 'react-router-dom';
+import { AppFooter, CheckCircle, GAME_BANNERS, GAME_ICONS, Notebook, Tabs, UserRounded, supabase } from '@battleplans/ui';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
 import { categoryBody, groupIntoRows, keyInfoRows } from '../components/packBody';
 import AddToCalendar from '../components/AddToCalendar';
 import { CATEGORY_TABS, visibleCategories } from '../registry/categories';
-import { bannerUrl, getPublicPack, rememberCalendarAdd } from '../lib/packs';
+import {
+  bannerUrl, getPublicPack, rememberCalendarAdd,
+  joinPack, leavePack, amIGoing,
+} from '../lib/packs';
 import { packCalendarEvents } from '../lib/calendar';
 import type { PublicPack as PublicPackData } from '../lib/packs';
 
@@ -51,6 +54,7 @@ const MISSING_COPY: Record<string, { heading: string; body: string }> = {
 
 export default function PublicPack() {
   const { slug = '' } = useParams();
+  const navigate = useNavigate();
   const [data, setData] = useState<PublicPackData | null>(null);
 
   useEffect(() => {
@@ -59,6 +63,59 @@ export default function PublicPack() {
     getPublicPack(slug).then(d => { if (!stale) setData(d); });
     return () => { stale = true; };
   }, [slug]);
+
+  /**
+   * Whether this reader is already coming, and the toggle.
+   *
+   * ABOVE THE EARLY RETURNS BELOW, because hooks cannot be called
+   * conditionally: declared after them, these three would not run on the first
+   * render (when `data` is null and the page returns blank) and would appear
+   * on the second, which React throws on. So they read the pack id out of
+   * `data` defensively instead of relying on it being resolved.
+   *
+   * The join state is read straight from the table — the policy lets a caller
+   * see their OWN row — rather than from `battlepack_by_slug`, which
+   * deliberately answers the same thing to everybody. A signed-out reader
+   * simply gets false.
+   */
+  const packId = data?.pack?.id ?? null;
+  // Up here rather than beside its other uses further down: `toggleGoing`
+  // closes over it, and a const declared fifty lines below the closure that
+  // reads it only works by accident of when the click happens.
+  const canonicalSlug = data?.display_slug ?? data?.pack?.slug ?? '';
+  const [going, setGoing] = useState(false);
+  const [goingBusy, setGoingBusy] = useState(false);
+
+  useEffect(() => {
+    if (!packId) { setGoing(false); return; }
+    let stale = false;
+    amIGoing(packId).then(v => { if (!stale) setGoing(v); }).catch(() => {});
+    return () => { stale = true; };
+  }, [packId]);
+
+  async function toggleGoing() {
+    if (!packId) return;
+    setGoingBusy(true);
+    try {
+      if (going) {
+        const { data: auth } = await supabase.auth.getUser();
+        if (auth.user) { await leavePack(packId, auth.user.id); setGoing(false); }
+      } else {
+        // False means signed out, which on a public page is a prompt rather
+        // than an error: send them to sign in and back to this page.
+        const ok = await joinPack(canonicalSlug);
+        if (ok) setGoing(true);
+        else navigate(`/login?next=${encodeURIComponent(`/${canonicalSlug}`)}`);
+      }
+      // The count on screen comes from the public read, so re-read it rather
+      // than guessing: somebody else may have joined since the page loaded.
+      setData(await getPublicPack(canonicalSlug));
+    } catch {
+      // Nothing destructive failed — the button simply did not take.
+    } finally {
+      setGoingBusy(false);
+    }
+  }
 
   // Deliberately blank rather than a spinner. The lookup is one round trip and
   // a spinner that shows for 200ms is a flash, not information.
@@ -76,6 +133,7 @@ export default function PublicPack() {
   }
 
   const { pack, game, venue, host, categories: rowList = [], segments = [], schedule = [] } = data;
+
   const rows = Object.fromEntries(rowList.map(r => [r.category_key, r]));
   const categories = visibleCategories(pack.game_id, rows);
 
@@ -95,7 +153,6 @@ export default function PublicPack() {
   // production's at production; the pack page is what stays right when the
   // calendar copy does not.
   const events = packCalendarEvents(data, window.location.origin);
-  const canonicalSlug = data.display_slug ?? pack.slug ?? '';
 
   /**
    * The last row of the Key Info card.
@@ -104,6 +161,50 @@ export default function PublicPack() {
    * nothing, and a failed write costs one change email rather than the button.
    * Hence no await, no state, no error path.
    */
+  /**
+   * Saying you are coming, as the last row of Key Info.
+   *
+   * SEPARATE FROM THE CALENDAR BUTTON, which sits beside it, because the two
+   * mean different things: a calendar add is private and tells the organiser
+   * nothing, and this is a commitment they can count. Someone may do either,
+   * both or neither.
+   *
+   * Not offered on an event that has already happened — "I'm going" to
+   * something last July is not a thing to say, and 91 of the 91 published packs
+   * are in the past.
+   */
+  const isPast = !!pack.starts_on && pack.starts_on < new Date().toISOString().slice(0, 10);
+
+  const goingRow = !isPast && (
+    <button
+      type="button"
+      disabled={goingBusy}
+      onClick={() => void toggleGoing()}
+      /* The same geometry as a Key Info fact row and as Add to Calendar — gap-2,
+         a w-4 icon, px-4 py-3 — so it lands flush in the card.
+
+         The hairline is only there when Add to Calendar follows. The fact rows
+         above have none and should not: they read as one table. Two PRESSABLE
+         rows butted together is a different thing, and without a line between
+         them a tap near the join is a guess. */
+      className={`w-full flex items-center gap-2 bg-gray-900 hover:bg-gray-800 transition-colors px-4 py-3 text-left disabled:opacity-60${
+        events.length > 0 ? ' border-b border-gray-800' : ''
+      }`}
+    >
+      {/* The icon carries the state as well as the label, so "going" is
+          legible without reading the sentence. */}
+      <span className="shrink-0 text-primary-500">
+        {going ? <CheckCircle className="w-4 h-4" /> : <UserRounded className="w-4 h-4" />}
+      </span>
+      <span className="flex-1 min-w-0 font-body font-medium text-base leading-6 text-primary-500">
+        {going ? "You're going" : "I'm going"}
+        {typeof data.going === 'number' && data.going > 0 && (
+          <span className="text-gray-400"> · {data.going} {data.going === 1 ? 'person' : 'people'}</span>
+        )}
+      </span>
+    </button>
+  );
+
   const calendarRow = events.length > 0 && (
     <AddToCalendar
       events={events}
@@ -136,8 +237,8 @@ export default function PublicPack() {
                     event needs a start date and a start date is a Key Info row
                     — but "render the container if it has contents" should not
                     depend on that staying true. */}
-                {(info.length > 0 || calendarRow) && (
-                  <KeyInfoCard rows={info} footer={calendarRow} />
+                {(info.length > 0 || calendarRow || goingRow) && (
+                  <KeyInfoCard rows={info} footer={<>{goingRow}{calendarRow}</>} />
                 )}
               </DocumentSection>
             </div>
