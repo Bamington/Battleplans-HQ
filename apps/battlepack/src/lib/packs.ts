@@ -588,6 +588,90 @@ export function recentIdsFrom(packs: PackSummary[]): { games: string[]; venues: 
   return { games, venues };
 }
 
+// ── Participants ────────────────────────────────────────────────────────────
+//
+// People who have said they are coming. DISTINCT from a calendar add, which is
+// a private record that somebody saved the date — this one is a commitment the
+// organiser can see and count. Someone may do either, both or neither.
+
+export interface Participant {
+  user_id: string;
+  handle: string;
+  /** Bucket object key, not a URL — resolve with avatarUrl() at render time. */
+  avatar_path: string | null;
+  joined_at: string;
+  /** Set when an organiser signed them up rather than them joining. */
+  added_by: string | null;
+}
+
+/**
+ * Say you are coming, from the public page.
+ *
+ * Takes the SLUG and resolves the pack itself, the same narrow door
+ * `battlepack_remember_calendar_add` is: the battlepack tables have no grants
+ * for anonymous readers, and a caller cannot join a draft or a pack id it
+ * guessed. Returns false when signed out, which is the ordinary case on a
+ * public page rather than an error.
+ */
+export async function joinPack(slug: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('battlepack_join', { lookup: slug });
+  if (error) throw error;
+  return data === true;
+}
+
+/**
+ * Stop being a participant.
+ *
+ * A plain delete of your own row — there is nothing to resolve and nothing to
+ * check beyond it being yours, which the policy already says. The same call an
+ * organiser makes to remove somebody, allowed by the other half of that policy.
+ */
+export async function leavePack(packId: string, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from('battlepack_participants')
+    .delete()
+    .eq('pack_id', packId)
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
+/**
+ * Whether the signed-in reader is already coming.
+ *
+ * Read straight from the table rather than through `battlepack_by_slug`: the
+ * policy lets a caller see their OWN row, so this answers for them and reveals
+ * nothing about anybody else. A function that returned different data per
+ * caller is the kind of thing that later reads as a leak.
+ */
+export async function amIGoing(packId: string): Promise<boolean> {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return false;
+  const { data, error } = await supabase
+    .from('battlepack_participants')
+    .select('pack_id')
+    .eq('pack_id', packId)
+    .eq('user_id', auth.user.id)
+    .maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
+/** The roster with names on it. Empty for anyone who cannot edit the pack. */
+export async function listParticipants(packId: string): Promise<Participant[]> {
+  const { data, error } = await supabase.rpc('battlepack_roster', { pack: packId });
+  if (error) throw error;
+  return (data ?? []) as Participant[];
+}
+
+/** Sign somebody up by username — for the person who said yes in the shop. */
+export async function addParticipant(packId: string, handle: string): Promise<void> {
+  const { error } = await supabase.rpc('battlepack_add_participant', {
+    pack: packId,
+    target_handle: handle.trim().replace(/^@/, ''),
+  });
+  if (error) throw error;
+}
+
 // ── Event admins ────────────────────────────────────────────────────────────
 //
 // People named on ONE pack who may edit it, on top of the venue's admins, the
@@ -797,6 +881,14 @@ export interface PublicPack {
   schedule?: ScheduleItem[];
   /** The creator's display name, for the byline when no club is hosting. */
   creator?: { name: string | null } | null;
+  /**
+   * How many people have said they are coming.
+   *
+   * A NUMBER, NEVER THE NAMES. An attendee list on a public page is a list of
+   * real people's movements; the roster is visible to whoever can edit the
+   * pack and to nobody else.
+   */
+  going?: number;
 }
 
 /**

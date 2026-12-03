@@ -77,7 +77,7 @@ import { timeSchedule } from '../lib/packs';
 import { addDays, daysBetween, leagueLabels, withLeagueDates } from '../lib/leagues';
 import type {
   GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, PublicPack,
-  PackAdmin, ScheduleItem, ScheduleKind, ScheduleSegment,
+  PackAdmin, Participant, ScheduleItem, ScheduleKind, ScheduleSegment,
 } from '../lib/packs';
 import { icsForEvents, packCalendarEvents } from '../lib/calendar';
 import { keyInfoRows, periodRange } from '../components/packBody';
@@ -1024,6 +1024,36 @@ const PublishPanelDemo = () => {
     },
   }), []);
 
+  /**
+   * And an in-memory roster, kept in a ref for the same reason. Two of the
+   * three start with `added_by` null — somebody who signed themselves up from
+   * the public page — so the "added" marker has something to contrast with.
+   */
+  const [roster, setRoster] = useState<Participant[]>([
+    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null },
+    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null },
+    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1' },
+  ]);
+  const rosterRef = useRef(roster);
+  const putRoster = (next: Participant[]) => { rosterRef.current = next; setRoster(next); };
+
+  const rosterOps = useMemo(() => ({
+    list: async () => rosterRef.current,
+    add: async (_packId: string, handle: string) => {
+      const name = handle.trim().replace(/^@/, '');
+      if (name.toLowerCase() === 'nobody') throw new Error('No user with that username.');
+      if (rosterRef.current.some(g => g.handle.toLowerCase() === name.toLowerCase())) return;
+      // added_by is set, because adding somebody HERE is an organiser doing it.
+      putRoster([...rosterRef.current, {
+        user_id: `u-${name}`, handle: name, avatar_path: null,
+        joined_at: new Date().toISOString(), added_by: 'u1',
+      }]);
+    },
+    remove: async (_packId: string, userId: string) => {
+      putRoster(rosterRef.current.filter(g => g.user_id !== userId));
+    },
+  }), []);
+
   const outstanding = blocked
     ? CATEGORY_REGISTRY.filter(c => ['event-timeline', 'key-info'].includes(c.key))
     : [];
@@ -1038,6 +1068,7 @@ const PublishPanelDemo = () => {
           onSelectCategory={() => {}}
           checkSlug={async candidate => !TAKEN.includes(candidate.trim().toLowerCase())}
           adminOps={adminOps}
+          rosterOps={rosterOps}
           onPublish={async slug => setPack(p => ({ ...p, status: 'published', slug }))}
           onUnpublish={async () => setPack(p => ({ ...p, status: 'unpublished' }))}
         />
