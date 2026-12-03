@@ -8,10 +8,8 @@ These rules apply to every command in this project.
 editor — category nav, the pack as a document, and a form per category. The
 schema is applied and the registry is populated.
 
-Two things the design doc calls for are still missing, and both are visible
-from the app:
-
-- **The create flow's progress bar says 1/3 and 2/3.** There is no third step.
+The create flow is three steps — Event Basics, Event Rounds, Registration —
+and "Skip for Now" on step 2 skips the ROUNDS, not step 3.
 
 What is already decided and should be kept to:
 
@@ -257,12 +255,56 @@ It stands alone: a roster is useful for a tournament with no teams at all.
   that sends mail in this app is built around calendar adds, and pointing it at
   a second audience is its own change.
 
-The editor's roster lives in the Publish panel beside "Who can edit this", and
-the two sections looking alike is the hazard rather than the point: one is who
-may change the pack, the other is who is coming, and most events will have no
-overlap. Both take a username, so both must pass an explicit `id` to `Input` —
-it derives one from the LABEL otherwise, and two "Add someone else" fields
-produced two inputs with the same id, the second label focusing the first field.
+The editor's roster is [RosterPanel](src/components/RosterPanel.tsx), shown
+inside the **Registration** category's form when sign-ups are taken on
+BattlePack; who may edit the pack is
+[EventAdminsPanel](src/components/EventAdminsPanel.tsx), its own row in the
+left nav beside Publish (`ADMINS_KEY`, a pseudo-row like `PUBLISH_KEY`, not a
+registry category). They used to sit together in Publish and looked alike,
+which was the hazard: one is who may change the pack, the other is who is
+coming, and most events have no overlap. Both take a username, so both pass an
+explicit `id` to `Input` — it derives one from the LABEL otherwise, and two
+"Add someone else" fields once produced two inputs with the same id.
+
+## Registration is a MODE on the pack, and the address is an override
+
+`battlepacks.registration_mode` (20261205000000) says how people get in, and
+the create flow's third step asks it:
+
+- **`none`** — no Registration category, no button. Removing the Registration
+  category from a pack sets the mode back to none (`removeCategory` in
+  PackEditor), the same way hiding Teams resets `team_mode`.
+- **`link`** — the old shape: a Registration section with a blurb and a link
+  out. Complete when either is filled. No "I'm going" button.
+- **`battlepack`** — sign-ups taken here. The public page shows the button in
+  Key Info AND in the Registration section (`signup` in `CategoryBodyArgs`),
+  the roster lives in the Registration form, and `battlepack_join` REFUSES any
+  other mode. The organiser's own `battlepack_add_participant` is left alone:
+  putting down the people who said yes in the shop is useful whichever way the
+  public registers.
+
+The backfill made every pack somebody had already joined `battlepack` (taking
+the button away would strand its roster), every pack with a visible
+Registration section `link`, and the rest `none`.
+
+[RegistrationForm](src/components/forms/RegistrationForm.tsx) has no "none"
+tile on purpose: a category that is visible with no mode is the half-answer
+the publish check catches, and the way to say "no registration" is to remove
+the category.
+
+**The middle tab is named for what is under it** — `tabLabel()` in the registry:
+"Schedule" for a lone timetable, "Registration" for sign-up categories alone,
+"Registration & Schedule" for both. The label is computed per pack in both
+renderers; `CATEGORY_TABS` keeps only the fullest form.
+
+**Host & Location** is a mandatory core category split out of Event Basics
+([HostLocationForm](src/components/forms/HostLocationForm.tsx)): the club, the
+venue, and `address_override`. It has NO document section of its own — Key
+Info is its read-back, so both renderers skip the key and point Key Info's tap
+at it. The override stands in for the venue's address on this event's page
+and in the calendar entry (`keyInfoRows`, `calendar.ts`) and is never written
+to `locations`; blank means the venue's own, which is why that is the
+placeholder.
 
 ## Factions and Teams are two different things
 
@@ -422,7 +464,7 @@ sections. The three-column editor chrome (`BuilderShell` / `ListPanel` /
 `EditorPanel`) is shared, so those demos live in the shared sections.
 
 `NewPackModal` is the one local component with no demo. It is also the hardest
-to fake, being a two-step flow that writes on finish — the honest version needs
+to fake, being a three-step flow that writes on finish — the honest version needs
 injectable writes the way `SectionForm` takes `save`.
 
 The list-editor demos each render the EDITOR and the document's own rendering

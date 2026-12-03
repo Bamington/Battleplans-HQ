@@ -4,9 +4,10 @@
  * Step 1 (node 1069:17848) — Basic Details: name, game, location, description.
  * Step 2 (node 1069:18258) — Event Rounds: the shape of the day, when it
  *   starts, and the round defaults that generate the schedule.
- *
- * STEP 3 DOES NOT EXIST YET. The bar says 3 because that is the shape of the
- * finished flow; step 2's Next finishes here and opens the editor.
+ * Step 3 — Registration: how people get in. None, a link to wherever
+ *   sign-ups happen, or taken here on BattlePack. "Skip for Now" on step 2
+ *   skips the ROUNDS and still asks this, because registration is not part
+ *   of the timetable.
  *
  * NOTHING IS WRITTEN UNTIL THE FLOW FINISHES. Every field is held in local
  * state and the pack and its schedule are created together at the end, so
@@ -33,8 +34,14 @@ import { ROUND_LENGTH_WEEKS, addDays, weeksLabel } from '../lib/leagues';
 import { BANNER_MIN_ASPECT } from './PackDocument';
 import { gameOptionsWithAny, venueOptions } from '../lib/pickerOptions';
 import type {
-  GameOption, LocationOption, PackRecurrence, PackTimeline, RecurrenceFields,
+  GameOption, LocationOption, PackRecurrence, PackTimeline, RecurrenceFields, RegistrationMode,
 } from '../lib/packs';
+
+const REGISTRATION_MODES: { id: RegistrationMode; title: string; description: string }[] = [
+  { id: 'none',       title: 'No registration', description: 'Turn up on the day.' },
+  { id: 'link',       title: 'Link out',        description: 'Sign-ups happen somewhere else.' },
+  { id: 'battlepack', title: 'On BattlePack',   description: 'People say they are going on the event page.' },
+];
 
 export interface NewPackModalProps {
   open: boolean;
@@ -142,6 +149,15 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
 
   const roundMinutes = roundHours * 60 + roundMins;
 
+  // Step 3 — how people get in. Defaults to none because most of what has been
+  // created so far asked for nothing, and a button nobody wanted is worse than
+  // one they have to switch on.
+  const [registration,    setRegistration]    = useState<RegistrationMode>('none');
+  const [registrationUrl, setRegistrationUrl] = useState('');
+  // "Skip for Now" on step 2 drops the rounds but not the step after it, so
+  // the choice is carried to step 3 rather than finishing there.
+  const [skipSchedule,    setSkipSchedule]    = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [error,  setError]  = useState<string | null>(null);
 
@@ -158,6 +174,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
     setTimeline('one-day'); setStartDate(''); setStartTime('10:00');
     setRepeats('none'); setUntilDate('');
     setRounds(3); setRoundHours(2); setRoundMins(0); setBreakMinutes(10);
+    setRegistration('none'); setRegistrationUrl(''); setSkipSchedule(false);
     setDayCount(2); setRoundWeeks(1);
     setError(null);
 
@@ -305,6 +322,10 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
         // EVERY DAY GETS IT, which is the point of asking once. A league gets
         // none: its rounds are weeks, not a timetable.
         schedule: withSchedule && !league ? preview : [],
+        // Step 3. A link with no URL is still a link-out event — the organiser
+        // can paste it in the Registration form once they have one.
+        registrationMode: registration,
+        registrationUrl:  registration === 'link' ? registrationUrl : null,
       });
       // Same bargain as the schedule: the upload can only run now that there is
       // a pack id for the storage path, and losing the pack because an image
@@ -329,7 +350,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
         <StepProgress
           step={step}
           total={3}
-          label={step === 1 ? 'Event Basics' : 'Event Rounds'}
+          label={step === 1 ? 'Event Basics' : step === 2 ? 'Event Rounds' : 'Registration'}
         />
 
         {step === 1 ? (
@@ -439,7 +460,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
             {runBy === 'self' && (
               <Callout>
                 This event is yours — no venue, no club. You can edit it, and you
-                can name other people in the Publish panel once it exists.
+                can name other people under Event Admins once it exists.
               </Callout>
             )}
 
@@ -483,7 +504,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
               onChange={setBanner}
             />
           </div>
-        ) : (
+        ) : step === 2 ? (
           <div className="flex flex-col gap-5">
 
             <div className="flex flex-col gap-1.5">
@@ -714,6 +735,46 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
               </p>
             </div>
           </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <h3 className="font-heading text-xl leading-7 text-white">Registration</h3>
+            <p className="font-body text-sm text-neutral-400">
+              How do people get into this event? You can change this later in the
+              Registration category.
+            </p>
+
+            <div role="radiogroup" aria-label="How people sign up" className="flex flex-col sm:flex-row items-stretch gap-1.5">
+              {REGISTRATION_MODES.map(m => (
+                <PickerTile
+                  key={m.id}
+                  title={m.title}
+                  description={m.description}
+                  selected={registration === m.id}
+                  onSelect={() => setRegistration(m.id)}
+                />
+              ))}
+            </div>
+
+            {registration === 'link' && (
+              <Input
+                label="Where people register"
+                type="url"
+                inputMode="url"
+                placeholder="https://…"
+                helperText="Shown as a link in the Registration section. You can add it later if you don't have it yet."
+                value={registrationUrl}
+                onChange={e => setRegistrationUrl(e.target.value)}
+              />
+            )}
+
+            {registration === 'battlepack' && (
+              <Callout>
+                Readers get an "I'm going" button once the event is published.
+                You will see who is coming in the Registration category, and can
+                set up teams there too.
+              </Callout>
+            )}
+          </div>
         )}
 
         {error && <Callout flavour="bad" onDismiss={() => setError(null)}>{error}</Callout>}
@@ -730,36 +791,41 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
           </Button>
 
           <div className="flex items-center gap-1">
+            {step > 1 && (
+              <Button
+                variant="ghost"
+                color="secondary"
+                leftIcon={<ArrowLeft className="w-4 h-4" />}
+                onClick={() => setStep(step - 1)}
+                disabled={saving}
+              >
+                Back
+              </Button>
+            )}
             {step === 2 && (
-              <>
-                <Button
-                  variant="ghost"
-                  color="secondary"
-                  leftIcon={<ArrowLeft className="w-4 h-4" />}
-                  onClick={() => setStep(1)}
-                  disabled={saving}
-                >
-                  Back
-                </Button>
-                {/* Skipping skips the ROUNDS, not the answers above them — so
-                    an unfinished repeat blocks this door too, or the answer
-                    would be dropped on the way through it. */}
-                <Button
-                  variant="ghost"
-                  onClick={() => finish({ withSchedule: false })}
-                  disabled={saving || repeatIncomplete}
-                >
-                  Skip for Now
-                </Button>
-              </>
+              /* Skipping skips the ROUNDS, not the answers above them — so an
+                 unfinished repeat blocks this door too, or the answer would be
+                 dropped on the way through it. It still goes on to step 3:
+                 registration is not part of the timetable. */
+              <Button
+                variant="ghost"
+                onClick={() => { setSkipSchedule(true); setStep(3); }}
+                disabled={saving || repeatIncomplete}
+              >
+                Skip for Now
+              </Button>
             )}
 
             <Button
-              rightIcon={<ArrowRight className="w-4 h-4" />}
-              onClick={() => (step === 1 ? setStep(2) : finish({ withSchedule: true }))}
+              rightIcon={step < 3 ? <ArrowRight className="w-4 h-4" /> : undefined}
+              onClick={() => {
+                if (step === 1) setStep(2);
+                else if (step === 2) { setSkipSchedule(false); setStep(3); }
+                else void finish({ withSchedule: !skipSchedule });
+              }}
               disabled={!step1Valid || saving || (step === 2 && repeatIncomplete)}
             >
-              {saving ? 'Creating…' : 'Next'}
+              {saving ? 'Creating…' : step < 3 ? 'Next' : 'Create Event'}
             </Button>
           </div>
         </div>
