@@ -27,7 +27,7 @@ import { readScheduleNotes } from './forms/RoundsBreaksForm';
 import { readTitledList } from './forms/TitledListForm';
 import { groupBySegment, timeSchedule } from '../lib/packs';
 import type {
-  LocationOption, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment,
+  LocationOption, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment, Team,
 } from '../lib/packs';
 import type { CategoryDefinition } from '../registry/categories';
 
@@ -130,6 +130,12 @@ export interface CategoryBodyArgs {
   segments: ScheduleSegment[];
   schedule: ScheduleItem[];
   /**
+   * The event's sides with headcounts, when it has any. `members` is on each
+   * team for an editor and for a reader once the organiser has made the teams
+   * public — the same code renders both, and shows names only when given them.
+   */
+  teams?: Team[];
+  /**
    * What the EDITOR can do to the document that a reader cannot.
    *
    * Absent on the public page, and that absence is the whole contract: this
@@ -180,7 +186,8 @@ export function segmentLabel(segment: ScheduleSegment, index: number): string {
 }
 
 /** What one category contributes to the document. */
-export function categoryBody({ category: c, pack, rows, segments, schedule, editing }: CategoryBodyArgs): ReactNode {
+export function categoryBody(args: CategoryBodyArgs): ReactNode {
+  const { category: c, pack, rows, segments, schedule, editing } = args;
   if (c.key === 'rounds-breaks') {
     const notes = readScheduleNotes(rows[c.key]?.content);
 
@@ -288,6 +295,52 @@ export function categoryBody({ category: c, pack, rows, segments, schedule, edit
         </div>
       )
       : table;
+  }
+
+  if (c.key === 'teams') {
+    // A card per side: its name, how many are on it against its places, and
+    // the names when the audience is allowed them. The same markup for the
+    // organiser and a reader; only the data decides whether names appear.
+    const teams = args.teams ?? [];
+    if (pack.team_mode === 'none' || teams.length === 0) {
+      return <EmptySection hint="No teams yet." />;
+    }
+    const how = pack.team_mode === 'player'
+      ? 'Pick a side when you sign up.'
+      : 'The organiser sorts players into teams.';
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="font-body text-sm text-gray-400">
+          {how}{pack.signup_locked ? ' Teams are now locked.' : ''}
+        </p>
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {teams.map(t => {
+            const full = t.capacity != null && t.count >= t.capacity;
+            return (
+              <li key={t.id} className="bg-gray-900 border border-gray-800 rounded-lg px-4 py-3 flex flex-col gap-1.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-heading text-base text-white truncate">{t.name}</span>
+                  <span className="font-body text-sm text-gray-400 shrink-0 tabular-nums">
+                    {t.count}{t.capacity != null ? ` / ${t.capacity}` : ''}
+                    {full ? <span className="text-amber-400"> · Full</span> : null}
+                  </span>
+                </div>
+                {t.members && t.members.length > 0 && (
+                  <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
+                    {t.members.map(m => (
+                      <li key={m.handle} className="font-body text-sm text-gray-300">
+                        @{m.handle}
+                        {m.faction && <span className="text-gray-500"> · {m.faction}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
   }
 
   if (c.key === 'event-basics') {

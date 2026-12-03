@@ -50,6 +50,7 @@ import {
   Notebook,
   Play,
   Tabs,
+  UsersGroupRounded,
   Widget2,
   type GalleryNavItem,
 } from '@battleplans/ui';
@@ -66,21 +67,24 @@ import {
 } from '../components/PackDocument';
 import EventBasicsForm from '../components/forms/EventBasicsForm';
 import RoundsBreaksForm from '../components/forms/RoundsBreaksForm';
+import TeamsForm from '../components/forms/TeamsForm';
 import SectionForm from '../components/forms/SectionForm';
 import ChecklistSectionForm, { readChecklist } from '../components/forms/ChecklistSectionForm';
 import FaqSectionForm, { readFaq } from '../components/forms/FaqSectionForm';
 import TitledListForm, { readTitledList } from '../components/forms/TitledListForm';
 import type { SaveSection } from '../components/forms/SectionForm';
 import type { ScheduleOps } from '../components/forms/RoundsBreaksForm';
+import type { TeamOps } from '../components/forms/TeamsForm';
 import { CATEGORY_REGISTRY, visibleCategories } from '../registry/categories';
 import { timeSchedule } from '../lib/packs';
 import { addDays, daysBetween, leagueLabels, withLeagueDates } from '../lib/leagues';
 import type {
   GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, PublicPack,
   PackAdmin, Participant, ScheduleItem, ScheduleKind, ScheduleSegment,
+  Choice, Faction, Team, TeamMode,
 } from '../lib/packs';
 import { icsForEvents, packCalendarEvents } from '../lib/calendar';
-import { keyInfoRows, periodRange } from '../components/packBody';
+import { categoryBody, keyInfoRows, periodRange } from '../components/packBody';
 
 // ── Local nav ────────────────────────────────────────────────────────────────
 
@@ -94,6 +98,7 @@ const LOCAL_NAV: GalleryNavItem[] = [
   { href: '#nav-pack-document',       label: 'Pack Document',        icon: <Gallery className="w-5 h-5" /> },
   { href: '#nav-event-basics-form',   label: 'Event Basics Form',    icon: <FileText className="w-5 h-5" /> },
   { href: '#nav-rounds-breaks-form',  label: 'Rounds & Breaks Form', icon: <ListCheck className="w-5 h-5" /> },
+  { href: '#nav-teams-form',          label: 'Teams Form',           icon: <UsersGroupRounded className="w-5 h-5" /> },
   { href: '#nav-add-category',        label: 'Add Category',         icon: <AddCircle className="w-5 h-5" /> },
   { href: '#nav-section-form',        label: 'Section Form',         icon: <FileText className="w-5 h-5" /> },
   { href: '#nav-checklist-form',      label: 'Checklist Form',       icon: <ListCheck className="w-5 h-5" /> },
@@ -150,6 +155,7 @@ const EventBasicsFormDemo = () => {
     timeline: 'one-day',
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
+    team_mode: 'none', signup_locked: false, teams_public: false,
   });
   const [log, setLog] = useState<string[]>([]);
 
@@ -200,6 +206,7 @@ const EventBasicsFormDemo = () => {
           }}
           games={games}
           venues={venues}
+          teams={[]}
           categoryKey="event-basics"
           reload={async () => {}}
           onChange={patch => {
@@ -286,6 +293,7 @@ const RoundsBreaksFormDemo = () => {
     schedule_shape: shape, recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null,
     round_length_weeks: roundWeeks, created_at: '', updated_at: '',
+    team_mode: 'none', signup_locked: false, teams_public: false,
   };
 
   const [items, setItems] = useState<ScheduleItem[]>([
@@ -435,6 +443,7 @@ const RoundsBreaksFormDemo = () => {
           focusSegment={focus}
           games={[]}
           venues={[]}
+          teams={[]}
           categoryKey="rounds-breaks"
           onChange={patch => {
             // The only pack field this form writes is the round length.
@@ -518,6 +527,118 @@ const RoundsBreaksFormDemo = () => {
  * it comes back flagged as still holding content, which is the one thing this
  * picker exists to show.
  */
+/** A short faction list, so the pickers have something to offer. */
+const DEMO_FACTIONS: Faction[] = [
+  { id: 'f1', name: 'Space Marines' },
+  { id: 'f2', name: 'Orks' },
+  { id: 'f3', name: 'Aeldari' },
+];
+
+/** Two sides, one with a cap, so "full" is reachable. */
+const DEMO_TEAMS: Omit<Team, 'count'>[] = [
+  { id: 't1', name: 'Forces of Good', sort_order: 0, capacity: 2 },
+  { id: 't2', name: 'Forces of Evil', sort_order: 1, capacity: null },
+];
+
+/**
+ * The Teams form over an in-memory store, with the document's rendering of
+ * the same teams beside it — the shape of a team (name, places, headcount)
+ * is only legible with both halves showing.
+ *
+ * Headcounts are faked from a fixed roster so that capacity can be seen
+ * doing something: Forces of Good is pinned at two going, so set its places
+ * to 2 and the row says full.
+ */
+const TeamsFormDemo = () => {
+  const [mode, setMode]       = useState<TeamMode>('player');
+  const [locked, setLocked]   = useState(false);
+  const [open, setOpen]       = useState(false);
+  const [teams, setTeams]     = useState<Team[]>([
+    { id: 't1', name: 'Forces of Good', sort_order: 0, capacity: 2,    count: 2, members: [{ handle: 'brushwright', faction: 'Space Marines' }, { handle: 'dicegoblin', faction: null }] },
+    { id: 't2', name: 'Forces of Evil', sort_order: 1, capacity: null, count: 1, members: [{ handle: 'shopfloor', faction: 'Orks' }] },
+  ]);
+  const [nextId, setNextId]   = useState(3);
+  const teamsRef = useRef(teams);
+  const putTeams = (next: Team[]) => { teamsRef.current = next; setTeams(next); };
+
+  const pack: Pack = {
+    id: 'demo', name: 'Grand Alliance', game_id: 'g1', location_id: null, host_location_id: null,
+    starts_on: null, ends_on: null, starts_at: null, format: null, description: null, owner_id: 'u1',
+    status: 'draft', slug: null, banner_path: null, banner_aspect: null,
+    timeline: 'one-day',
+    schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
+    days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
+    team_mode: mode, signup_locked: locked, teams_public: open,
+  };
+
+  const ops: TeamOps = {
+    add: async (_packId, name, sortOrder) => {
+      putTeams([...teamsRef.current, { id: `t${nextId}`, name, sort_order: sortOrder, capacity: null, count: 0, members: [] }]);
+      setNextId(n => n + 1);
+    },
+    update: async (id, patch) => {
+      putTeams(teamsRef.current.map(t => (t.id === id ? { ...t, ...patch } : t)));
+    },
+    remove: async (id) => {
+      putTeams(teamsRef.current.filter(t => t.id !== id));
+    },
+    reorder: async (ordered) => {
+      putTeams(ordered.map((t, i) => ({ ...t, sort_order: i })));
+    },
+  };
+
+  const teamsCategory = CATEGORY_REGISTRY.find(c => c.key === 'teams')!;
+
+  return (
+    <div className="w-full flex flex-col gap-3">
+      <div className="w-full flex flex-col gap-3 lg:flex-row">
+        <div className="w-full lg:w-72 shrink-0 bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-3">
+          <TeamsForm
+            pack={pack}
+            rows={{}}
+            schedule={[]}
+            segments={DEMO_SEGMENTS}
+            onSegmentChange={() => {}}
+            onTypeChange={() => {}}
+            games={[]}
+            venues={[]}
+            teams={teams}
+            categoryKey="teams"
+            onChange={patch => {
+              if (typeof patch.team_mode === 'string')      setMode(patch.team_mode as TeamMode);
+              if (typeof patch.signup_locked === 'boolean') setLocked(patch.signup_locked);
+              if (typeof patch.teams_public === 'boolean')  setOpen(patch.teams_public);
+            }}
+            reload={async () => {}}
+            ops={ops}
+          />
+        </div>
+
+        <div className="flex-1 min-w-0 bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+          <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500 mb-2">
+            As the document renders it
+          </p>
+          {categoryBody({
+            category: teamsCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule: [],
+            // A reader gets names only once the organiser has switched them on.
+            teams: teams.map(t => (open ? t : { ...t, members: null })),
+          })}
+        </div>
+      </div>
+
+      <GalleryNote>
+        The mode comes first because it decides whether the rest of the form
+        exists: with No teams there is nothing to name. Places only ever stops
+        a PLAYER choosing a side — the organiser places people from the Publish
+        panel and is never refused — which is why the row above says full
+        rather than greying out. Show who is on each team flips the document
+        between headcounts and names; the names are real people's whereabouts,
+        so they are off until the organiser says otherwise.
+      </GalleryNote>
+    </div>
+  );
+};
+
 const AddCategoryModalDemo = () => {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Record<string, PackCategoryRow>>({
@@ -596,6 +717,7 @@ const SectionFormDemo = () => {
     timeline: 'one-day',
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
+    team_mode: 'none', signup_locked: false, teams_public: false,
   };
 
   const [which, setWhich] = useState('faq');
@@ -648,6 +770,7 @@ const SectionFormDemo = () => {
             onTypeChange={() => {}}
             games={[]}
             venues={[]}
+            teams={[]}
             categoryKey={which}
             reload={async () => {}}
             onChange={() => {}}
@@ -687,6 +810,7 @@ const DEMO_PACK: Pack = {
   timeline: 'one-day',
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
   days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
+    team_mode: 'none', signup_locked: false, teams_public: false,
 };
 
 /**
@@ -734,6 +858,7 @@ const ChecklistSectionFormDemo = () => {
             onTypeChange={() => {}}
             games={[]}
             venues={[]}
+            teams={[]}
             categoryKey="what-to-bring"
             reload={async () => {}}
             onChange={() => {}}
@@ -818,6 +943,7 @@ const FaqSectionFormDemo = () => {
             onTypeChange={() => {}}
             games={[]}
             venues={[]}
+            teams={[]}
             categoryKey="faq"
             reload={async () => {}}
             onChange={() => {}}
@@ -928,6 +1054,7 @@ const TitledListFormDemo = () => {
             onTypeChange={() => {}}
             games={[]}
             venues={[]}
+            teams={[]}
             categoryKey={which}
             reload={async () => {}}
             onChange={() => {}}
@@ -988,6 +1115,7 @@ const PublishPanelDemo = () => {
     timeline: 'one-day',
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
+    team_mode: 'organiser', signup_locked: false, teams_public: false,
   });
   const [blocked, setBlocked] = useState(true);
   // An in-memory event-admin list, so the section can actually be used here.
@@ -1030,9 +1158,9 @@ const PublishPanelDemo = () => {
    * the public page — so the "added" marker has something to contrast with.
    */
   const [roster, setRoster] = useState<Participant[]>([
-    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null },
-    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null },
-    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1' },
+    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null },
+    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null },
+    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null },
   ]);
   const rosterRef = useRef(roster);
   const putRoster = (next: Participant[]) => { rosterRef.current = next; setRoster(next); };
@@ -1047,10 +1175,17 @@ const PublishPanelDemo = () => {
       putRoster([...rosterRef.current, {
         user_id: `u-${name}`, handle: name, avatar_path: null,
         joined_at: new Date().toISOString(), added_by: 'u1',
+        faction_id: null, faction_name: null, team_id: null,
       }]);
     },
     remove: async (_packId: string, userId: string) => {
       putRoster(rosterRef.current.filter(g => g.user_id !== userId));
+    },
+    // The organiser's override: both labels at once, no lock, no capacity.
+    setChoice: async (_packId: string, userId: string, choice: Choice) => {
+      putRoster(rosterRef.current.map(g => (g.user_id === userId
+        ? { ...g, ...choice, faction_name: DEMO_FACTIONS.find(x => x.id === choice.faction_id)?.name ?? null }
+        : g)));
     },
   }), []);
 
@@ -1069,6 +1204,8 @@ const PublishPanelDemo = () => {
           checkSlug={async candidate => !TAKEN.includes(candidate.trim().toLowerCase())}
           adminOps={adminOps}
           rosterOps={rosterOps}
+          factions={DEMO_FACTIONS}
+          teams={DEMO_TEAMS.map(t => ({ ...t, count: roster.filter(g => g.team_id === t.id).length }))}
           onPublish={async slug => setPack(p => ({ ...p, status: 'published', slug }))}
           onUnpublish={async () => setPack(p => ({ ...p, status: 'unpublished' }))}
         />
@@ -1129,6 +1266,7 @@ const AddToCalendarDemo = () => {
     timeline: 'one-day',
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
+    team_mode: 'none', signup_locked: false, teams_public: false,
   };
   const venue: LocationOption = { id: 'v1', name: 'The Gaming Arena', address: '12 Dice Lane, Leeds' };
   const schedule: ScheduleItem[] = [
@@ -1530,6 +1668,10 @@ const ComponentGallery = () => {
 
       <GallerySection id="nav-rounds-breaks-form" title="Rounds & Breaks Form">
         <RoundsBreaksFormDemo />
+      </GallerySection>
+
+      <GallerySection id="nav-teams-form" title="Teams Form">
+        <TeamsFormDemo />
       </GallerySection>
 
       <GallerySection id="nav-add-category" title="Add Category">

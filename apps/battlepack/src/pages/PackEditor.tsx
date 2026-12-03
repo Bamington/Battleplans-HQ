@@ -42,7 +42,7 @@ import {
   getPack, getCategoryRows, getSchedule, getSegments, updatePack, hideCategory, showCategory,
   listGames, listMyLocations, publishPack, unpublishPack, bannerUrl,
   listMyClubs, calendarAudienceSize, pendingNotifyCount, updateSegment, addSegment, deleteSegment,
-  syncLeagueDates, moveSegment,
+  syncLeagueDates, moveSegment, listTeams, listFactions,
 } from '../lib/packs';
 import AddCategoryModal from '../components/AddCategoryModal';
 import { categoryBody, formatDate, formatTime, keyInfoRows as keyInfoRowsShared } from '../components/packBody';
@@ -52,7 +52,7 @@ import { readChecklist } from '../components/forms/ChecklistSectionForm';
 import { readFaq } from '../components/forms/FaqSectionForm';
 import PublishPanel from '../components/PublishPanel';
 import type {
-  GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, ScheduleItem, ScheduleSegment,
+  Faction, GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, ScheduleItem, ScheduleSegment, Team,
 } from '../lib/packs';
 
 /**
@@ -178,6 +178,9 @@ export default function PackEditor() {
   const [segments, setSegments] = useState<ScheduleSegment[]>([]);
   const [games,    setGames]    = useState<GameOption[]>([]);
   const [venues,   setVenues]   = useState<LocationOption[]>([]);
+  const [teams,    setTeams]    = useState<Team[]>([]);
+  /** The game's faction list, for the roster's pickers. Empty for an "Any game" pack. */
+  const [factions, setFactions] = useState<Faction[]>([]);
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState<string | null>(null);
   // Separate from `error`: a failed save should surface in the panel, not
@@ -216,13 +219,16 @@ export default function PackEditor() {
     let cancelled = false;
     (async () => {
       try {
-        const [p, r, s, g, l, sg] = await Promise.all([
+        const [p, r, s, g, l, sg, t] = await Promise.all([
           getPack(packId), getCategoryRows(packId), getSchedule(packId),
-          listGames(), listMyLocations(), getSegments(packId),
+          listGames(), listMyLocations(), getSegments(packId), listTeams(packId),
         ]);
         if (cancelled) return;
         if (!p) { setError('That pack does not exist, or you cannot open it.'); return; }
-        setPack(p); setRows(r); setSchedule(s); setGames(g); setVenues(l); setSegments(sg);
+        setPack(p); setRows(r); setSchedule(s); setGames(g); setVenues(l); setSegments(sg); setTeams(t);
+        // After the pack, because it needs the game. Best-effort: a roster
+        // without faction pickers is a lesser screen, not a broken one.
+        if (p.game_id) listFactions(p.game_id).then(f => { if (!cancelled) setFactions(f); }).catch(() => {});
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load the pack.');
       } finally {
@@ -238,13 +244,14 @@ export default function PackEditor() {
    * which of its slices changed.
    */
   const reload = useCallback(async () => {
-    const [p, r, s, sg] = await Promise.all([
-      getPack(packId), getCategoryRows(packId), getSchedule(packId), getSegments(packId),
+    const [p, r, s, sg, t] = await Promise.all([
+      getPack(packId), getCategoryRows(packId), getSchedule(packId), getSegments(packId), listTeams(packId),
     ]);
     if (p) setPack(p);
     setRows(r);
     setSchedule(s);
     setSegments(sg);
+    setTeams(t);
   }, [packId]);
 
   const categories = useMemo(
@@ -284,7 +291,7 @@ export default function PackEditor() {
     if (!activeKey && categories.length) setActiveKey(categories[0].key);
   }, [categories, activeKey]);
 
-  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues } : null;
+  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, teams } : null;
   const game  = games.find(g => g.id === pack?.game_id) ?? null;
   const venue = venues.find(v => v.id === pack?.location_id) ?? null;
   // The host may be a club this user administers but which is not in `venues`
@@ -572,6 +579,8 @@ export default function PackEditor() {
    */
   function hasContent(key: string): boolean {
     if (key === 'rounds-breaks') return schedule.length > 0;
+    // Teams are rows, not jsonb, and people may already be on them.
+    if (key === 'teams') return teams.length > 0;
 
     // The two categories that keep a list rather than prose are asked through
     // the same readers their forms use, so "is there anything in here" has one
@@ -591,6 +600,14 @@ export default function PackEditor() {
   async function removeCategory(key: string) {
     if (!pack) return;
     await hideCategory(pack.id, key);
+    // Hiding the section must also stop the public page ASKING: a pack whose
+    // Teams category is gone but whose mode is still "players choose" would
+    // offer sides nobody can see the list of. The team rows stay, so bringing
+    // the category back brings them back.
+    if (key === 'teams' && pack.team_mode !== 'none') {
+      await updatePack(pack.id, { team_mode: 'none' });
+      setPack(p => (p ? { ...p, team_mode: 'none' } : p));
+    }
     setRows(prev => ({
       ...prev,
       [key]: { ...(prev[key] ?? { pack_id: pack.id, category_key: key, sort_order: null, content: null }), hidden: true },
@@ -645,7 +662,7 @@ export default function PackEditor() {
    *  page at /:slug, so the organiser and the attendee see one document. */
   const bodyFor = (c: typeof categories[number]) =>
     categoryBody({
-      category: c, pack, rows, segments, schedule,
+      category: c, pack, rows, segments, schedule, teams,
       editing: {
         onSelectSegment: id => { setFocusSegment({ id }); selectCategory('rounds-breaks'); },
         onMoveSegment: (from, to) => { void moveSegmentChecked(from, to); },
@@ -903,6 +920,11 @@ export default function PackEditor() {
               venueName={venue?.name}
               outstanding={outstanding}
               onSelectCategory={selectCategory}
+              teams={teams}
+              factions={factions}
+              /* Placing somebody changes a team's headcount, which the document
+                 shows — so the roster tells the editor and the editor re-reads. */
+              onRosterChanged={() => { void reload(); }}
               /* The narrow one. A first publish tells nobody — nobody can have
                  saved a pack that has never been public. A RE-publish can, if
                  the date moved while it was down, so the count asked for here

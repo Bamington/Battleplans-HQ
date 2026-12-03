@@ -8,6 +8,7 @@ import PublicPack from './pages/PublicPack.tsx';
 import AdminPage from './pages/admin/AdminPage.tsx';
 import ManageUsers from './pages/admin/ManageUsers.tsx';
 import ReviewGames from './pages/admin/ReviewGames.tsx';
+import GameFactions from './pages/admin/GameFactions.tsx';
 import ManageUpdates from './pages/admin/ManageUpdates.tsx';
 
 /** The root is shared: "/@handle" is someone's profile, anything else a pack.
@@ -47,6 +48,7 @@ export function appRoutes() {
       <Route path="/app/admin" element={<AdminPage />} />
       <Route path="/app/admin/users" element={<ManageUsers />} />
       <Route path="/app/admin/review-games" element={<ReviewGames />} />
+      <Route path="/app/admin/game-factions" element={<GameFactions />} />
       <Route path="/app/admin/updates" element={<ManageUpdates />} />
     </Route>
   );
