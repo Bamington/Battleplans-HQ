@@ -24,11 +24,11 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  AppFooter, Button, Callout, CheckCircle, GAME_BANNERS, GAME_ICONS, Notebook, Select, Sheet, Tabs,
-  UserRounded, supabase,
+  AppFooter, Button, Callout, GAME_BANNERS, GAME_ICONS, Notebook, Select, Sheet, Tabs,
+  supabase,
 } from '@battleplans/ui';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
-import { categoryBody, groupIntoRows, keyInfoRows } from '../components/packBody';
+import { categoryBody, groupIntoRows, isFull, keyInfoRows, signupRow } from '../components/packBody';
 import AddToCalendar from '../components/AddToCalendar';
 import { CATEGORY_TABS, tabLabel, visibleCategories } from '../registry/categories';
 import {
@@ -36,7 +36,7 @@ import {
   joinPack, leavePack, myParticipation, setMyChoice,
 } from '../lib/packs';
 import { packCalendarEvents } from '../lib/calendar';
-import type { Choice, PublicPack as PublicPackData } from '../lib/packs';
+import type { Choice, MyParticipation, PublicPack as PublicPackData } from '../lib/packs';
 
 
 /** What an unresolvable slug says, by why it did not resolve. */
@@ -86,8 +86,8 @@ export default function PublicPack() {
   // closes over it, and a const declared fifty lines below the closure that
   // reads it only works by accident of when the click happens.
   const canonicalSlug = data?.display_slug ?? data?.pack?.slug ?? '';
-  /** This reader's own row: null when not going, else what they have said. */
-  const [mine, setMine] = useState<Choice | null>(null);
+  /** This reader's own row: null when not on the list, else what they have said and whether they are waiting. */
+  const [mine, setMine] = useState<MyParticipation | null>(null);
   const [goingBusy, setGoingBusy] = useState(false);
   /**
    * The sign-up sheet. Opened instead of joining outright when the event has
@@ -246,47 +246,31 @@ export default function PublicPack() {
   const isPast = !!pack.starts_on && pack.starts_on < new Date().toISOString().slice(0, 10);
   const takesSignups = pack.registration_mode === 'battlepack';
 
-  const goingRow = takesSignups && !isPast && (
-    <button
-      type="button"
-      disabled={goingBusy}
-      onClick={() => void pressGoing()}
-      /* The same geometry as a Key Info fact row and as Add to Calendar — gap-2,
-         a w-4 icon, px-4 py-3 — so it lands flush in the card.
+  const goingCount   = data.going ?? 0;
+  const waitingCount = data.waiting ?? 0;
+  const full         = isFull(goingCount, pack.player_cap);
+  // What you said, read back on the row so a blank one ("You're going ·
+  // nothing chosen yet") is visibly a thing still to do.
+  const choiceText = going && mine && (factionList.length > 0 || teamList.length > 0)
+    ? [
+        factionList.find(f => f.id === mine.faction_id)?.name,
+        teamList.find(t => t.id === mine.team_id)?.name,
+      ].filter(Boolean).join(' · ') || 'nothing chosen yet'
+    : null;
 
-         The hairline is only there when Add to Calendar follows. The fact rows
-         above have none and should not: they read as one table. Two PRESSABLE
-         rows butted together is a different thing, and without a line between
-         them a tap near the join is a guess. */
-      className={`w-full flex items-center gap-2 bg-gray-900 hover:bg-gray-800 transition-colors px-4 py-3 text-left disabled:opacity-60${
-        events.length > 0 ? ' border-b border-gray-800' : ''
-      }`}
-    >
-      {/* The icon carries the state as well as the label, so "going" is
-          legible without reading the sentence. */}
-      <span className="shrink-0 text-primary-500">
-        {going ? <CheckCircle className="w-4 h-4" /> : <UserRounded className="w-4 h-4" />}
-      </span>
-      <span className="flex-1 min-w-0 font-body font-medium text-base leading-6 text-primary-500">
-        {going ? "You're going" : "I'm going"}
-        {/* What you said, so the row reads back the choice without opening
-            the sheet — and so a blank one ("You're going · no side yet") is
-            visibly a thing still to do. */}
-        {going && mine && (factionList.length > 0 || teamList.length > 0) && (
-          <span className="text-gray-400">
-            {' · '}
-            {[
-              factionList.find(f => f.id === mine.faction_id)?.name,
-              teamList.find(t => t.id === mine.team_id)?.name,
-            ].filter(Boolean).join(' · ') || 'nothing chosen yet'}
-          </span>
-        )}
-        {typeof data.going === 'number' && data.going > 0 && (
-          <span className="text-gray-400"> · {data.going} {data.going === 1 ? 'person' : 'people'}</span>
-        )}
-      </span>
-    </button>
-  );
+  // The same drawing the editor previews — see signupRow. The hairline is
+  // only there when Add to Calendar follows: two PRESSABLE rows butted
+  // together need a line between them, the fact rows above do not.
+  const goingRow = takesSignups && !isPast && signupRow({
+    state:   mine ? (mine.waitlisted ? 'waitlisted' : 'going') : 'none',
+    going:   goingCount,
+    waiting: waitingCount,
+    cap:     pack.player_cap,
+    choice:  choiceText,
+    onPress: () => void pressGoing(),
+    busy:    goingBusy,
+    divider: events.length > 0,
+  });
 
   const calendarRow = events.length > 0 && (
     <AddToCalendar
@@ -306,7 +290,7 @@ export default function PublicPack() {
               category: c, pack, rows, segments, schedule, teams: data.teams,
               /* The Registration section gets the same button Key Info has,
                  so a reader who came to that section finds the door there. */
-              going: data.going, signup: goingRow || undefined,
+              going: data.going, waiting: data.waiting, signup: goingRow || undefined,
             })}
           </DocumentSection>
         </div>
@@ -413,19 +397,26 @@ export default function PublicPack() {
                 disabled={goingBusy}
                 onClick={() => void leaveFromSheet()}
               >
-                I'm not going
+                {mine?.waitlisted ? 'Leave the waitlist' : "I'm not going"}
               </Button>
             )}
             <Button className="flex-1" disabled={goingBusy} onClick={() => void submitSheet()}>
-              {goingBusy ? 'Saving…' : going ? 'Save' : "I'm going"}
+              {goingBusy ? 'Saving…' : going ? 'Save' : full ? 'Join the waitlist' : "I'm going"}
             </Button>
           </div>
         }
       >
         <div className="flex flex-col gap-4 p-5">
           <h2 className="font-heading text-2xl leading-8 text-white">
-            {going ? "You're going" : 'Sign up'}
+            {mine?.waitlisted ? "You're on the waitlist" : going ? "You're going" : full ? 'Join the waitlist' : 'Sign up'}
           </h2>
+          {/* Said up front, not after: nobody should fill a sheet in thinking
+              they are getting a place. */}
+          {!going && full && (
+            <p className="font-body text-sm text-gray-400">
+              Every place is taken. You will move up automatically if one opens.
+            </p>
+          )}
 
           {factionList.length > 0 && (
             <Select

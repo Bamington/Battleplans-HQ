@@ -15,7 +15,8 @@
 
 import type { ReactNode } from 'react';
 import {
-  MarkdownBody, AltArrowDown, Calendar, InfoCircle, ListCheck, MapPin, Play, Trophy,
+  MarkdownBody, AltArrowDown, Calendar, CheckCircle, InfoCircle, ListCheck, MapPin, Pause, Play, Trophy,
+  UserRounded,
 } from '@battleplans/ui';
 import { EmptySection, ScheduleTable } from './PackDocument';
 import { recurrencePattern } from '../lib/recurrence';
@@ -130,6 +131,80 @@ export function keyInfoRows(pack: Pack, venue?: LocationOption | null): KeyInfoR
 
 // ── Category body ────────────────────────────────────────────────────────────
 
+// ── The sign-up row ──────────────────────────────────────────────────────────
+
+export interface SignupRowProps {
+  /** The reader's own standing: not on the list, going, or on the waitlist. */
+  state: 'none' | 'going' | 'waitlisted';
+  going: number;
+  waiting: number;
+  /** The pack's player cap. Null: no limit, and no waitlist. */
+  cap: number | null;
+  /** What they said they are bringing or which side, read back on the row. */
+  choice?: string | null;
+  /**
+   * Pressing it. ABSENT MEANS THE EDITOR'S PREVIEW: the same row drawn as a
+   * plain block rather than a button, because a draft's organiser signing up
+   * to their own draft is not a thing, and a button that does nothing is
+   * worse than a picture of one.
+   */
+  onPress?: () => void;
+  busy?: boolean;
+  /** A hairline beneath, when another pressable row follows in the card. */
+  divider?: boolean;
+}
+
+/** Is the event full — every place taken, so the next sign-up waits. */
+export function isFull(going: number, cap: number | null): boolean {
+  return cap != null && going >= cap;
+}
+
+/**
+ * "I'm going", as the last row of Key Info and the end of the Registration
+ * section — ONE drawing for the public page and the editor's preview, so
+ * the organiser is shown exactly what a reader gets.
+ *
+ * The same geometry as a Key Info fact row and as Add to Calendar — gap-2, a
+ * w-4 icon, px-4 py-3 — so it lands flush in the card. The icon carries the
+ * state as well as the label, so "going" and "waiting" are legible without
+ * reading the sentence.
+ */
+export function signupRow(p: SignupRowProps): ReactNode {
+  const full  = isFull(p.going, p.cap);
+  const label = p.state === 'going' ? "You're going"
+    : p.state === 'waitlisted' ? "You're on the waitlist"
+    : full ? 'Join the waitlist'
+    : "I'm going";
+  const icon = p.state === 'going' ? <CheckCircle className="w-4 h-4" />
+    : p.state === 'waitlisted' ? <Pause className="w-4 h-4" />
+    : <UserRounded className="w-4 h-4" />;
+  // "12/20 going" when there is a cap, so a reader can see how close it is;
+  // "12 people" when there is not. The waitlist is named only once it exists.
+  const count = p.cap != null
+    ? `${p.going}/${p.cap} going`
+    : p.going > 0 ? `${p.going} ${p.going === 1 ? 'person' : 'people'}` : '';
+  const tail = [p.choice, count, p.waiting > 0 ? `${p.waiting} waiting` : ''].filter(Boolean).join(' · ');
+  const tone = p.state === 'waitlisted' ? 'text-amber-400' : 'text-primary-500';
+  const className = `w-full flex items-center gap-2 bg-gray-900 px-4 py-3 text-left${
+    p.onPress ? ' hover:bg-gray-800 transition-colors disabled:opacity-60' : ''
+  }${p.divider ? ' border-b border-gray-800' : ''}`;
+  const inner = (
+    <>
+      <span className={`shrink-0 ${tone}`}>{icon}</span>
+      <span className={`flex-1 min-w-0 font-body font-medium text-base leading-6 ${tone}`}>
+        {label}
+        {tail && <span className="text-gray-400"> · {tail}</span>}
+      </span>
+      {!p.onPress && (
+        <span className="shrink-0 font-body text-xs uppercase tracking-[1.2px] text-gray-600">Preview</span>
+      )}
+    </>
+  );
+  return p.onPress
+    ? <button type="button" disabled={p.busy} onClick={p.onPress} className={className}>{inner}</button>
+    : <div className={className} aria-hidden="true">{inner}</div>;
+}
+
 export interface CategoryBodyArgs {
   category: CategoryDefinition;
   pack: Pack;
@@ -148,10 +223,12 @@ export interface CategoryBodyArgs {
    * carries it; the editor counts its roster.
    */
   going?: number;
+  /** How many are on the waitlist. */
+  waiting?: number;
   /**
-   * The "I'm going" control, when there is one to show. Only the public page
-   * has it — it needs the reader's own session — so the editor passes nothing
-   * and the section says what the page will do instead.
+   * The "I'm going" control, when there is one to show. The public page
+   * passes the live one; the editor passes nothing and gets the PREVIEW —
+   * the same row, not pressable — so the organiser sees what a reader will.
    */
   signup?: ReactNode;
   /**
@@ -377,15 +454,23 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
     // what the button will do). The link is deliberately NOT rendered in this
     // mode — a link under "sign up on this page" points away from the button.
     if (pack.registration_mode === 'battlepack') {
-      const count = typeof args.going === 'number' ? args.going : null;
       return (
         <div className="flex flex-col gap-3">
           {blurb}
           {args.signup ?? (
-            <p className="font-body text-sm text-gray-400">
-              Readers sign up from this page with the <strong className="text-gray-200">I'm going</strong> button.
-              {count != null && count > 0 ? ` ${count} ${count === 1 ? 'person has' : 'people have'} so far.` : ''}
-            </p>
+            <div className="flex flex-col gap-1.5">
+              <div className="rounded-xl overflow-hidden">
+                {signupRow({
+                  state: 'none', going: args.going ?? 0, waiting: args.waiting ?? 0, cap: pack.player_cap,
+                })}
+              </div>
+              <p className="font-body text-xs text-gray-500">
+                What readers see once the event is published. It sits here and under Key Info.
+                {pack.player_cap != null
+                  ? ` Past ${pack.player_cap} ${pack.player_cap === 1 ? 'place' : 'places'}, sign-ups join the waitlist.`
+                  : ''}
+              </p>
+            </div>
           )}
         </div>
       );
