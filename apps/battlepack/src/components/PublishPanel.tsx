@@ -35,9 +35,9 @@ import type { BlockSelection, BlockTableScope, StoreTableOption } from '../lib/t
 import {
   isSlugAvailable, suggestSlugs,
   listPackAdmins, addPackAdmin, removePackAdmin,
-  listParticipants, addParticipant, leavePack,
+  listParticipants, addParticipant, leavePack, setParticipantChoice,
 } from '../lib/packs';
-import type { PackAdmin, Participant } from '../lib/packs';
+import type { Choice, Faction, PackAdmin, Participant, Team } from '../lib/packs';
 import { recurrencePattern } from '../lib/recurrence';
 import type { Pack } from '../lib/packs';
 import type { CategoryDefinition } from '../registry/categories';
@@ -67,12 +67,26 @@ export interface PublishPanelProps {
     add:    (packId: string, handle: string) => Promise<void>;
     remove: (packId: string, userId: string) => Promise<void>;
   };
-  /** The roster and its two writes, injectable for exactly the same reason. */
+  /** The roster and its three writes, injectable for exactly the same reason. */
   rosterOps?: {
-    list:   (packId: string) => Promise<Participant[]>;
-    add:    (packId: string, handle: string) => Promise<void>;
-    remove: (packId: string, userId: string) => Promise<void>;
+    list:      (packId: string) => Promise<Participant[]>;
+    add:       (packId: string, handle: string) => Promise<void>;
+    remove:    (packId: string, userId: string) => Promise<void>;
+    /** Place somebody: their faction and team, both set at once. */
+    setChoice: (packId: string, userId: string, choice: Choice) => Promise<void>;
   };
+  /**
+   * The event's sides and the game's faction list, for the pickers on each
+   * roster row. Either empty hides its picker: a pack with no teams asks
+   * nobody which side, an "Any game" pack asks nobody what they are bringing.
+   */
+  teams?: Team[];
+  factions?: Faction[];
+  /**
+   * Somebody was placed, added or removed. The editor re-reads the teams on
+   * it, because the document shows each team's headcount.
+   */
+  onRosterChanged?: () => void;
 }
 
 const LIVE_ADMIN_OPS = {
@@ -82,12 +96,13 @@ const LIVE_ADMIN_OPS = {
 };
 
 const LIVE_ROSTER_OPS = {
-  list:   listParticipants,
-  add:    addParticipant,
+  list:      listParticipants,
+  add:       addParticipant,
   // Removing somebody and leaving are the SAME delete: the policy allows your
   // own row or any row on a pack you can edit, so there is no second function
   // for an organiser to call.
-  remove: leavePack,
+  remove:    leavePack,
+  setChoice: setParticipantChoice,
 };
 
 type Availability = 'idle' | 'checking' | 'free' | 'taken' | 'invalid' | 'error';
@@ -117,6 +132,7 @@ const PublishPanel = ({
   checkSlug = isSlugAvailable,
   adminOps = LIVE_ADMIN_OPS,
   rosterOps = LIVE_ROSTER_OPS,
+  teams = [], factions = [], onRosterChanged,
 }: PublishPanelProps) => {
   const locked = pack.slug != null;
 
@@ -215,6 +231,7 @@ const PublishPanel = ({
       await work();
       setRoster(await rosterOps.list(pack.id));
       setRosterState('idle');
+      onRosterChanged?.();
     } catch (e) {
       setRosterError(e instanceof Error ? e.message : 'Could not change the roster.');
       setRosterState('error');
@@ -234,6 +251,21 @@ const PublishPanel = ({
 
   const dropGoer = (who: Participant) =>
     runRosterChange(() => rosterOps.remove(pack.id, who.user_id));
+
+  /**
+   * The organiser's override: ignores the lock and ignores capacity, because
+   * the person running the event is the one those limits are there to serve.
+   * Either label can be changed on its own; the other is carried across.
+   */
+  const place = (who: Participant, patch: Partial<Choice>) =>
+    runRosterChange(() => rosterOps.setChoice(pack.id, who.user_id, {
+      faction_id: who.faction_id,
+      team_id:    who.team_id,
+      ...patch,
+    }));
+
+  const asksFaction = factions.length > 0;
+  const asksTeam    = pack.team_mode !== 'none' && teams.length > 0;
 
   // ── Table holding ──────────────────────────────────────────────────────────
   const [usesBattlePlan, setUsesBattlePlan] = useState(false);
@@ -702,8 +734,9 @@ const PublishPanel = ({
             {roster.map(g => (
               <div
                 key={g.user_id}
-                className="flex items-center gap-2 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2"
+                className="flex flex-col gap-2 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2"
               >
+                <div className="flex items-center gap-2">
                 <Avatar
                   src={avatarUrl(g.avatar_path) ?? undefined}
                   alt={g.handle}
@@ -729,6 +762,44 @@ const PublishPanel = ({
                 >
                   <TrashBinMinimalistic className="w-4 h-4" />
                 </Button>
+                </div>
+                {/* The organiser's pickers. Shown only when there is something
+                    to pick: a game with no faction list and a pack with no
+                    teams get the plain row. A full team is still offered
+                    here — capacity stops PLAYERS choosing it, not the TO. */}
+                {(asksFaction || asksTeam) && (
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {asksFaction && (
+                      <Select
+                        size="sm"
+                        aria-label={`Faction for @${g.handle}`}
+                        value={g.faction_id ?? ''}
+                        disabled={rosterBusy}
+                        onChange={e => void place(g, { faction_id: e.target.value || null })}
+                        options={[
+                          { value: '', label: 'No faction yet' },
+                          ...factions.map(f => ({ value: f.id, label: f.name })),
+                        ]}
+                      />
+                    )}
+                    {asksTeam && (
+                      <Select
+                        size="sm"
+                        aria-label={`Team for @${g.handle}`}
+                        value={g.team_id ?? ''}
+                        disabled={rosterBusy}
+                        onChange={e => void place(g, { team_id: e.target.value || null })}
+                        options={[
+                          { value: '', label: 'No team yet' },
+                          ...teams.map(t => ({
+                            value: t.id,
+                            label: t.capacity != null ? `${t.name} (${t.count}/${t.capacity})` : t.name,
+                          })),
+                        ]}
+                      />
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>

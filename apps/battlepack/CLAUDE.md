@@ -264,6 +264,49 @@ overlap. Both take a username, so both must pass an explicit `id` to `Input` —
 it derives one from the LABEL otherwise, and two "Add someone else" fields
 produced two inputs with the same id, the second label focusing the first field.
 
+## Factions and Teams are two different things
+
+A participant row carries two nullable labels (20261204000000), and the whole
+design is in keeping them apart:
+
+- **A FACTION is a fact about the game.** "Space Marines" means the same at
+  every Warhammer 40,000 event, so lists live on `game_factions`, keyed to a
+  game, shared by every pack, and curated in **Game Factions**
+  (`/app/admin/game-factions`, a shared page in `packages/ui`, mounted by
+  BattlePack only). Admins seed and tidy; an organiser may ADD one through
+  `add_game_faction` — a missing army must not stop a sign-up — and that is
+  all they may do. A pack with a game that has a list asks every player for
+  one; a game with no list asks nothing, and there is NOTHING TO CONFIGURE on
+  the pack. 20261204010000 seeds twenty-two games' lists from memory and is
+  content to be corrected, not schema.
+- **A TEAM is a fact about one event.** "Forces of Good" means nothing outside
+  the pack that named it, so teams are rows in `battlepack_teams` and are set
+  up in the **Teams** category (`TeamsForm`). Rows rather than jsonb because a
+  participant points at one by id and scoring will total by it; renaming a
+  team must not orphan the people on it.
+- **`team_mode` decides HOW people get onto a team**: `none`, `player` (pick a
+  side at sign-up) or `organiser` (the TO places people). Hiding the Teams
+  category puts the mode back to `none`, so the public page never shows sides
+  the organiser thought they had removed.
+- **Capacity stops PLAYERS, never the organiser.** `battlepack_check_choice`
+  locks the team row and refuses a full team only when the player is choosing
+  (`strict`); `battlepack_set_participant`, the organiser's override from the
+  Publish panel, ignores both the cap and the lock — the person running the
+  event is who those limits exist to serve.
+- **`signup_locked` freezes players' own choices**, not the roster. Joining
+  still works; passing a faction or team while locked raises, and the public
+  page simply stops asking. The organiser's pickers stay live.
+- **Readers see headcounts; names are an organiser's switch.** The same
+  `battlepack_teams_json` serves the editor (members always) and
+  `battlepack_by_slug` (members only when `teams_public`). The roster rule
+  still holds — a public page lists real people's whereabouts only because
+  someone chose to — so the switch is off by default and sits next to the
+  lock in the Teams form.
+- **One sheet on the public page does join, change and leave.** "I'm going"
+  opens it only when there is something to choose and the pack is not locked;
+  otherwise it toggles as before. `battlepack_join` takes the choice with the
+  join so a sign-up is one write, and `battlepack_set_choice` changes it later.
+
 ## An event's shape is TWO answers, not one
 
 `schedule_shape` (days | periods) and `recurrence` (none | weekly | monthly),
