@@ -3,6 +3,7 @@ import { BattlePackLogo } from '../../components/AppNavbar.tsx';
 
 const LINKS = [
   { title: 'Manage Users', description: 'View all users and manage their roles.', href: '/app/admin/users' },
+  { title: 'Review Games', description: 'Promote games people have added, or merge duplicates away.', href: '/app/admin/review-games' },
   { title: 'Manage Updates', description: 'Write and publish News & Updates release notes.', href: '/app/admin/updates' },
 ];
 

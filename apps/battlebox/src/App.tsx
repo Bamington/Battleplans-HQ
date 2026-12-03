@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { useAuthDestination, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, ProfilePage } from '@battleplans/ui';
+import { useAuthDestination, useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, ProfilePage } from '@battleplans/ui';
 import { GAME_ICONS } from './components/gameIcons';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
@@ -7,6 +7,7 @@ import CollectionStatsPage from './pages/CollectionStatsPage.tsx';
 import AdminPage from './pages/admin/AdminPage.tsx';
 import ManagePaintPacks from './pages/admin/ManagePaintPacks.tsx';
 import ManageUsers from './pages/admin/ManageUsers.tsx';
+import ReviewGames from './pages/admin/ReviewGames.tsx';
 import PaintPackEditor from './pages/admin/PaintPackEditor.tsx';
 import ManageBoxContents from './pages/admin/ManageBoxContents.tsx';
 import ManageUpdates from './pages/admin/ManageUpdates.tsx';
@@ -35,6 +36,7 @@ export function appRoutes() {
       <Route path="/app/stats" element={<CollectionStatsPage />} />
       <Route path="/app/admin" element={<AdminPage />} />
       <Route path="/app/admin/users" element={<ManageUsers />} />
+      <Route path="/app/admin/review-games" element={<ReviewGames />} />
       <Route path="/app/admin/paint-packs" element={<ManagePaintPacks />} />
       <Route path="/app/admin/paint-packs/:packId" element={<PaintPackEditor />} />
       <Route path="/app/admin/box-contents" element={<ManageBoxContents />} />
@@ -62,6 +64,8 @@ function RootRedirect() {
 }
 
 export default function App() {
+  // Uploaded artwork for reviewed games, into the same maps the bundle fills.
+  useGameArtCatalogue();
   return (
     <BrowserRouter>
       <Routes>
