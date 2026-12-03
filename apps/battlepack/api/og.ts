@@ -175,7 +175,9 @@ export default async function handler(req: Request): Promise<Response> {
 
     const image = pack.banner_path
       ? `${supabaseUrl}/storage/v1/object/public/${BANNER_BUCKET}/${encodeURI(pack.banner_path)}`
-      : await gameArtUrl(origin, data.game?.slug);
+      // A reviewed game's art is uploaded and its URL sits on the row; the
+      // bundled manifest only knows games that shipped with the build.
+      : (data.game?.image ?? await gameArtUrl(origin, data.game?.slug));
 
     const canonical = `${origin}/${data.display_slug ?? pack.slug ?? slug}`;
 

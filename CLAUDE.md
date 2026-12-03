@@ -83,6 +83,44 @@ note** — a News & Updates entry, published through Manage Updates and shown vi
 If the change is one users must understand before carrying on, ask whether it
 warrants a welcome flow instead of (or as well as) an update note.
 
+## The games catalogue
+
+One `games` table serves every app, and `supported` is the platform-wide
+flag: a supported game is offered to everybody; an unsupported one is visible
+only to whoever added it (`created_by`), in their own things. BattleCards'
+`battlecards_status` and access levels are a different axis — content
+readiness for card building — and say nothing about whether a game is real.
+
+- **Only one client path inserts a game**: `battlepack_add_game`, from
+  BattlePack's create flow when a search matches nothing. `games` has no
+  INSERT policy for anyone, including admins. New games land unsupported.
+- **A game becomes supported through Review Games** (`ReviewGamesPage` in
+  `packages/ui`, at `/app/admin/review-games` in every app) and nowhere
+  else by hand. Four prerequisites, read off the 75 games that already were
+  supported: a chosen name, a square icon, a wide banner, and a decision about
+  venue tables (`enabled_battleplan`). `promote_game` takes the name and the
+  tables answer as arguments so neither can be skipped, and a trigger refuses
+  `supported = true` on a row without both pieces of art — so an admin
+  flipping the flag from a SQL console is refused too.
+- **Artwork is bundled OR uploaded, and bundled wins.** The curated set lives
+  in `packages/ui/src/assets/games/`, keyed by slug. A reviewed game's art is
+  uploaded to the public `game-art` bucket and its URL written to
+  `games.icon` / `games.image` — URLs, not object keys, because the public
+  pack page, the social-preview function and `game_catalogue` already read
+  them as URLs. `useGameArtCatalogue()` at each app's root registers those
+  rows into `GAME_ICONS` / `GAME_BANNERS`, so readers never know which kind
+  they got. Public pages register the one game they show from their own read.
+- **A duplicate is merged, never promoted.** Review Games suggests supported
+  games with similar names; the admin must tick "this is a different game" or
+  pick one and merge. `merge_game` repoints events, battles, bookings, models,
+  boxes and box contents, deletes the duplicate, and REFUSES if any BattleCards
+  content (cards, decks, rules…) names it — that is authored against a game
+  and cannot be re-pointed by fiat. Only an unsupported game can be merged
+  away, and only into a supported one.
+- **The slug never changes.** It keys the bundled art and the add-game
+  de-duplication; a corrected name keeps the slug it arrived with, exactly as
+  `ryg` is "Repent Ye Foolish Gods".
+
 ## Database migrations
 
 One Supabase database sits behind production **and** every preview deploy.
