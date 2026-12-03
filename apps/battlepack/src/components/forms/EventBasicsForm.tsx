@@ -25,15 +25,14 @@
 
 import { useEffect, useState } from 'react';
 import {
-  BannerPicker, GAME_ICONS, PanelSection, PickerTile, Input, RichTextEditor, SearchSelect, Select, Notebook, UserRounded, Callout,
+  BannerPicker, GAME_ICONS, PanelSection, PickerTile, Input, RichTextEditor, Select, Notebook, UserRounded, Callout,
 } from '@battleplans/ui';
 import type { PendingBanner } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
-import { venueOptions } from '../../lib/pickerOptions';
 import { useDebouncedSave } from '../../hooks/useDebouncedSave';
 import { useVenueHours, startTimeWarning } from '../../hooks/useVenueHours';
-import { bannerUrl, uploadPackBanner, deleteBannerObject, listMyClubs } from '../../lib/packs';
-import type { LocationOption, Pack, PackRecurrence, PackTimeline } from '../../lib/packs';
+import { bannerUrl, uploadPackBanner, deleteBannerObject } from '../../lib/packs';
+import type { Pack, PackRecurrence, PackTimeline } from '../../lib/packs';
 import {
   NO_RECURRENCE, WEEK_DAYS, WEEK_OF_MONTH_LABELS, WEEK_OF_MONTH_OPTIONS,
   describeRecurrence, weekdayNameOf,
@@ -72,7 +71,7 @@ const ruleOf = (pack: Pack): RecurrenceRule => ({
 });
 
 const EventBasicsForm = ({
-  pack, games, venues, segments, onChange, onSegmentChange, onTypeChange,
+  pack, games, segments, onChange, onSegmentChange, onTypeChange,
 }: CategoryFormProps) => {
   /**
    * The event's first day. Dates and times live on a SEGMENT now, not on the
@@ -95,18 +94,6 @@ const EventBasicsForm = ({
     : segments.length > 1 ? 'multi-day'
     : 'one-day';
 
-  /**
-   * Has this event no organisation behind it — no venue, no club?
-   *
-   * Legal, and the third shape the create flow offers: an organiser-run event,
-   * editable by the people NAMED on it rather than by a shop's admins. Both
-   * fields may be cleared, because the trigger added in 20261130030000 names
-   * the owner and whoever cleared them, so a pack can never end up editable by
-   * nobody. Said out loud in the helper text, since the consequence — this
-   * stops being the venue's event — is not obvious from emptying a picker.
-   */
-  const organiserRun = !pack.location_id && !pack.host_location_id;
-
   const league   = eventType === 'league';
   const multiDay = eventType === 'multi-day';
   // Local copy so typing is not fighting a round trip on every keystroke.
@@ -126,16 +113,6 @@ const EventBasicsForm = ({
   // Whether this event starts outside the venue's usual bookable hours.
   const venueHours  = useVenueHours(pack.location_id ?? null);
   const startWarning = startTimeWarning(segments[0]?.starts_at ?? null, venueHours);
-
-  // The clubs this user could put their name on. Fetched here rather than
-  // threaded through the registry, the same way the venue's hours are — only
-  // this one form asks the question.
-  const [clubs, setClubs] = useState<LocationOption[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    listMyClubs().then(rows => { if (!cancelled) setClubs(rows); }).catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
 
   // The description is markdown from a rich text editor, so it commits on a
   // debounce rather than on blur, exactly as the section categories do.
@@ -532,43 +509,9 @@ const EventBasicsForm = ({
         onBlur={commitFormat}
       />
 
-      {/* Only shown when there is a club to choose. Someone who runs no clubs
-          would otherwise get a field whose only answer is None. Sits above
-          Location because it answers the earlier question: whose event is this,
-          before where it happens. */}
-      {clubs.length > 0 && (
-        <SearchSelect
-          label="Host"
-          placeholder="None"
-          searchPlaceholder="Search clubs…"
-          emptyLabel="No clubs match that."
-          helperText="The club running this event. Its admins can edit the pack, and its name appears under the title."
-          value={pack.host_location_id ?? ''}
-          onChange={id => onChange({ host_location_id: id || null })}
-          /* No "None" when the club is the only thing naming an organisation:
-             the database refuses a pack with neither, and offering the option
-             would surface that as a raw constraint error. */
-          options={[{ value: '', label: 'None' }, ...venueOptions(clubs)]}
-        />
-      )}
-
-      <SearchSelect
-        label="Location"
-        placeholder={pack.host_location_id ? 'No fixed venue' : 'Choose a location'}
-        searchPlaceholder="Search venues…"
-        emptyLabel="No venues match that."
-        value={pack.location_id ?? ''}
-        onChange={id => onChange({ location_id: id || null })}
-        /* Same builder the New Event card uses, so the two pickers cannot
-           drift apart on ordering or artwork. The "no venue" row appears only
-           when a club is hosting — see onlyOrganisation. */
-        options={[{ value: '', label: 'No fixed venue' }, ...venueOptions(venues)]}
-        helperText={organiserRun
-          ? 'No venue and no club: this event is yours, and only the people named in Publish can edit it.'
-          : !pack.location_id
-            ? 'This event has no address — it happens wherever its players are.'
-            : undefined}
-      />
+      {/* The host and the venue are their own category now — Host & Location,
+          straight after this one in the list. Key Info still reads them
+          back beside About. */}
 
       {/* Markdown, like every other prose field. Debounced rather than saved on
           blur, because a rich text editor loses focus for ordinary reasons. */}

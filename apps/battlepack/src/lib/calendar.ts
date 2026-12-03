@@ -190,7 +190,10 @@ export function packCalendarEvents(data: PublicPack, origin: string): CalendarEv
     venue?.name ? `At ${venue.name}` : null,
   ].filter(Boolean);
 
-  const location = [venue?.name, venue?.address].filter(Boolean).join(', ');
+  // The organiser's own address wins over the venue's, exactly as Key Info
+  // shows it — the diary entry and the page must say the same place.
+  const address  = pack.address_override?.trim() || venue?.address || null;
+  const location = [venue?.name, address].filter(Boolean).join(', ');
   const ordered  = [...segments].sort((a, b) => a.ordinal - b.ordinal);
   const dated    = ordered.filter(s => s.starts_on);
 

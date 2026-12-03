@@ -27,7 +27,7 @@ import {
   BuilderShell, ListPanel, EditorPanel, Tabs, Button, ButtonPair, Callout, HR, Modal,
   GAME_BANNERS, GAME_ICONS,
   StoreSelector,
-  AddCircle, Pen2, Rocket,
+  AddCircle, Pen2, Rocket, Shield,
 } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
 import CategoryListItem from '../components/CategoryListItem';
@@ -35,14 +35,14 @@ import {
   PackHero, DocumentSection, DocumentRow, EmptySection, KeyInfoCard, sectionId,
 } from '../components/PackDocument';
 import {
-  CATEGORY_TABS, CATEGORY_BY_KEY, visibleCategories, incompleteCategories,
+  CATEGORY_TABS, CATEGORY_BY_KEY, tabLabel, visibleCategories, incompleteCategories,
 } from '../registry/categories';
 import type { CategoryContext, CategoryTab } from '../registry/categories';
 import {
   getPack, getCategoryRows, getSchedule, getSegments, updatePack, hideCategory, showCategory,
   listGames, listMyLocations, publishPack, unpublishPack, bannerUrl,
   listMyClubs, calendarAudienceSize, pendingNotifyCount, updateSegment, addSegment, deleteSegment,
-  syncLeagueDates, moveSegment, listTeams, listFactions,
+  syncLeagueDates, moveSegment, listTeams, listFactions, listParticipants,
 } from '../lib/packs';
 import AddCategoryModal from '../components/AddCategoryModal';
 import { categoryBody, formatDate, formatTime, keyInfoRows as keyInfoRowsShared } from '../components/packBody';
@@ -51,6 +51,7 @@ import { describeRecurrence } from '../lib/recurrence';
 import { readChecklist } from '../components/forms/ChecklistSectionForm';
 import { readFaq } from '../components/forms/FaqSectionForm';
 import PublishPanel from '../components/PublishPanel';
+import EventAdminsPanel from '../components/EventAdminsPanel';
 import type {
   Faction, GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, ScheduleItem, ScheduleSegment, Team,
 } from '../lib/packs';
@@ -61,6 +62,12 @@ import type {
  * the registry about something that is neither.
  */
 const PUBLISH_KEY = '__publish__';
+/**
+ * Event Admins is the same kind of row: not a category, no section, no
+ * storage of its own. It sits before Publish because naming who may edit comes
+ * before deciding to go public — and an organiser-run event needs it first.
+ */
+const ADMINS_KEY = '__admins__';
 
 /**
  * Below this, BuilderShell's two asides are drawers rather than columns.
@@ -181,6 +188,12 @@ export default function PackEditor() {
   const [teams,    setTeams]    = useState<Team[]>([]);
   /** The game's faction list, for the roster's pickers. Empty for an "Any game" pack. */
   const [factions, setFactions] = useState<Faction[]>([]);
+  /**
+   * How many are on the roster, for the Registration section's read-back. The
+   * organiser can see the names in the form; the document shows the number,
+   * exactly as the public page does.
+   */
+  const [going,    setGoing]    = useState<number>(0);
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState<string | null>(null);
   // Separate from `error`: a failed save should surface in the panel, not
@@ -219,13 +232,15 @@ export default function PackEditor() {
     let cancelled = false;
     (async () => {
       try {
-        const [p, r, s, g, l, sg, t] = await Promise.all([
+        const [p, r, s, g, l, sg, t, pt] = await Promise.all([
           getPack(packId), getCategoryRows(packId), getSchedule(packId),
           listGames(), listMyLocations(), getSegments(packId), listTeams(packId),
+          listParticipants(packId).catch(() => []),
         ]);
         if (cancelled) return;
         if (!p) { setError('That pack does not exist, or you cannot open it.'); return; }
         setPack(p); setRows(r); setSchedule(s); setGames(g); setVenues(l); setSegments(sg); setTeams(t);
+        setGoing(pt.length);
         // After the pack, because it needs the game. Best-effort: a roster
         // without faction pickers is a lesser screen, not a broken one.
         if (p.game_id) listFactions(p.game_id).then(f => { if (!cancelled) setFactions(f); }).catch(() => {});
@@ -244,14 +259,16 @@ export default function PackEditor() {
    * which of its slices changed.
    */
   const reload = useCallback(async () => {
-    const [p, r, s, sg, t] = await Promise.all([
+    const [p, r, s, sg, t, pt] = await Promise.all([
       getPack(packId), getCategoryRows(packId), getSchedule(packId), getSegments(packId), listTeams(packId),
+      listParticipants(packId).catch(() => []),
     ]);
     if (p) setPack(p);
     setRows(r);
     setSchedule(s);
     setSegments(sg);
     setTeams(t);
+    setGoing(pt.length);
   }, [packId]);
 
   const categories = useMemo(
@@ -291,7 +308,7 @@ export default function PackEditor() {
     if (!activeKey && categories.length) setActiveKey(categories[0].key);
   }, [categories, activeKey]);
 
-  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, teams } : null;
+  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, teams, factions } : null;
   const game  = games.find(g => g.id === pack?.game_id) ?? null;
   const venue = venues.find(v => v.id === pack?.location_id) ?? null;
   // The host may be a club this user administers but which is not in `venues`
@@ -608,6 +625,13 @@ export default function PackEditor() {
       await updatePack(pack.id, { team_mode: 'none' });
       setPack(p => (p ? { ...p, team_mode: 'none' } : p));
     }
+    // Same rule for Registration: no section means no registration, so the
+    // public page stops offering the button. Choosing a mode again when the
+    // category comes back is one tap in its form.
+    if (key === 'registration' && pack.registration_mode !== 'none') {
+      await updatePack(pack.id, { registration_mode: 'none' });
+      setPack(p => (p ? { ...p, registration_mode: 'none' } : p));
+    }
     setRows(prev => ({
       ...prev,
       [key]: { ...(prev[key] ?? { pack_id: pack.id, category_key: key, sort_order: null, content: null }), hidden: true },
@@ -662,7 +686,7 @@ export default function PackEditor() {
    *  page at /:slug, so the organiser and the attendee see one document. */
   const bodyFor = (c: typeof categories[number]) =>
     categoryBody({
-      category: c, pack, rows, segments, schedule, teams,
+      category: c, pack, rows, segments, schedule, teams, going,
       editing: {
         onSelectSegment: id => { setFocusSegment({ id }); selectCategory('rounds-breaks'); },
         onMoveSegment: (from, to) => { void moveSegmentChecked(from, to); },
@@ -676,7 +700,9 @@ export default function PackEditor() {
    * leaves the other full width rather than half a row with a hole beside it.
    */
   const sectionsFor = (tab: CategoryTab) => {
-    const inTab = categories.filter(c => c.tab === tab);
+    // Host & Location has no section of its own: Key Info is its read-back,
+    // and it is paired with About below.
+    const inTab = categories.filter(c => c.tab === tab && c.key !== 'host-location');
 
     const groups: (typeof categories)[] = [];
     for (const c of inTab) {
@@ -712,18 +738,19 @@ export default function PackEditor() {
           <DocumentRow key="about+key-info">
             <div className="flex-1 min-w-0">{sections}</div>
             <div className="flex-1 min-w-0">
-              {/* Key Info has no form of its own — every fact in it is typed
-                  into Event Basics, which is where its own empty hint sends
-                  you. So tapping it opens that, rather than being the one
-                  section on the page that does nothing when tapped. */}
+              {/* Key Info has no form of its own — its facts are typed into
+                  Event Basics and Host & Location. Tapping it opens the latter,
+                  the one category with no section of its own, so that every
+                  category on the pack has something on the page to tap. */}
               <DocumentSection
-                categoryKey="key-info"
+                categoryKey="host-location"
                 title="Key Info"
-                onSelect={() => selectCategory('event-basics')}
+                active={activeKey === 'host-location'}
+                onSelect={() => selectCategory('host-location')}
               >
                 {info.length
                   ? <KeyInfoCard rows={info} />
-                  : <EmptySection hint="Set the venue, dates and format in Event Basics." />}
+                  : <EmptySection hint="Set the venue in Host & Location, and the dates and format in Event Basics." />}
               </DocumentSection>
             </div>
           </DocumentRow>
@@ -828,9 +855,19 @@ export default function PackEditor() {
             />
           ))}
 
-          {/* Publish sits at the end of the same list, but it is not a category:
-              it has no document section and no storage. Selecting it swaps the
-              right panel and leaves the document where it was. */}
+          {/* Event Admins and Publish sit at the end of the same list, but
+              neither is a category: no document section, no storage. Selecting
+              one swaps the right panel and leaves the document where it was. */}
+          <CategoryListItem
+            icon={<Shield className="w-6 h-6" />}
+            label="Event Admins"
+            complete
+            active={activeKey === ADMINS_KEY}
+            onSelect={() => {
+              setActiveKey(ADMINS_KEY);
+              if (panelsAreDrawers()) { setLeftOpen(false); setRightOpen(true); }
+            }}
+          />
           <CategoryListItem
             icon={<Rocket className="w-6 h-6" />}
             label="Publish"
@@ -892,7 +929,7 @@ export default function PackEditor() {
                   panelClassName="border-0 rounded-none p-0 pt-5"
                   tabs={tabs.map(t => ({
                     id: t.id,
-                    label: t.label,
+                    label: tabLabel(t.id, categories),
                     icon: t.icon,
                     content: <div className="flex flex-col gap-10">{sectionsFor(t.id)}</div>,
                   }))}
@@ -911,20 +948,21 @@ export default function PackEditor() {
 
       rightPanelOpen={rightOpen}
       rightPanel={
-        <EditorPanel title={activeKey === PUBLISH_KEY ? 'Publish' : activeDefinition?.label ?? 'Editor'}>
+        <EditorPanel title={
+          activeKey === PUBLISH_KEY ? 'Publish'
+          : activeKey === ADMINS_KEY ? 'Event Admins'
+          : activeDefinition?.label ?? 'Editor'
+        }>
           {saveError && <Callout flavour="bad" onDismiss={() => setSaveError(null)}>{saveError}</Callout>}
 
-          {activeKey === PUBLISH_KEY ? (
+          {activeKey === ADMINS_KEY ? (
+            <EventAdminsPanel pack={pack} />
+          ) : activeKey === PUBLISH_KEY ? (
             <PublishPanel
               pack={pack}
               venueName={venue?.name}
               outstanding={outstanding}
               onSelectCategory={selectCategory}
-              teams={teams}
-              factions={factions}
-              /* Placing somebody changes a team's headcount, which the document
-                 shows — so the roster tells the editor and the editor re-reads. */
-              onRosterChanged={() => { void reload(); }}
               /* The narrow one. A first publish tells nobody — nobody can have
                  saved a pack that has never been public. A RE-publish can, if
                  the date moved while it was down, so the count asked for here

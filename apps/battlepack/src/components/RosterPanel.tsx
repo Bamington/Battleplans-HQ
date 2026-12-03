@@ -1,0 +1,252 @@
+/**
+ * RosterPanel.tsx — "Who is coming", the organiser's view of the sign-ups.
+ *
+ * Lived in the Publish panel until the Registration category grew a form of
+ * its own; who is coming is part of registration, not of publishing, so it
+ * sits there now. Pulled into a component rather than written inline so the
+ * gallery can drive it from memory — every write here goes through a SECURITY
+ * DEFINER function, which answers nothing without a session.
+ *
+ * Readers sign themselves up from the public page. The field here is for the
+ * person who said yes in the shop, which is why it takes a username rather
+ * than a name — a roster of free text would be a list of strangers nobody
+ * could reach.
+ */
+
+import { useEffect, useState } from 'react';
+import {
+  Avatar, Button, Callout, Input, PanelSection, Select, TrashBinMinimalistic, avatarUrl,
+} from '@battleplans/ui';
+import { listParticipants, addParticipant, leavePack, setParticipantChoice } from '../lib/packs';
+import type { Choice, Faction, Pack, Participant, Team } from '../lib/packs';
+
+/** The roster and its three writes, injectable so the gallery can drive it from memory. */
+export interface RosterOps {
+  list:      (packId: string) => Promise<Participant[]>;
+  add:       (packId: string, handle: string) => Promise<void>;
+  remove:    (packId: string, userId: string) => Promise<void>;
+  /** Place somebody: their faction and team, both set at once. */
+  setChoice: (packId: string, userId: string, choice: Choice) => Promise<void>;
+}
+
+export const LIVE_ROSTER_OPS: RosterOps = {
+  list:      listParticipants,
+  add:       addParticipant,
+  // Removing somebody and leaving are the SAME delete: the policy allows your
+  // own row or any row on a pack you can edit, so there is no second function
+  // for an organiser to call.
+  remove:    leavePack,
+  setChoice: setParticipantChoice,
+};
+
+export interface RosterPanelProps {
+  pack: Pack;
+  /**
+   * The event's sides and the game's faction list, for the pickers on each
+   * row. Either empty hides its picker: a pack with no teams asks nobody which
+   * side, an "Any game" pack asks nobody what they are bringing.
+   */
+  teams?: Team[];
+  factions?: Faction[];
+  rosterOps?: RosterOps;
+  /**
+   * Somebody was placed, added or removed. The editor re-reads the teams on
+   * it, because the document shows each team's headcount.
+   */
+  onRosterChanged?: () => void;
+}
+
+const RosterPanel = ({
+  pack, teams = [], factions = [], rosterOps = LIVE_ROSTER_OPS, onRosterChanged,
+}: RosterPanelProps) => {
+  const [roster,      setRoster]      = useState<Participant[]>([]);
+  const [goer,        setGoer]        = useState('');
+  const [rosterBusy,  setRosterBusy]  = useState(false);
+  const [rosterError, setRosterError] = useState<string | null>(null);
+  const [rosterState, setRosterState] = useState<'idle' | 'saving' | 'error'>('idle');
+
+  useEffect(() => {
+    let stale = false;
+    rosterOps.list(pack.id)
+      .then(rows => { if (!stale) setRoster(rows); })
+      .catch(() => {});
+    return () => { stale = true; };
+  }, [pack.id, rosterOps]);
+
+  /**
+   * Run a change to the list, then re-read it.
+   *
+   * Re-read rather than patched locally, because the database decides what the
+   * list is: adding someone who is already on it is a no-op, and a username
+   * that does not resolve changes nothing at all.
+   */
+  async function runRosterChange(work: () => Promise<void>) {
+    setRosterBusy(true);
+    setRosterState('saving');
+    setRosterError(null);
+    try {
+      await work();
+      setRoster(await rosterOps.list(pack.id));
+      setRosterState('idle');
+      onRosterChanged?.();
+    } catch (e) {
+      setRosterError(e instanceof Error ? e.message : 'Could not change the roster.');
+      setRosterState('error');
+    } finally {
+      setRosterBusy(false);
+    }
+  }
+
+  const signUp = () => {
+    const name = goer.trim();
+    if (!name) return;
+    return runRosterChange(async () => {
+      await rosterOps.add(pack.id, name);
+      setGoer('');
+    });
+  };
+
+  const dropGoer = (who: Participant) =>
+    runRosterChange(() => rosterOps.remove(pack.id, who.user_id));
+
+  /**
+   * The organiser's override: ignores the lock and ignores capacity, because
+   * the person running the event is the one those limits are there to serve.
+   * Either label can be changed on its own; the other is carried across.
+   */
+  const place = (who: Participant, patch: Partial<Choice>) =>
+    runRosterChange(() => rosterOps.setChoice(pack.id, who.user_id, {
+      faction_id: who.faction_id,
+      team_id:    who.team_id,
+      ...patch,
+    }));
+
+  const asksFaction = factions.length > 0;
+  const asksTeam    = pack.team_mode !== 'none' && teams.length > 0;
+
+  return (
+    <>
+      <PanelSection
+        title="Who is coming"
+        action={
+          rosterState === 'saving' ? 'Saving…'
+          : rosterState === 'error' ? 'Not saved'
+          : roster.length > 0 ? `${roster.length} going` : ''
+        }
+      />
+
+      <div className="flex flex-col gap-2">
+        {roster.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            {roster.map(g => (
+              <div
+                key={g.user_id}
+                className="flex flex-col gap-2 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2"
+              >
+                <div className="flex items-center gap-2">
+                  <Avatar
+                    src={avatarUrl(g.avatar_path) ?? undefined}
+                    alt={g.handle}
+                    initials={g.handle.slice(0, 2).toUpperCase()}
+                    size="sm"
+                  />
+                  <span className="flex-1 min-w-0 font-body text-sm text-gray-200 truncate">
+                    @{g.handle}
+                  </span>
+                  {/* Said so themselves, or was put down by an organiser. Shown
+                      because the two are worth telling apart when chasing a
+                      number: one of them has been asked and one has not. */}
+                  {g.added_by != null && (
+                    <span className="font-body text-xs text-gray-500 shrink-0">added</span>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    color="danger"
+                    aria-label={`Remove @${g.handle}`}
+                    disabled={rosterBusy}
+                    onClick={() => void dropGoer(g)}
+                  >
+                    <TrashBinMinimalistic className="w-4 h-4" />
+                  </Button>
+                </div>
+                {/* The organiser's pickers. Shown only when there is something
+                    to pick: a game with no faction list and a pack with no
+                    teams get the plain row. A full team is still offered
+                    here — capacity stops PLAYERS choosing it, not the TO. */}
+                {(asksFaction || asksTeam) && (
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {asksFaction && (
+                      <Select
+                        size="sm"
+                        aria-label={`Faction for @${g.handle}`}
+                        value={g.faction_id ?? ''}
+                        disabled={rosterBusy}
+                        onChange={e => void place(g, { faction_id: e.target.value || null })}
+                        options={[
+                          { value: '', label: 'No faction yet' },
+                          ...factions.map(f => ({ value: f.id, label: f.name })),
+                        ]}
+                      />
+                    )}
+                    {asksTeam && (
+                      <Select
+                        size="sm"
+                        aria-label={`Team for @${g.handle}`}
+                        value={g.team_id ?? ''}
+                        disabled={rosterBusy}
+                        onChange={e => void place(g, { team_id: e.target.value || null })}
+                        options={[
+                          { value: '', label: 'No team yet' },
+                          ...teams.map(t => ({
+                            value: t.id,
+                            label: t.capacity != null ? `${t.name} (${t.count}/${t.capacity})` : t.name,
+                          })),
+                        ]}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-end gap-1.5">
+          <div className="flex-1 min-w-0">
+            <Input
+              // Explicit, because Input derives one from the LABEL when it is
+              // not given an id, and another username field may share a panel.
+              id="pack-participant-handle"
+              label={roster.length > 0 ? 'Add someone else coming' : 'Add someone coming'}
+              placeholder="@username"
+              value={goer}
+              disabled={rosterBusy}
+              onChange={e => { setGoer(e.target.value); setRosterError(null); }}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void signUp(); } }}
+            />
+          </div>
+          <Button size="sm" disabled={rosterBusy || !goer.trim()} onClick={() => void signUp()}>
+            Add
+          </Button>
+        </div>
+
+        {rosterError && (
+          <Callout flavour="bad" onDismiss={() => setRosterError(null)}>{rosterError}</Callout>
+        )}
+
+        <p className="font-body text-xs text-gray-500">
+          {pack.status === 'published'
+            ? `Readers sign themselves up from the event's page. Being on this list
+               changes nothing about what someone can edit, and only people who can
+               edit this event can see it.`
+            : `Nobody can sign up until this is published — you can still put down
+               anyone who has already said yes. Only people who can edit this event
+               see the list.`}
+        </p>
+      </div>
+    </>
+  );
+};
+
+export default RosterPanel;

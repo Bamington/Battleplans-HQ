@@ -40,6 +40,19 @@ export type ScheduleShape = 'days' | 'periods';
 export type PackRecurrence = 'none' | 'weekly' | 'monthly';
 
 /**
+ * How people get into the event.
+ *
+ *   none        nothing to do — a walk-up, a club night, an archive
+ *   link        the Registration section says how, usually with a link out
+ *   battlepack  sign-ups are taken on the event page: the button, the roster,
+ *               factions and teams
+ *
+ * Only `battlepack` shows the "I'm going" button; `battlepack_join` refuses
+ * the other two. See 20261205000000.
+ */
+export type RegistrationMode = 'none' | 'link' | 'battlepack';
+
+/**
  * Play, or one of the gaps between.
  *
  * Only a league has both. See `ScheduleSegment.kind`, and [leagues.ts](leagues.ts)
@@ -134,6 +147,14 @@ export interface Pack {
   signup_locked: boolean;
   /** Readers see who is on each team, not just how many. */
   teams_public: boolean;
+  /** Whether and how the page takes sign-ups. See RegistrationMode. */
+  registration_mode: RegistrationMode;
+  /**
+   * Stands in for the venue's address on THIS event's page. Null means the
+   * venue's own; for a pack with no venue it is the only address there is.
+   * Never written back to `locations`.
+   */
+  address_override: string | null;
   owner_id: string;
   status: PackStatus;
   slug: string | null;
@@ -483,6 +504,13 @@ export async function createPack(fields: {
   rounds?: number;
   roundLengthWeeks?: number;
   /**
+   * How people register. Omitted means 'none'. Anything else also shows
+   * the Registration category, since the mode is what that category edits;
+   * a link given with 'link' is written into its content.
+   */
+  registrationMode?: RegistrationMode;
+  registrationUrl?: string | null;
+  /**
    * The generated timetable, given to EVERY day.
    *
    * Chris's call: the round lengths and breaks entered at creation describe how
@@ -515,6 +543,7 @@ export async function createPack(fields: {
       // recurrence without its weekdays and end date is rejected outright.
       ...(fields.recurrence ?? {}),
       ...(fields.roundLengthWeeks ? { round_length_weeks: fields.roundLengthWeeks } : {}),
+      ...(fields.registrationMode ? { registration_mode: fields.registrationMode } : {}),
       owner_id: auth.user.id,
     })
     .select('*')
@@ -522,6 +551,13 @@ export async function createPack(fields: {
   if (error) throw error;
 
   const pack = data as Pack;
+
+  // The Registration category is where the mode is edited, so choosing one
+  // shows it. The link goes in with it, as the section's content.
+  if (fields.registrationMode && fields.registrationMode !== 'none') {
+    const url = fields.registrationUrl?.trim();
+    await saveCategoryContent(pack.id, 'registration', url ? { body: '', url } : null);
+  }
 
   // A trigger has already given it day one, undated. THE DATE GOES THERE, not
   // on the pack: since 20260821050000 the pack's own starts_on / starts_at are
