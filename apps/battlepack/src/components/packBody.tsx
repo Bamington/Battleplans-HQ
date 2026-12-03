@@ -110,11 +110,19 @@ export function keyInfoRows(pack: Pack, venue?: LocationOption | null): KeyInfoR
       ? [starts, ends ? `– ${ends}` : null, time ? `at ${time}` : null].filter(Boolean).join(' ')
       : null;
 
+  /**
+   * The organiser's own address wins over the venue's — it is there to say
+   * something the venue's record cannot, "the back hall, enter via Smith St".
+   * For a pack with no venue it is the only address there is, so it gets the
+   * row on its own.
+   */
+  const address = pack.address_override?.trim() || venue?.address || null;
+  const where   = venue
+    ? [venue.name, address].filter(Boolean).join(', ')
+    : address;
+
   return [
-    ...(venue ? [{
-      icon: <MapPin className="w-4 h-4" />,
-      text: `${venue.name}${venue.address ? `, ${venue.address}` : ''}`,
-    }] : []),
+    ...(where ? [{ icon: <MapPin className="w-4 h-4" />, text: where }] : []),
     ...(when ? [{ icon: <Calendar className="w-4 h-4" />, text: when }] : []),
     ...(pack.format ? [{ icon: <InfoCircle className="w-4 h-4" />, text: pack.format }] : []),
   ];
@@ -135,6 +143,17 @@ export interface CategoryBodyArgs {
    * public — the same code renders both, and shows names only when given them.
    */
   teams?: Team[];
+  /**
+   * How many have said they are going, when the caller knows. The public read
+   * carries it; the editor counts its roster.
+   */
+  going?: number;
+  /**
+   * The "I'm going" control, when there is one to show. Only the public page
+   * has it — it needs the reader's own session — so the editor passes nothing
+   * and the section says what the page will do instead.
+   */
+  signup?: ReactNode;
   /**
    * What the EDITOR can do to the document that a reader cannot.
    *
@@ -341,6 +360,46 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
         </ul>
       </div>
     );
+  }
+
+  // Host & Location is read back by Key Info, which About already pairs with.
+  // Both renderers skip this key; this is only here so a caller that does not
+  // gets nothing rather than the generic section fallback below.
+  if (c.key === 'host-location') return null;
+
+  if (c.key === 'registration') {
+    const content = rows[c.key]?.content as { body?: string; url?: string } | null | undefined;
+    const blurb = content?.body
+      ? <MarkdownBody className="text-base leading-6 text-gray-300">{content.body}</MarkdownBody>
+      : null;
+
+    // Sign-ups taken here: the blurb, then the button (or, in the editor,
+    // what the button will do). The link is deliberately NOT rendered in this
+    // mode — a link under "sign up on this page" points away from the button.
+    if (pack.registration_mode === 'battlepack') {
+      const count = typeof args.going === 'number' ? args.going : null;
+      return (
+        <div className="flex flex-col gap-3">
+          {blurb}
+          {args.signup ?? (
+            <p className="font-body text-sm text-gray-400">
+              Readers sign up from this page with the <strong className="text-gray-200">I'm going</strong> button.
+              {count != null && count > 0 ? ` ${count} ${count === 1 ? 'person has' : 'people have'} so far.` : ''}
+            </p>
+          )}
+        </div>
+      );
+    }
+
+    // Link out, or no mode yet: the blurb and the link, as the section always was.
+    return blurb || content?.url
+      ? (
+        <>
+          {blurb}
+          {content?.url && <LinkPreview url={content.url} />}
+        </>
+      )
+      : <EmptySection hint="Say how people register, in Registration." />;
   }
 
   if (c.key === 'event-basics') {

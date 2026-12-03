@@ -30,7 +30,7 @@ import {
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
 import { categoryBody, groupIntoRows, keyInfoRows } from '../components/packBody';
 import AddToCalendar from '../components/AddToCalendar';
-import { CATEGORY_TABS, visibleCategories } from '../registry/categories';
+import { CATEGORY_TABS, tabLabel, visibleCategories } from '../registry/categories';
 import {
   bannerUrl, getPublicPack, rememberCalendarAdd,
   joinPack, leavePack, myParticipation, setMyChoice,
@@ -240,11 +240,13 @@ export default function PublicPack() {
    *
    * Not offered on an event that has already happened — "I'm going" to
    * something last July is not a thing to say, and 91 of the 91 published packs
-   * are in the past.
+   * are in the past. And only when the organiser takes sign-ups HERE: an event
+   * that registers people on another site, or not at all, has no button.
    */
   const isPast = !!pack.starts_on && pack.starts_on < new Date().toISOString().slice(0, 10);
+  const takesSignups = pack.registration_mode === 'battlepack';
 
-  const goingRow = !isPast && (
+  const goingRow = takesSignups && !isPast && (
     <button
       type="button"
       disabled={goingBusy}
@@ -296,11 +298,16 @@ export default function PublicPack() {
 
   /** One tab's sections, paired exactly as the editor pairs them. */
   const sectionsFor = (tabId: string) =>
-    groupIntoRows(categories.filter(c => c.tab === tabId)).map(group => {
+    groupIntoRows(categories.filter(c => c.tab === tabId && c.key !== 'host-location')).map(group => {
       const sections = group.map(c => (
         <div key={c.key} className={group.length > 1 ? 'flex-1 min-w-0' : ''}>
           <DocumentSection categoryKey={c.key} title={c.documentLabel ?? c.label}>
-            {categoryBody({ category: c, pack, rows, segments, schedule, teams: data.teams })}
+            {categoryBody({
+              category: c, pack, rows, segments, schedule, teams: data.teams,
+              /* The Registration section gets the same button Key Info has,
+                 so a reader who came to that section finds the door there. */
+              going: data.going, signup: goingRow || undefined,
+            })}
           </DocumentSection>
         </div>
       ));
@@ -370,8 +377,8 @@ export default function PublicPack() {
                 panelClassName="border-0 rounded-none p-0 pt-5"
                 tabs={tabs.map(t => ({
                   id: t.id,
-                  label: t.label,
                   icon: t.icon,
+                  label: tabLabel(t.id, categories),
                   content: <div className="flex flex-col gap-10">{sectionsFor(t.id)}</div>,
                 }))}
               />
