@@ -124,12 +124,24 @@ export interface Pack {
    * keeps its default of 1 and nothing reads it.
    */
   round_length_weeks: number;
+  /**
+   * How this event does teams. `none` is every pack until an organiser says
+   * otherwise. Both other modes store the same `team_id` on a participant, so
+   * switching between them loses nothing — see 20261204000000.
+   */
+  team_mode: TeamMode;
+  /** Players may no longer change their own faction or team. Organisers may. */
+  signup_locked: boolean;
+  /** Readers see who is on each team, not just how many. */
+  teams_public: boolean;
   owner_id: string;
   status: PackStatus;
   slug: string | null;
   created_at: string;
   updated_at: string;
 }
+
+export type TeamMode = 'none' | 'organiser' | 'player';
 
 export interface PackCategoryRow {
   pack_id: string;
@@ -602,21 +614,97 @@ export interface Participant {
   joined_at: string;
   /** Set when an organiser signed them up rather than them joining. */
   added_by: string | null;
+  /** What they are bringing — one of the game's factions, or nothing said. */
+  faction_id: string | null;
+  faction_name: string | null;
+  /** Which side they are on, when the event has sides. */
+  team_id: string | null;
 }
 
 /**
- * Say you are coming, from the public page.
+ * The two things a participant may say about themselves. Both optional, both
+ * SET rather than merged when saved — null clears.
+ */
+export interface Choice {
+  faction_id: string | null;
+  team_id: string | null;
+}
+
+/** One of a game's factions, as the public read lists them. */
+export interface Faction {
+  id: string;
+  name: string;
+}
+
+/**
+ * One side of an event, with its headcount.
+ *
+ * The same shape on the editor and the public page — `battlepack_teams_json`
+ * builds it for both. `members` is present for an editor and for a reader
+ * when the organiser has made the teams public; absent otherwise.
+ */
+export interface Team {
+  id: string;
+  name: string;
+  sort_order: number;
+  /** Places available, or null for no limit. */
+  capacity: number | null;
+  count: number;
+  members?: { handle: string; faction: string | null }[] | null;
+}
+
+/**
+ * Say you are coming, from the public page — and what you are bringing and
+ * which side you are on, when there is something to say.
  *
  * Takes the SLUG and resolves the pack itself, the same narrow door
  * `battlepack_remember_calendar_add` is: the battlepack tables have no grants
  * for anonymous readers, and a caller cannot join a draft or a pack id it
  * guessed. Returns false when signed out, which is the ordinary case on a
  * public page rather than an error.
+ *
+ * A full team or a locked event RAISES, with a message written to be shown.
  */
-export async function joinPack(slug: string): Promise<boolean> {
-  const { data, error } = await supabase.rpc('battlepack_join', { lookup: slug });
+export async function joinPack(slug: string, choice?: Partial<Choice>): Promise<boolean> {
+  const { data, error } = await supabase.rpc('battlepack_join', {
+    lookup:  slug,
+    faction: choice?.faction_id ?? null,
+    team:    choice?.team_id ?? null,
+  });
   if (error) throw error;
   return data === true;
+}
+
+/**
+ * Change what you are bringing or which side you are on.
+ *
+ * Refused by the database once the organiser has locked choices; the message
+ * says so and is meant to be shown. False means you are not signed up, which
+ * the page treats as "join first".
+ */
+export async function setMyChoice(slug: string, choice: Choice): Promise<boolean> {
+  const { data, error } = await supabase.rpc('battlepack_set_choice', {
+    lookup:  slug,
+    faction: choice.faction_id,
+    team:    choice.team_id,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+/**
+ * Place somebody as an organiser. Ignores the lock and any team capacity —
+ * the organiser is who the lock is for — but a team must still be this
+ * pack's and a faction this game's.
+ */
+export async function setParticipantChoice(packId: string, userId: string, choice: Choice): Promise<void> {
+  const { error } = await supabase.rpc('battlepack_set_participant', {
+    pack:    packId,
+    target:  userId,
+    faction: choice.faction_id,
+    team:    choice.team_id,
+  });
+  if (error) throw error;
 }
 
 /**
@@ -643,17 +731,85 @@ export async function leavePack(packId: string, userId: string): Promise<void> {
  * nothing about anybody else. A function that returned different data per
  * caller is the kind of thing that later reads as a leak.
  */
-export async function amIGoing(packId: string): Promise<boolean> {
+export async function myParticipation(packId: string): Promise<Choice | null> {
   const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return false;
+  if (!auth.user) return null;
   const { data, error } = await supabase
     .from('battlepack_participants')
-    .select('pack_id')
+    .select('faction_id, team_id')
     .eq('pack_id', packId)
     .eq('user_id', auth.user.id)
     .maybeSingle();
   if (error) throw error;
-  return !!data;
+  return data ? { faction_id: data.faction_id, team_id: data.team_id } : null;
+}
+
+// ── Teams ───────────────────────────────────────────────────────────────────
+//
+// The sides of ONE event. They belong to the pack, so the policy is simply
+// "whoever can edit the pack", and the plain table writes below are enough.
+// Readers get them through `battlepack_by_slug`; the editor asks the function
+// so the headcounts come with them.
+
+/** The pack's teams with headcounts and members. Empty for anyone who cannot edit it. */
+export async function listTeams(packId: string): Promise<Team[]> {
+  const { data, error } = await supabase.rpc('battlepack_teams_for_editor', { pack: packId });
+  if (error) throw error;
+  return (data ?? []) as Team[];
+}
+
+export async function addTeam(packId: string, name: string, sortOrder: number): Promise<void> {
+  const { error } = await supabase
+    .from('battlepack_teams')
+    .insert({ pack_id: packId, name: name.trim(), sort_order: sortOrder });
+  if (error) throw error;
+}
+
+export async function updateTeam(
+  id: string, patch: Partial<Pick<Team, 'name' | 'capacity' | 'sort_order'>>,
+): Promise<void> {
+  const { error } = await supabase.from('battlepack_teams').update(patch).eq('id', id);
+  if (error) throw error;
+}
+
+/** Members are not deleted with it — their team_id is set null by the foreign key. */
+export async function deleteTeam(id: string): Promise<void> {
+  const { error } = await supabase.from('battlepack_teams').delete().eq('id', id);
+  if (error) throw error;
+}
+
+/** Renumber from zero in the order given. */
+export async function reorderTeams(teams: Team[]): Promise<void> {
+  await Promise.all(teams.map((t, i) =>
+    t.sort_order === i ? Promise.resolve() : updateTeam(t.id, { sort_order: i }),
+  ));
+}
+
+// ── Factions ────────────────────────────────────────────────────────────────
+
+/** A game's faction list, in the order the admin put it. */
+export async function listFactions(gameId: string): Promise<Faction[]> {
+  const { data, error } = await supabase
+    .from('game_factions')
+    .select('id, name')
+    .eq('game_id', gameId)
+    .order('sort_order')
+    .order('name');
+  if (error) throw error;
+  return (data ?? []) as Faction[];
+}
+
+/**
+ * Add a faction to a game's list, or get the one already there by that name.
+ * Open to anyone signed in: the organiser whose list is missing an entry is
+ * the person who knows it is missing.
+ */
+export async function addGameFaction(gameId: string, name: string): Promise<string> {
+  const { data, error } = await supabase.rpc('add_game_faction', {
+    game: gameId, faction_name: name,
+  });
+  if (error) throw error;
+  return data as string;
 }
 
 /** The roster with names on it. Empty for anyone who cannot edit the pack. */
@@ -889,6 +1045,13 @@ export interface PublicPack {
    * pack and to nobody else.
    */
   going?: number;
+  /**
+   * The sides, with a headcount each. `members` is filled in only when the
+   * organiser has made the teams public. Empty when the event has no teams.
+   */
+  teams?: Team[];
+  /** What a player may say they are bringing. Empty for an "Any game" pack. */
+  factions?: Faction[];
 }
 
 /**

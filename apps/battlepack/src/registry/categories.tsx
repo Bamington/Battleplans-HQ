@@ -40,10 +40,10 @@
 import type { ComponentType, ReactNode } from 'react';
 import {
   Bookmark, Clipboard, FileText, Folder, InfoCircle, ListCheck,
-  Notebook, QuestionCircle, Star, UserPlusRounded,
+  Notebook, QuestionCircle, Star, UserPlusRounded, UsersGroupRounded,
 } from '@battleplans/ui';
 import type {
-  GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, ScheduleItem, ScheduleSegment,
+  GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, ScheduleItem, ScheduleSegment, Team,
 } from '../lib/packs';
 import SectionForm from '../components/forms/SectionForm';
 import ChecklistSectionForm, { readChecklist } from '../components/forms/ChecklistSectionForm';
@@ -51,6 +51,7 @@ import FaqSectionForm, { readFaq } from '../components/forms/FaqSectionForm';
 import TitledListForm, { readTitledList, titledListFilled } from '../components/forms/TitledListForm';
 import EventBasicsForm from '../components/forms/EventBasicsForm';
 import RoundsBreaksForm from '../components/forms/RoundsBreaksForm';
+import TeamsForm from '../components/forms/TeamsForm';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -98,6 +99,12 @@ export interface CategoryContext {
    */
   games: GameOption[];
   venues: LocationOption[];
+  /**
+   * The event's sides, with headcounts. Empty for a pack without teams. On the
+   * context for the same reason the lookups are: the Teams form edits them,
+   * the document renders them, and the completeness check counts them.
+   */
+  teams: Team[];
 }
 
 export interface CategoryFormProps extends CategoryContext {
@@ -315,6 +322,28 @@ export const CATEGORY_REGISTRY: CategoryDefinition[] = [
     Form: SectionForm,
     formHint: "How to sign up, and by when. Link out if registration happens somewhere else.",
     placeholder: "e.g. Register on Best Coast Pairings at the link below.",
+  },
+  {
+    key: 'teams',
+    label: 'Teams',
+    // With Registration: which side you are on is part of signing up, not
+    // part of what kind of event it is.
+    tab: 'registration',
+    requirement: 'optional',
+    gameId: null,
+    // The mode and the two switches are columns on the pack; the teams
+    // themselves are rows in battlepack_teams, which the form writes directly
+    // and then reloads, the way the Schedule form does.
+    storage: 'core',
+    // Between Registration (70) and Schedule (75): you pick a side as part of
+    // signing up, before you care what time round one starts.
+    order: 72,
+    icon: <UsersGroupRounded className="w-6 h-6" />,
+    Form: TeamsForm,
+    // Adding Teams and then naming none is a half-answer the publish check
+    // should catch; an event without sides should not have the category at
+    // all. Two is the smallest number that makes a side a side.
+    isComplete: ({ pack, teams }) => pack.team_mode !== 'none' && teams.length >= 2,
   },
   {
     key: 'tickets',

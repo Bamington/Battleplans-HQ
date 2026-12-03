@@ -23,17 +23,20 @@
 
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AppFooter, CheckCircle, GAME_BANNERS, GAME_ICONS, Notebook, Tabs, UserRounded, supabase } from '@battleplans/ui';
+import {
+  AppFooter, Button, Callout, CheckCircle, GAME_BANNERS, GAME_ICONS, Notebook, Select, Sheet, Tabs,
+  UserRounded, supabase,
+} from '@battleplans/ui';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
 import { categoryBody, groupIntoRows, keyInfoRows } from '../components/packBody';
 import AddToCalendar from '../components/AddToCalendar';
 import { CATEGORY_TABS, visibleCategories } from '../registry/categories';
 import {
   bannerUrl, getPublicPack, rememberCalendarAdd,
-  joinPack, leavePack, amIGoing,
+  joinPack, leavePack, myParticipation, setMyChoice,
 } from '../lib/packs';
 import { packCalendarEvents } from '../lib/calendar';
-import type { PublicPack as PublicPackData } from '../lib/packs';
+import type { Choice, PublicPack as PublicPackData } from '../lib/packs';
 
 
 /** What an unresolvable slug says, by why it did not resolve. */
@@ -83,35 +86,101 @@ export default function PublicPack() {
   // closes over it, and a const declared fifty lines below the closure that
   // reads it only works by accident of when the click happens.
   const canonicalSlug = data?.display_slug ?? data?.pack?.slug ?? '';
-  const [going, setGoing] = useState(false);
+  /** This reader's own row: null when not going, else what they have said. */
+  const [mine, setMine] = useState<Choice | null>(null);
   const [goingBusy, setGoingBusy] = useState(false);
+  /**
+   * The sign-up sheet. Opened instead of joining outright when the event has
+   * something to ask — a faction list, or sides players pick — and skipped
+   * entirely when it has not, so a plain tournament keeps its one-tap button.
+   */
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [draft, setDraft] = useState<Choice>({ faction_id: null, team_id: null });
+  const [sheetError, setSheetError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!packId) { setGoing(false); return; }
+    if (!packId) { setMine(null); return; }
     let stale = false;
-    amIGoing(packId).then(v => { if (!stale) setGoing(v); }).catch(() => {});
+    myParticipation(packId).then(v => { if (!stale) setMine(v); }).catch(() => {});
     return () => { stale = true; };
   }, [packId]);
 
-  async function toggleGoing() {
+  const going = mine != null;
+  const factionList = data?.factions ?? [];
+  const teamList    = data?.pack?.team_mode === 'player' ? (data?.teams ?? []) : [];
+  // Nothing to ask once the organiser has locked choices: a new sign-up is
+  // still taken, and they place the person.
+  const asks = !data?.pack?.signup_locked && (factionList.length > 0 || teamList.length > 0);
+
+  const toLogin = () => navigate(`/login?next=${encodeURIComponent(`/${canonicalSlug}`)}`);
+
+  /** Re-read the public data and this reader's row after any write. */
+  async function refresh() {
+    setData(await getPublicPack(canonicalSlug));
+    if (packId) setMine(await myParticipation(packId).catch(() => null));
+  }
+
+  /** The Key Info row was pressed. */
+  async function pressGoing() {
     if (!packId) return;
+    if (asks) {
+      // Signed out gets sent to sign in before being asked anything, rather
+      // than filling a sheet in and losing it on submit.
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) { toLogin(); return; }
+      setDraft(mine ?? { faction_id: null, team_id: null });
+      setSheetError(null);
+      setSheetOpen(true);
+      return;
+    }
     setGoingBusy(true);
     try {
       if (going) {
         const { data: auth } = await supabase.auth.getUser();
-        if (auth.user) { await leavePack(packId, auth.user.id); setGoing(false); }
+        if (auth.user) await leavePack(packId, auth.user.id);
       } else {
         // False means signed out, which on a public page is a prompt rather
         // than an error: send them to sign in and back to this page.
         const ok = await joinPack(canonicalSlug);
-        if (ok) setGoing(true);
-        else navigate(`/login?next=${encodeURIComponent(`/${canonicalSlug}`)}`);
+        if (!ok) { toLogin(); return; }
       }
       // The count on screen comes from the public read, so re-read it rather
       // than guessing: somebody else may have joined since the page loaded.
-      setData(await getPublicPack(canonicalSlug));
+      await refresh();
     } catch {
       // Nothing destructive failed — the button simply did not take.
+    } finally {
+      setGoingBusy(false);
+    }
+  }
+
+  /** The sheet's main button: sign up with the draft, or save a changed one. */
+  async function submitSheet() {
+    setGoingBusy(true);
+    setSheetError(null);
+    try {
+      const ok = going ? await setMyChoice(canonicalSlug, draft) : await joinPack(canonicalSlug, draft);
+      if (!ok) { toLogin(); return; }
+      await refresh();
+      setSheetOpen(false);
+    } catch (e) {
+      // A full team or a lock arrives as a message written to be shown.
+      setSheetError(e instanceof Error ? e.message : 'That did not take. Try again.');
+    } finally {
+      setGoingBusy(false);
+    }
+  }
+
+  async function leaveFromSheet() {
+    if (!packId) return;
+    setGoingBusy(true);
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (auth.user) await leavePack(packId, auth.user.id);
+      await refresh();
+      setSheetOpen(false);
+    } catch (e) {
+      setSheetError(e instanceof Error ? e.message : 'That did not take. Try again.');
     } finally {
       setGoingBusy(false);
     }
@@ -179,7 +248,7 @@ export default function PublicPack() {
     <button
       type="button"
       disabled={goingBusy}
-      onClick={() => void toggleGoing()}
+      onClick={() => void pressGoing()}
       /* The same geometry as a Key Info fact row and as Add to Calendar — gap-2,
          a w-4 icon, px-4 py-3 — so it lands flush in the card.
 
@@ -198,6 +267,18 @@ export default function PublicPack() {
       </span>
       <span className="flex-1 min-w-0 font-body font-medium text-base leading-6 text-primary-500">
         {going ? "You're going" : "I'm going"}
+        {/* What you said, so the row reads back the choice without opening
+            the sheet — and so a blank one ("You're going · no side yet") is
+            visibly a thing still to do. */}
+        {going && mine && (factionList.length > 0 || teamList.length > 0) && (
+          <span className="text-gray-400">
+            {' · '}
+            {[
+              factionList.find(f => f.id === mine.faction_id)?.name,
+              teamList.find(t => t.id === mine.team_id)?.name,
+            ].filter(Boolean).join(' · ') || 'nothing chosen yet'}
+          </span>
+        )}
         {typeof data.going === 'number' && data.going > 0 && (
           <span className="text-gray-400"> · {data.going} {data.going === 1 ? 'person' : 'people'}</span>
         )}
@@ -219,7 +300,7 @@ export default function PublicPack() {
       const sections = group.map(c => (
         <div key={c.key} className={group.length > 1 ? 'flex-1 min-w-0' : ''}>
           <DocumentSection categoryKey={c.key} title={c.documentLabel ?? c.label}>
-            {categoryBody({ category: c, pack, rows, segments, schedule })}
+            {categoryBody({ category: c, pack, rows, segments, schedule, teams: data.teams })}
           </DocumentSection>
         </div>
       ));
@@ -306,6 +387,74 @@ export default function PublicPack() {
           internal tool. A credit line instead — to become a link when BattlePack
           is something a reader can go and use. */}
       <AppFooter appName="BattlePack" note="Event page created using BattlePack" />
+
+      {/* ── Sign-up sheet ──────────────────────────────────────────────────
+          Only ever opened when there is something to ask. Two questions at
+          most — what are you bringing, which side — and both may be left for
+          later: the organiser can place anybody, and "I'm coming but haven't
+          decided" is a real answer the count should include. */}
+      <Sheet
+        open={sheetOpen}
+        onClose={() => { if (!goingBusy) setSheetOpen(false); }}
+        className="max-w-md"
+        footer={
+          <div className="flex items-center gap-2">
+            {going && (
+              <Button
+                variant="ghost"
+                color="danger"
+                disabled={goingBusy}
+                onClick={() => void leaveFromSheet()}
+              >
+                I'm not going
+              </Button>
+            )}
+            <Button className="flex-1" disabled={goingBusy} onClick={() => void submitSheet()}>
+              {goingBusy ? 'Saving…' : going ? 'Save' : "I'm going"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-4 p-5">
+          <h2 className="font-heading text-2xl leading-8 text-white">
+            {going ? "You're going" : 'Sign up'}
+          </h2>
+
+          {factionList.length > 0 && (
+            <Select
+              label="What are you bringing?"
+              helperText="You can change this later, until the organiser locks choices."
+              value={draft.faction_id ?? ''}
+              onChange={e => setDraft(d => ({ ...d, faction_id: e.target.value || null }))}
+              options={[
+                { value: '', label: 'Not decided yet' },
+                ...factionList.map(f => ({ value: f.id, label: f.name })),
+              ]}
+            />
+          )}
+
+          {teamList.length > 0 && (
+            <Select
+              label="Which side?"
+              helperText="A full team cannot be picked, but the organiser can still place you on it."
+              value={draft.team_id ?? ''}
+              onChange={e => setDraft(d => ({ ...d, team_id: e.target.value || null }))}
+              options={[
+                { value: '', label: 'Not decided yet' },
+                ...teamList.map(t => {
+                  const full = t.capacity != null && t.count >= t.capacity && t.id !== mine?.team_id;
+                  const places = t.capacity != null ? ` (${t.count}/${t.capacity}${full ? ', full' : ''})` : '';
+                  return { value: t.id, label: `${t.name}${places}`, disabled: full };
+                }),
+              ]}
+            />
+          )}
+
+          {sheetError && (
+            <Callout flavour="bad" onDismiss={() => setSheetError(null)}>{sheetError}</Callout>
+          )}
+        </div>
+      </Sheet>
     </div>
   );
 }
