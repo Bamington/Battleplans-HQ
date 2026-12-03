@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  AppFooter, Button, ButtonPair, Dropdown, DropdownItem, Input, Modal, ScrollColumn,
+  AppFooter, Button, ButtonPair, Dropdown, DropdownItem, Input, Modal, NewsColumn, ScrollColumn,
   Select, StoreSelector, useAdminLocations,
   supabase, AddCircle, GAME_ICONS, Magnifer, MenuDots, Shield, TrashBinMinimalistic,
   COLUMN_ROW, ColumnTabBar,
@@ -250,6 +250,10 @@ export default function HomePage() {
               </Button>
             }
           />
+
+          {/* What has changed in the app, the same column the other three apps
+              carry. Second so the packs stay first: the work, then the news. */}
+          <NewsColumn app="battlepack" appName="BattlePack" />
         </div>
       </main>
 

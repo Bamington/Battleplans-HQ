@@ -39,17 +39,19 @@
 
 import type { ComponentType, ReactNode } from 'react';
 import {
-  Bookmark, Clipboard, FileText, Folder, InfoCircle, ListCheck,
+  Bookmark, Clipboard, FileText, Folder, InfoCircle, ListCheck, MapPin,
   Notebook, QuestionCircle, Star, UserPlusRounded, UsersGroupRounded,
 } from '@battleplans/ui';
 import type {
-  GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, ScheduleItem, ScheduleSegment, Team,
+  Faction, GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, ScheduleItem, ScheduleSegment, Team,
 } from '../lib/packs';
 import SectionForm from '../components/forms/SectionForm';
 import ChecklistSectionForm, { readChecklist } from '../components/forms/ChecklistSectionForm';
 import FaqSectionForm, { readFaq } from '../components/forms/FaqSectionForm';
 import TitledListForm, { readTitledList, titledListFilled } from '../components/forms/TitledListForm';
 import EventBasicsForm from '../components/forms/EventBasicsForm';
+import HostLocationForm from '../components/forms/HostLocationForm';
+import RegistrationForm from '../components/forms/RegistrationForm';
 import RoundsBreaksForm from '../components/forms/RoundsBreaksForm';
 import TeamsForm from '../components/forms/TeamsForm';
 
@@ -105,6 +107,12 @@ export interface CategoryContext {
    * the document renders them, and the completeness check counts them.
    */
   teams: Team[];
+  /**
+   * The game's faction list, for the roster's pickers. Empty for an "Any
+   * game" pack, or a game nobody has written a list for. Loaded once by the
+   * editor for the same reason the lookups are.
+   */
+  factions: Faction[];
 }
 
 export interface CategoryFormProps extends CategoryContext {
@@ -239,6 +247,26 @@ export const CATEGORY_TABS: { id: CategoryTab; label: string; icon: ReactNode }[
   { id: 'faq',          label: 'FAQ',           icon: <Notebook className="w-4 h-4" /> },
 ];
 
+/**
+ * What a tab is called for THIS pack.
+ *
+ * The middle tab holds two different things — how to get in, and how the day
+ * runs — and a pack with only one of them should not be labelled with both.
+ * "Registration & Schedule" over a lone timetable promises something the tab
+ * does not have. So the label follows what is actually under it: Schedule is
+ * the timetable, everything else on the tab is registration.
+ */
+export function tabLabel(tab: CategoryTab, visible: CategoryDefinition[]): string {
+  const base = CATEGORY_TABS.find(t => t.id === tab)?.label ?? tab;
+  if (tab !== 'registration') return base;
+  const inTab    = visible.filter(c => c.tab === 'registration');
+  const schedule = inTab.some(c => c.key === 'rounds-breaks');
+  const signup   = inTab.some(c => c.key !== 'rounds-breaks');
+  if (schedule && signup) return 'Registration & Schedule';
+  if (schedule) return 'Schedule';
+  return 'Registration';
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 /** True when a `section` category's jsonb has a non-empty value at `field`. */
@@ -263,8 +291,31 @@ export const CATEGORY_REGISTRY: CategoryDefinition[] = [
     documentLabel: 'About',
     Form: EventBasicsForm,
     // The name is the only genuinely required field. The game is set at
-    // creation and cannot be absent; location and description are optional.
+    // creation and cannot be absent; the description is optional.
     isComplete: ({ pack }) => pack.name.trim().length > 0,
+  },
+  {
+    key: 'host-location',
+    label: 'Host & Location',
+    tab: 'format',
+    // Mandatory for the same reason Event Basics is: every pack has an answer
+    // to "whose event is this and where" even when the answer is "mine, and
+    // nowhere in particular", and hiding the question would hide the one
+    // place that answer can be changed.
+    requirement: 'mandatory',
+    gameId: null,
+    storage: 'core',
+    // Straight after Event Basics, which it was split out of: who and where
+    // are the next things after what.
+    order: 12,
+    icon: <MapPin className="w-6 h-6" />,
+    Form: HostLocationForm,
+    // NO SECTION OF ITS OWN. What this category edits is read back by Key
+    // Info, which About already pairs with — a second "Where" block under it
+    // would say the venue twice. Both document renderers skip this key and
+    // point Key Info's tap at it instead; see sectionsFor in PackEditor.
+    // Always complete: a pack with no venue and no club is a legal shape.
+    isComplete: () => true,
   },
   {
     key: 'rounds-breaks',
@@ -313,14 +364,25 @@ export const CATEGORY_REGISTRY: CategoryDefinition[] = [
     tab: 'registration',
     requirement: 'optional',
     gameId: null,
+    // The prose and the link are section content; the MODE is a column on the
+    // pack, which the create flow sets and this category's form changes. The
+    // roster lives in the form too — who is coming is part of registration,
+    // not of publishing.
     storage: 'section',
     order: 70,
     icon: <UserPlusRounded className="w-6 h-6" />,
     row: 'signup',
     hasUrl: true,
-    isComplete: sectionFilled('registration', 'body'),
-    Form: SectionForm,
-    formHint: "How to sign up, and by when. Link out if registration happens somewhere else.",
+    // Link out: something written, a blurb or the link itself — the old rule.
+    // On BattlePack: nothing to write, the page does the asking. A visible
+    // category with no mode chosen is the half-answer the publish check
+    // should catch; the create flow never produces one, Add Category can.
+    isComplete: ({ pack, rows }) => pack.registration_mode === 'battlepack'
+      || (pack.registration_mode === 'link'
+          && (sectionFilled('registration', 'body')({ pack, rows } as CategoryContext)
+              || sectionFilled('registration', 'url')({ pack, rows } as CategoryContext))),
+    Form: RegistrationForm,
+    formHint: "How people get into the event. Link out to wherever registration happens, or take sign-ups right here.",
     placeholder: "e.g. Register on Best Coast Pairings at the link below.",
   },
   {
