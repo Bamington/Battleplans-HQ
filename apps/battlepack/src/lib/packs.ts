@@ -155,6 +155,12 @@ export interface Pack {
    * Never written back to `locations`.
    */
   address_override: string | null;
+  /**
+   * How many may be going. Null: no limit. Sign-ups past it go on the
+   * waitlist and move up by themselves when a place opens; the organiser's
+   * own adds ignore it. See 20261205010000.
+   */
+  player_cap: number | null;
   owner_id: string;
   status: PackStatus;
   slug: string | null;
@@ -655,6 +661,10 @@ export interface Participant {
   faction_name: string | null;
   /** Which side they are on, when the event has sides. */
   team_id: string | null;
+  /** On the waitlist rather than going. Counts for nothing until false. */
+  waitlisted: boolean;
+  /** When they went onto the waitlist — the order it moves up in. */
+  waitlisted_at: string | null;
 }
 
 /**
@@ -767,17 +777,37 @@ export async function leavePack(packId: string, userId: string): Promise<void> {
  * nothing about anybody else. A function that returned different data per
  * caller is the kind of thing that later reads as a leak.
  */
-export async function myParticipation(packId: string): Promise<Choice | null> {
+export async function myParticipation(packId: string): Promise<MyParticipation | null> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return null;
   const { data, error } = await supabase
     .from('battlepack_participants')
-    .select('faction_id, team_id')
+    .select('faction_id, team_id, waitlisted')
     .eq('pack_id', packId)
     .eq('user_id', auth.user.id)
     .maybeSingle();
   if (error) throw error;
-  return data ? { faction_id: data.faction_id, team_id: data.team_id } : null;
+  return data
+    ? { faction_id: data.faction_id, team_id: data.team_id, waitlisted: data.waitlisted === true }
+    : null;
+}
+
+/** The reader's own row: what they said, and whether they are going or waiting. */
+export interface MyParticipation extends Choice {
+  waitlisted: boolean;
+}
+
+/**
+ * Move somebody between going and the waitlist, as an organiser.
+ *
+ * Up ignores the cap — the organiser is who it is for. Down puts them at the
+ * back of the queue and moves the next person up.
+ */
+export async function setParticipantWaitlisted(packId: string, userId: string, waiting: boolean): Promise<void> {
+  const { error } = await supabase.rpc('battlepack_set_waitlisted', {
+    pack: packId, target: userId, waiting,
+  });
+  if (error) throw error;
 }
 
 // ── Teams ───────────────────────────────────────────────────────────────────
@@ -1081,6 +1111,8 @@ export interface PublicPack {
    * pack and to nobody else.
    */
   going?: number;
+  /** How many are on the waitlist, when the event has a cap. */
+  waiting?: number;
   /**
    * The sides, with a headcount each. `members` is filled in only when the
    * organiser has made the teams public. Empty when the event has no teams.

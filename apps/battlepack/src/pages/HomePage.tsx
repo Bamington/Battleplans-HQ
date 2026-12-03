@@ -142,7 +142,14 @@ export default function HomePage() {
       .filter(p => !storeId
         || p.location_id === storeId
         || p.host_location_id === storeId)
-      .filter(p => !q || p.name.toLowerCase().includes(q) || (p.game_name ?? '').toLowerCase().includes(q));
+      .filter(p => !q || p.name.toLowerCase().includes(q) || (p.game_name ?? '').toLowerCase().includes(q))
+      // The query comes soonest-first, which is right for what is coming up
+      // and backwards for what has been: on the Past list the event you want
+      // is the one that just happened, so it is turned round here. All keeps
+      // the query's order, since it is both lists at once.
+      .sort((a, b) => filter === 'past'
+        ? (b.ends_on ?? b.starts_on ?? '').localeCompare(a.ends_on ?? a.starts_on ?? '')
+        : 0);
   }, [packs, filter, search, storeId]);
 
   return (

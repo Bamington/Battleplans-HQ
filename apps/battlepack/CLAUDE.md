@@ -249,8 +249,25 @@ It stands alone: a roster is useful for a tournament with no teams at all.
   roster shows it: null means they said so themselves, set means an organiser
   put them down. Worth telling apart when chasing a number — one of them has
   been asked and one has not.
-- Deliberately absent: a capacity (needs a race-free claim and an answer for
-  what happens at the cap), a status axis (going / interested / maybe, which
+- **A cap, and a waitlist behind it** (20261205010000). `battlepacks.player_cap`
+  is the limit (null: none); `battlepack_join` counts under the pack's row
+  lock and past the cap inserts the row WAITLISTED rather than refusing it.
+  Going is what every count means — the public `going` number, a team's
+  headcount and places; a waitlisted person's choices are kept but count for
+  nothing. The organiser's own add ignores the cap (capacity stops players,
+  never the organiser), and `battlepack_set_waitlisted` moves anyone either
+  way. The waitlist moves up BY ITSELF — `battlepack_promote_waitlist` runs
+  from a trigger when someone going is deleted and when `player_cap`
+  changes — earliest `waitlisted_at` first, which is stamped afresh on a
+  move down so the person does not bounce straight back. Lowering the cap
+  demotes nobody. Nobody is told when they move up; the page says so next time.
+- **The public page and the editor draw the same "I'm going" row** —
+  `signupRow()` in packBody.tsx. The public page passes `onPress` and gets
+  a button; the editor passes nothing and gets the PREVIEW (a plain block
+  marked Preview) under Key Info and in the Registration section, so the
+  organiser sees what a reader will. Full: "Join the waitlist"; waiting:
+  "You're on the waitlist" in amber.
+- Deliberately absent: a status axis (going / interested / maybe, which
   would let the count stop meaning anything), and any notification — every path
   that sends mail in this app is built around calendar adds, and pointing it at
   a second audience is its own change.
