@@ -29,11 +29,16 @@ What is already decided and should be kept to:
   all, for anyone, including admins. A new game lands `supported = false` with
   `created_by` set, which is what those columns already mean, and a name whose
   slug matches an existing game RETURNS that game rather than duplicating it —
-  "Warhammer 40,000" and "warhammer 40000" slug the same. Promoting one to
-  supported is an admin judgement with no home yet; BattleCards' ManageGames is
-  the natural one. The `created_by` values already in the catalogue are a
-  fossil of the old BattlePlan, where anyone could add a game: 41 of those 62
-  rows are unsupported near-duplicates, which is why the slug check exists.
+  "Warhammer 40,000" and "warhammer 40000" slug the same. Promoting one is done
+  in **Review Games** (`/app/admin/review-games`, a shared page in
+  `packages/ui`, linked from every app's Admin Tools) — see the root
+  `CLAUDE.md` for what it demands before a game becomes supported. The
+  `created_by` values already in the catalogue are a fossil of the old
+  BattlePlan, where anyone could add a game. The 41 unsupported ones are NOT
+  near-duplicates, whatever an earlier note here said: they are board games —
+  Dixit, Wyrmspan, Clank! — that people logged in the old app. They sit at the
+  bottom of the review list and stay unsupported unless somebody decides
+  otherwise.
 - **A pack may have NO game**, and null is a CHOICE rather than a gap: a
   narrative campaign that welcomes any ruleset, a club night that plays
   whatever people bring. The create flow offers "Any game system" as a row in

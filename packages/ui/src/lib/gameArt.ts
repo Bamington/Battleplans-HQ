@@ -66,3 +66,29 @@ export const GAME_ICONS: Record<string, string> = icons;
 
 /** Maps a game slug to its full-size banner / logo. */
 export const GAME_BANNERS: Record<string, string> = banners;
+
+// ── Art that lives in the database ───────────────────────────────────────────
+//
+// A game reviewed through Review Games has its icon and banner UPLOADED, and
+// their public URLs written to games.icon / games.image — the bundle cannot be
+// added to at runtime. Those rows are registered here so every reader of
+// GAME_ICONS / GAME_BANNERS sees them without changing, the same way it sees a
+// file dropped into assets/games/.
+//
+// Bundled art wins. It is the curated set, and a stale upload must never cover
+// a file somebody later committed for the same slug.
+
+export interface GameArtRow {
+  slug:   string;
+  icon?:  string | null;
+  image?: string | null;
+}
+
+/** Register database-held artwork for games the bundle has none for. */
+export function registerGameArt(rows: readonly GameArtRow[] | null | undefined): void {
+  for (const row of rows ?? []) {
+    if (!row?.slug) continue;
+    if (row.icon  && !icons[row.slug])   icons[row.slug]   = row.icon;
+    if (row.image && !banners[row.slug]) banners[row.slug] = row.image;
+  }
+}

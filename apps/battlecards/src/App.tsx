@@ -29,7 +29,7 @@
  */
 
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useSearchParams } from 'react-router-dom';
-import { useAuthDestination } from '@battleplans/ui';
+import { useAuthDestination, useGameArtCatalogue } from '@battleplans/ui';
 import ComponentGallery from './pages/ComponentGallery';
 import CardBuilderBloodBowl from './pages/CardBuilderBloodBowl';
 import CardBuilderHaloFlashpoint from './pages/CardBuilderHaloFlashpoint';
@@ -47,6 +47,7 @@ import SharedDeck from './pages/SharedDeck';
 import PackEditor from './pages/PackEditor';
 import AdminTools from './pages/AdminTools';
 import ManageUsers from './pages/ManageUsers';
+import ReviewGames from './pages/ReviewGames';
 import ManageGames from './pages/ManageGames';
 import ManageGameTracking from './pages/ManageGameTracking';
 import ManagePacks from './pages/ManagePacks';
@@ -90,6 +91,8 @@ function AuthCallbackRoute() {
 }
 
 function App() {
+  // Uploaded artwork for reviewed games, into the same maps the bundle fills.
+  useGameArtCatalogue();
   return (
     <BrowserRouter>
       <Routes>
@@ -156,6 +159,7 @@ export function appRoutes() {
           <Route path="/app/admin"        element={<AdminRoute><AdminTools /></AdminRoute>} />
           <Route path="/app/admin/users"  element={<AdminRoute><ManageUsers /></AdminRoute>} />
           <Route path="/app/admin/games"  element={<AdminRoute><ManageGames /></AdminRoute>} />
+          <Route path="/app/admin/review-games" element={<AdminRoute><ReviewGames /></AdminRoute>} />
           <Route path="/app/admin/games/:gameId/tracking" element={<AdminRoute><ManageGameTracking /></AdminRoute>} />
           <Route path="/app/admin/packs"  element={<AdminRoute><ManagePacks /></AdminRoute>} />
           <Route path="/app/admin/updates" element={<AdminRoute><ManageUpdates /></AdminRoute>} />

@@ -19,6 +19,7 @@ const CRUMBS: { pattern: string; trail: Breadcrumb[] }[] = [
   { pattern: '/app/admin',                trail: [HOME, { label: 'Admin Tools' }] },
   { pattern: '/app/admin/users',          trail: [HOME, ADMIN, { label: 'Manage Users' }] },
   { pattern: '/app/admin/games',          trail: [HOME, ADMIN, { label: 'Manage Games' }] },
+  { pattern: '/app/admin/review-games',   trail: [HOME, ADMIN, { label: 'Review Games' }] },
   { pattern: '/app/admin/packs',          trail: [HOME, ADMIN, { label: 'Manage Packs' }] },
   { pattern: '/app/packs',                trail: [HOME, { label: 'Packs' }] },
   { pattern: '/app/packs/new',            trail: [HOME, PACKS, { label: 'New Pack' }] },

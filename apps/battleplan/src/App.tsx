@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
-import { ProtectedRoute, AppAccessRoute, WelcomeModal, AuthCallback, ResetPassword, ProfilePage } from '@battleplans/ui';
+import { useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, AuthCallback, ResetPassword, ProfilePage } from '@battleplans/ui';
 import { GAME_ICONS } from './components/gameIcons';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
@@ -8,6 +8,7 @@ import StoreStatsPage from './pages/StoreStatsPage.tsx';
 import ManageStore from './pages/ManageStore.tsx';
 import AdminPage from './pages/AdminPage.tsx';
 import ManageUsers from './pages/admin/ManageUsers.tsx';
+import ReviewGames from './pages/admin/ReviewGames.tsx';
 import ManageLocations from './pages/admin/ManageLocations.tsx';
 import ManageGames from './pages/admin/ManageGames.tsx';
 import ManageUpdates from './pages/admin/ManageUpdates.tsx';
@@ -46,12 +47,15 @@ export function appRoutes() {
       <Route path="/app/admin/users" element={<ManageUsers />} />
       <Route path="/app/admin/locations" element={<ManageLocations />} />
       <Route path="/app/admin/games" element={<ManageGames />} />
+      <Route path="/app/admin/review-games" element={<ReviewGames />} />
       <Route path="/app/admin/updates" element={<ManageUpdates />} />
     </Route>
   );
 }
 
 export default function App() {
+  // Uploaded artwork for reviewed games, into the same maps the bundle fills.
+  useGameArtCatalogue();
   return (
     <BrowserRouter>
       <Routes>

@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom';
-import { useAuthDestination, ProfilePage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
+import { useAuthDestination, useGameArtCatalogue, ProfilePage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
 import PackEditor from './pages/PackEditor.tsx';
@@ -7,6 +7,7 @@ import ComponentGallery from './pages/ComponentGallery.tsx';
 import PublicPack from './pages/PublicPack.tsx';
 import AdminPage from './pages/admin/AdminPage.tsx';
 import ManageUsers from './pages/admin/ManageUsers.tsx';
+import ReviewGames from './pages/admin/ReviewGames.tsx';
 import ManageUpdates from './pages/admin/ManageUpdates.tsx';
 
 /** The root is shared: "/@handle" is someone's profile, anything else a pack.
@@ -45,6 +46,7 @@ export function appRoutes() {
       <Route path="/app/:packId/edit" element={<PackEditor />} />
       <Route path="/app/admin" element={<AdminPage />} />
       <Route path="/app/admin/users" element={<ManageUsers />} />
+      <Route path="/app/admin/review-games" element={<ReviewGames />} />
       <Route path="/app/admin/updates" element={<ManageUpdates />} />
     </Route>
   );
@@ -69,6 +71,8 @@ function RootRedirect() {
 }
 
 export default function App() {
+  // Uploaded artwork for reviewed games, into the same maps the bundle fills.
+  useGameArtCatalogue();
   return (
     <BrowserRouter>
       <Routes>
