@@ -216,6 +216,49 @@ Editing is still `locations.admins` only (`can_edit_battlepack`) — every admin
 of a store can edit every pack there, and losing the store loses the packs; the
 owner column grants nothing on its own.
 
+## A pack can have PEOPLE IN IT
+
+`battlepack_participants` (20261201000000) is the first list of attendees this
+app has ever had, and the first of the three layers teams-and-scoring needs.
+It stands alone: a roster is useful for a tournament with no teams at all.
+
+- **Signing up is NOT saving the date.** `battlepack_calendar_adds` is a
+  deliberately silent record — no UI, nothing reads it back, and the organiser
+  cannot see it. A participant is a public commitment the organiser CAN see and
+  count. Someone may do either, both or neither; collapsing the two would mean
+  either exposing a record promised to be silent, or hiding a sign-up from the
+  person running the event.
+- **A reader sees the COUNT and nothing else.** `battlepack_by_slug` gained a
+  `going` number; the names come from `battlepack_roster`, which answers
+  nothing to anyone who cannot edit the pack. An attendee list on a public page
+  is a list of real people's movements — publishing one because it would be
+  convenient is not a trade to make quietly. If it is wanted, it wants asking
+  for.
+- **Joining goes through the slug**, like `battlepack_remember_calendar_add`:
+  the battlepack tables have no `anon` grants, the caller cannot name a pack id
+  it guessed, and a draft cannot be joined. Signed out returns false rather than
+  raising — on a public page that is a prompt to sign in, not an error.
+- **Leaving and being removed are the same DELETE.** The policy allows your own
+  row or any row on a pack you can edit, so there is one `leavePack` and no
+  organiser-only sibling. Adding somebody IS separate, because it resolves a
+  username.
+- **`added_by` is the only thing distinguishing the two ways in**, and the
+  roster shows it: null means they said so themselves, set means an organiser
+  put them down. Worth telling apart when chasing a number — one of them has
+  been asked and one has not.
+- Deliberately absent: a capacity (needs a race-free claim and an answer for
+  what happens at the cap), a status axis (going / interested / maybe, which
+  would let the count stop meaning anything), and any notification — every path
+  that sends mail in this app is built around calendar adds, and pointing it at
+  a second audience is its own change.
+
+The editor's roster lives in the Publish panel beside "Who can edit this", and
+the two sections looking alike is the hazard rather than the point: one is who
+may change the pack, the other is who is coming, and most events will have no
+overlap. Both take a username, so both must pass an explicit `id` to `Input` —
+it derives one from the LABEL otherwise, and two "Add someone else" fields
+produced two inputs with the same id, the second label focusing the first field.
+
 ## An event's shape is TWO answers, not one
 
 `schedule_shape` (days | periods) and `recurrence` (none | weekly | monthly),

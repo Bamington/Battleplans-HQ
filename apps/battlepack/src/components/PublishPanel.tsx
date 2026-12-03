@@ -35,8 +35,9 @@ import type { BlockSelection, BlockTableScope, StoreTableOption } from '../lib/t
 import {
   isSlugAvailable, suggestSlugs,
   listPackAdmins, addPackAdmin, removePackAdmin,
+  listParticipants, addParticipant, leavePack,
 } from '../lib/packs';
-import type { PackAdmin } from '../lib/packs';
+import type { PackAdmin, Participant } from '../lib/packs';
 import { recurrencePattern } from '../lib/recurrence';
 import type { Pack } from '../lib/packs';
 import type { CategoryDefinition } from '../registry/categories';
@@ -66,12 +67,27 @@ export interface PublishPanelProps {
     add:    (packId: string, handle: string) => Promise<void>;
     remove: (packId: string, userId: string) => Promise<void>;
   };
+  /** The roster and its two writes, injectable for exactly the same reason. */
+  rosterOps?: {
+    list:   (packId: string) => Promise<Participant[]>;
+    add:    (packId: string, handle: string) => Promise<void>;
+    remove: (packId: string, userId: string) => Promise<void>;
+  };
 }
 
 const LIVE_ADMIN_OPS = {
   list:   listPackAdmins,
   add:    addPackAdmin,
   remove: removePackAdmin,
+};
+
+const LIVE_ROSTER_OPS = {
+  list:   listParticipants,
+  add:    addParticipant,
+  // Removing somebody and leaving are the SAME delete: the policy allows your
+  // own row or any row on a pack you can edit, so there is no second function
+  // for an organiser to call.
+  remove: leavePack,
 };
 
 type Availability = 'idle' | 'checking' | 'free' | 'taken' | 'invalid' | 'error';
@@ -100,6 +116,7 @@ const PublishPanel = ({
   pack, venueName, outstanding, onSelectCategory, onPublish, onUnpublish,
   checkSlug = isSlugAvailable,
   adminOps = LIVE_ADMIN_OPS,
+  rosterOps = LIVE_ROSTER_OPS,
 }: PublishPanelProps) => {
   const locked = pack.slug != null;
 
@@ -169,6 +186,54 @@ const PublishPanel = ({
 
   const dropAdmin = (who: PackAdmin) =>
     runAdminChange(() => adminOps.remove(pack.id, who.user_id));
+
+  // ── The roster ─────────────────────────────────────────────────────────────
+  //
+  // Separate state from the admins above even though the two sections look
+  // alike, because they are different lists with different meanings: one is
+  // who may change the pack, the other is who is coming to the event. The one
+  // person who is reliably on neither is the organiser.
+  const [roster,      setRoster]      = useState<Participant[]>([]);
+  const [goer,        setGoer]        = useState('');
+  const [rosterBusy,  setRosterBusy]  = useState(false);
+  const [rosterError, setRosterError] = useState<string | null>(null);
+  const [rosterState, setRosterState] = useState<'idle' | 'saving' | 'error'>('idle');
+
+  useEffect(() => {
+    let stale = false;
+    rosterOps.list(pack.id)
+      .then(rows => { if (!stale) setRoster(rows); })
+      .catch(() => {});
+    return () => { stale = true; };
+  }, [pack.id, rosterOps]);
+
+  async function runRosterChange(work: () => Promise<void>) {
+    setRosterBusy(true);
+    setRosterState('saving');
+    setRosterError(null);
+    try {
+      await work();
+      setRoster(await rosterOps.list(pack.id));
+      setRosterState('idle');
+    } catch (e) {
+      setRosterError(e instanceof Error ? e.message : 'Could not change the roster.');
+      setRosterState('error');
+    } finally {
+      setRosterBusy(false);
+    }
+  }
+
+  const signUp = () => {
+    const name = goer.trim();
+    if (!name) return;
+    return runRosterChange(async () => {
+      await rosterOps.add(pack.id, name);
+      setGoer('');
+    });
+  };
+
+  const dropGoer = (who: Participant) =>
+    runRosterChange(() => rosterOps.remove(pack.id, who.user_id));
 
   // ── Table holding ──────────────────────────────────────────────────────────
   const [usesBattlePlan, setUsesBattlePlan] = useState(false);
@@ -587,6 +652,11 @@ const PublishPanel = ({
         <div className="flex items-end gap-1.5">
           <div className="flex-1 min-w-0">
             <Input
+              // Explicit, because Input derives one from the LABEL when it is
+              // not given an id — and the roster below has a field of its own.
+              // Two "Add someone else" labels made two inputs with the same id,
+              // so the second label focused the first field.
+              id="pack-admin-handle"
               label={admins.length > 0 ? 'Add someone else' : 'Add someone'}
               placeholder="@username"
               value={handle}
@@ -605,6 +675,94 @@ const PublishPanel = ({
         <p className="font-body text-xs text-gray-500">
           They can edit, publish and delete this event, exactly as you can. Admins
           of the venue or the club running it already can, and are not listed here.
+        </p>
+      </div>
+
+      {/* ── Who is coming ──────────────────────────────────────────────────
+          A DIFFERENT list from the one above, and the gap between them is the
+          point: an admin may change the pack, a participant is turning up.
+          Most events will have one of each and no overlap at all.
+
+          Readers sign themselves up from the public page. The field here is
+          for the person who said yes in the shop, which is why it takes a
+          username rather than a name — a roster of free text would be a list
+          of strangers nobody could reach. */}
+      <PanelSection
+        title="Who is coming"
+        action={
+          rosterState === 'saving' ? 'Saving…'
+          : rosterState === 'error' ? 'Not saved'
+          : roster.length > 0 ? `${roster.length} going` : ''
+        }
+      />
+
+      <div className="flex flex-col gap-2">
+        {roster.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            {roster.map(g => (
+              <div
+                key={g.user_id}
+                className="flex items-center gap-2 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2"
+              >
+                <Avatar
+                  src={avatarUrl(g.avatar_path) ?? undefined}
+                  alt={g.handle}
+                  initials={g.handle.slice(0, 2).toUpperCase()}
+                  size="sm"
+                />
+                <span className="flex-1 min-w-0 font-body text-sm text-gray-200 truncate">
+                  @{g.handle}
+                </span>
+                {/* Said so themselves, or was put down by an organiser. Shown
+                    because the two are worth telling apart when chasing a
+                    number: one of them has been asked and one has not. */}
+                {g.added_by != null && (
+                  <span className="font-body text-xs text-gray-500 shrink-0">added</span>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  color="danger"
+                  aria-label={`Remove @${g.handle}`}
+                  disabled={rosterBusy}
+                  onClick={() => void dropGoer(g)}
+                >
+                  <TrashBinMinimalistic className="w-4 h-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-end gap-1.5">
+          <div className="flex-1 min-w-0">
+            <Input
+              id="pack-participant-handle"
+              label={roster.length > 0 ? 'Add someone else coming' : 'Add someone coming'}
+              placeholder="@username"
+              value={goer}
+              disabled={rosterBusy}
+              onChange={e => { setGoer(e.target.value); setRosterError(null); }}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void signUp(); } }}
+            />
+          </div>
+          <Button size="sm" disabled={rosterBusy || !goer.trim()} onClick={() => void signUp()}>
+            Add
+          </Button>
+        </div>
+
+        {rosterError && (
+          <Callout flavour="bad" onDismiss={() => setRosterError(null)}>{rosterError}</Callout>
+        )}
+
+        <p className="font-body text-xs text-gray-500">
+          {pack.status === 'published'
+            ? `Readers sign themselves up from the event's page. Being on this list
+               changes nothing about what someone can edit, and only people who can
+               edit this event can see it.`
+            : `Nobody can sign up until this is published — you can still put down
+               anyone who has already said yes. Only people who can edit this event
+               see the list.`}
         </p>
       </div>
 
