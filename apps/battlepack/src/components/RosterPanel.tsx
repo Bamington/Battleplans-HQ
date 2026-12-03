@@ -17,7 +17,9 @@ import { useEffect, useState } from 'react';
 import {
   Avatar, Button, Callout, Input, PanelSection, Select, TrashBinMinimalistic, avatarUrl,
 } from '@battleplans/ui';
-import { listParticipants, addParticipant, leavePack, setParticipantChoice } from '../lib/packs';
+import {
+  listParticipants, addParticipant, leavePack, setParticipantChoice, setParticipantWaitlisted,
+} from '../lib/packs';
 import type { Choice, Faction, Pack, Participant, Team } from '../lib/packs';
 
 /** The roster and its three writes, injectable so the gallery can drive it from memory. */
@@ -27,6 +29,8 @@ export interface RosterOps {
   remove:    (packId: string, userId: string) => Promise<void>;
   /** Place somebody: their faction and team, both set at once. */
   setChoice: (packId: string, userId: string, choice: Choice) => Promise<void>;
+  /** Move somebody onto or off the waitlist. */
+  setWaitlisted: (packId: string, userId: string, waiting: boolean) => Promise<void>;
 }
 
 export const LIVE_ROSTER_OPS: RosterOps = {
@@ -37,6 +41,7 @@ export const LIVE_ROSTER_OPS: RosterOps = {
   // for an organiser to call.
   remove:    leavePack,
   setChoice: setParticipantChoice,
+  setWaitlisted: setParticipantWaitlisted,
 };
 
 export interface RosterPanelProps {
@@ -121,24 +126,20 @@ const RosterPanel = ({
       ...patch,
     }));
 
+  /** Move somebody between going and the waitlist. Up ignores the cap. */
+  const moveWaitlist = (who: Participant, waiting: boolean) =>
+    runRosterChange(() => rosterOps.setWaitlisted(pack.id, who.user_id, waiting));
+
   const asksFaction = factions.length > 0;
   const asksTeam    = pack.team_mode !== 'none' && teams.length > 0;
 
-  return (
-    <>
-      <PanelSection
-        title="Who is coming"
-        action={
-          rosterState === 'saving' ? 'Saving…'
-          : rosterState === 'error' ? 'Not saved'
-          : roster.length > 0 ? `${roster.length} going` : ''
-        }
-      />
+  // The roster arrives going-first, waitlist after, each in its own order.
+  const goingList   = roster.filter(g => !g.waitlisted);
+  const waitingList = roster.filter(g => g.waitlisted);
+  const cap = pack.player_cap;
 
-      <div className="flex flex-col gap-2">
-        {roster.length > 0 && (
-          <div className="flex flex-col gap-1.5">
-            {roster.map(g => (
+  /** One person's row: name, the two pickers, and the move across. */
+  const renderRow = (g: Participant) => (
               <div
                 key={g.user_id}
                 className="flex flex-col gap-2 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2"
@@ -207,8 +208,53 @@ const RosterPanel = ({
                     )}
                   </div>
                 )}
+                {/* The move across. Shown only once there is a waitlist to
+                    move between — a cap, or somebody already waiting — so an
+                    uncapped event keeps its plain rows. Up ignores the cap:
+                    the organiser is who it is for. */}
+                {(cap != null || waitingList.length > 0) && (
+                  <button
+                    type="button"
+                    disabled={rosterBusy}
+                    onClick={() => void moveWaitlist(g, !g.waitlisted)}
+                    className="self-start font-body text-xs text-gray-400 hover:text-white underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
+                  >
+                    {g.waitlisted ? 'Move up to going' : 'Move to the waitlist'}
+                  </button>
+                )}
               </div>
-            ))}
+  );
+
+  return (
+    <>
+      <PanelSection
+        title="Who is coming"
+        action={
+          rosterState === 'saving' ? 'Saving…'
+          : rosterState === 'error' ? 'Not saved'
+          : goingList.length > 0 || cap != null
+            ? `${goingList.length}${cap != null ? `/${cap}` : ''} going`
+            : ''
+        }
+      />
+
+      <div className="flex flex-col gap-2">
+        {goingList.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            {goingList.map(renderRow)}
+          </div>
+        )}
+
+        {/* The waitlist, in the order it moves up. Headed even when the going
+            list is empty, because a waitlist with nobody going is the odd
+            state the organiser should see named: the cap is lower than it
+            ought to be, or everyone going has left. */}
+        {waitingList.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <p className="font-body text-xs uppercase tracking-[1.2px] text-amber-400 pt-1">
+              Waitlist · {waitingList.length}
+            </p>
+            {waitingList.map(renderRow)}
           </div>
         )}
 
@@ -243,6 +289,9 @@ const RosterPanel = ({
             : `Nobody can sign up until this is published — you can still put down
                anyone who has already said yes. Only people who can edit this event
                see the list.`}
+          {cap != null
+            ? ` Anyone you add goes straight to going, even past the ${cap} ${cap === 1 ? 'place' : 'places'}; readers past it join the waitlist and move up by themselves when a place opens.`
+            : ''}
         </p>
       </div>
     </>

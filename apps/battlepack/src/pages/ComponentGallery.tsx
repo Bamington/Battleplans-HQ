@@ -166,7 +166,7 @@ const EventBasicsFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null,
+    registration_mode: 'none', address_override: null, player_cap: null,
   });
   const [log, setLog] = useState<string[]>([]);
 
@@ -306,7 +306,7 @@ const RoundsBreaksFormDemo = () => {
     days_of_week: [], week_of_month: null, until_date: null,
     round_length_weeks: roundWeeks, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null,
+    registration_mode: 'none', address_override: null, player_cap: null,
   };
 
   const [items, setItems] = useState<ScheduleItem[]>([
@@ -583,7 +583,7 @@ const TeamsFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: mode, signup_locked: locked, teams_public: open,
-    registration_mode: 'none', address_override: null,
+    registration_mode: 'none', address_override: null, player_cap: null,
   };
 
   const ops: TeamOps = {
@@ -734,7 +734,7 @@ const SectionFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null,
+    registration_mode: 'none', address_override: null, player_cap: null,
   };
 
   const [which, setWhich] = useState('faq');
@@ -829,7 +829,7 @@ const DEMO_PACK: Pack = {
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
   days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null,
+    registration_mode: 'none', address_override: null, player_cap: null,
 };
 
 /**
@@ -1136,7 +1136,7 @@ const demoPack = (over: Partial<Pack>): Pack => ({
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
   days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
   team_mode: 'none', signup_locked: false, teams_public: false,
-  registration_mode: 'none', address_override: null,
+  registration_mode: 'none', address_override: null, player_cap: null,
   ...over,
 });
 
@@ -1201,7 +1201,7 @@ const HostLocationFormDemo = () => {
  * up the roster, and the document says what the button will do.
  */
 const RegistrationFormDemo = () => {
-  const [pack, setPack] = useState<Pack>(demoPack({ registration_mode: 'link', team_mode: 'organiser' }));
+  const [pack, setPack] = useState<Pack>(demoPack({ registration_mode: 'link', team_mode: 'organiser', player_cap: 3 }));
   const [row, setRow] = useState<PackCategoryRow>({
     pack_id: 'demo', category_key: 'registration', hidden: false, sort_order: null,
     content: { body: 'Register by Friday so we can sort the tables.', url: 'https://www.bestcoastpairings.com/' },
@@ -1210,10 +1210,13 @@ const RegistrationFormDemo = () => {
     setRow(r => ({ ...r, content }));
   };
 
+  // Three going and one waiting against a cap of three, so the waitlist has
+  // something to show and "Move up" something to do.
   const [roster, setRoster] = useState<Participant[]>([
-    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null },
-    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null },
-    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null },
+    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null },
+    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null },
+    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null },
+    { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z' },
   ]);
   // In a ref as well as state: the panel writes and immediately re-reads, and
   // ops built in one render would otherwise close over that render's list.
@@ -1226,10 +1229,11 @@ const RegistrationFormDemo = () => {
       const name = handle.trim().replace(/^@/, '');
       if (name.toLowerCase() === 'nobody') throw new Error('No user with that username.');
       if (rosterRef.current.some(g => g.handle.toLowerCase() === name.toLowerCase())) return;
+      // The organiser's add goes straight to going, cap or no cap.
       putRoster([...rosterRef.current, {
         user_id: `u-${name}`, handle: name, avatar_path: null,
         joined_at: new Date().toISOString(), added_by: 'u1',
-        faction_id: null, faction_name: null, team_id: null,
+        faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null,
       }]);
     },
     remove: async (_packId, userId) => {
@@ -1238,6 +1242,13 @@ const RegistrationFormDemo = () => {
     setChoice: async (_packId, userId, choice: Choice) => {
       putRoster(rosterRef.current.map(g => (g.user_id === userId
         ? { ...g, ...choice, faction_name: DEMO_FACTIONS.find(x => x.id === choice.faction_id)?.name ?? null }
+        : g)));
+    },
+    // Down stamps the time so the order holds; up clears it. No automatic
+    // promotion here — that is the database's trigger, not the panel's.
+    setWaitlisted: async (_packId, userId, waiting) => {
+      putRoster(rosterRef.current.map(g => (g.user_id === userId
+        ? { ...g, waitlisted: waiting, waitlisted_at: waiting ? new Date().toISOString() : null }
         : g)));
     },
   }), []);
@@ -1267,6 +1278,7 @@ const RegistrationFormDemo = () => {
               if (typeof patch.registration_mode === 'string') {
                 setPack(p => ({ ...p, registration_mode: patch.registration_mode as RegistrationMode }));
               }
+              if ('player_cap' in patch) setPack(p => ({ ...p, player_cap: typeof patch.player_cap === 'number' ? patch.player_cap : null }));
             }}
             save={save}
             rosterOps={rosterOps}
@@ -1278,7 +1290,8 @@ const RegistrationFormDemo = () => {
           </p>
           {categoryBody({
             category: registration, pack, rows, segments: DEMO_SEGMENTS, schedule: [], teams,
-            going: roster.length,
+            going:   roster.filter(g => !g.waitlisted).length,
+            waiting: roster.filter(g =>  g.waitlisted).length,
           })}
         </div>
       </div>
@@ -1288,10 +1301,14 @@ const RegistrationFormDemo = () => {
         back. Link out is the old section — a blurb and a link the document
         renders as a preview. On BattlePack drops the link (it would point away
         from the button), brings up Who is coming with the faction and team
-        pickers, and the public page grows the I'm going button. The roster is
-        the organiser's override: it ignores the lock and the capacity, because
-        the person running the event is who those limits are there to serve.
-        Try adding <code>@nobody</code> for the database's own refusal.
+        pickers, and the document shows the I'm going row exactly as a reader
+        will get it — a preview, not a button. Places is the cap: past it,
+        readers join a waitlist that moves up by itself when a place opens,
+        while the organiser's own adds go straight to going. The roster is the
+        organiser's override everywhere: it ignores the lock, the team places
+        and the cap, because the person running the event is who those limits
+        are there to serve. Try adding <code>@nobody</code> for the database's
+        own refusal.
       </GalleryNote>
     </div>
   );
@@ -1359,7 +1376,7 @@ const PublishPanelDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'organiser', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null,
+    registration_mode: 'none', address_override: null, player_cap: null,
   });
   const [blocked, setBlocked] = useState(true);
 
@@ -1437,7 +1454,7 @@ const AddToCalendarDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null,
+    registration_mode: 'none', address_override: null, player_cap: null,
   };
   const venue: LocationOption = { id: 'v1', name: 'The Gaming Arena', address: '12 Dice Lane, Leeds' };
   const schedule: ScheduleItem[] = [
