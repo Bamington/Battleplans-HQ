@@ -45,7 +45,7 @@ import {
   syncLeagueDates, moveSegment, listTeams, listFactions, listParticipants,
 } from '../lib/packs';
 import AddCategoryModal from '../components/AddCategoryModal';
-import { categoryBody, formatDate, formatTime, keyInfoRows as keyInfoRowsShared } from '../components/packBody';
+import { categoryBody, formatDate, formatTime, keyInfoRows as keyInfoRowsShared, signupRow } from '../components/packBody';
 import { describeRecurrence } from '../lib/recurrence';
 // Still needed here, by hasContent() rather than by the document rendering.
 import { readChecklist } from '../components/forms/ChecklistSectionForm';
@@ -194,6 +194,7 @@ export default function PackEditor() {
    * exactly as the public page does.
    */
   const [going,    setGoing]    = useState<number>(0);
+  const [waiting,  setWaiting]  = useState<number>(0);
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState<string | null>(null);
   // Separate from `error`: a failed save should surface in the panel, not
@@ -240,7 +241,8 @@ export default function PackEditor() {
         if (cancelled) return;
         if (!p) { setError('That pack does not exist, or you cannot open it.'); return; }
         setPack(p); setRows(r); setSchedule(s); setGames(g); setVenues(l); setSegments(sg); setTeams(t);
-        setGoing(pt.length);
+        setGoing(pt.filter(x => !x.waitlisted).length);
+        setWaiting(pt.filter(x => x.waitlisted).length);
         // After the pack, because it needs the game. Best-effort: a roster
         // without faction pickers is a lesser screen, not a broken one.
         if (p.game_id) listFactions(p.game_id).then(f => { if (!cancelled) setFactions(f); }).catch(() => {});
@@ -268,7 +270,8 @@ export default function PackEditor() {
     setSchedule(s);
     setSegments(sg);
     setTeams(t);
-    setGoing(pt.length);
+    setGoing(pt.filter(x => !x.waitlisted).length);
+    setWaiting(pt.filter(x => x.waitlisted).length);
   }, [packId]);
 
   const categories = useMemo(
@@ -686,7 +689,7 @@ export default function PackEditor() {
    *  page at /:slug, so the organiser and the attendee see one document. */
   const bodyFor = (c: typeof categories[number]) =>
     categoryBody({
-      category: c, pack, rows, segments, schedule, teams, going,
+      category: c, pack, rows, segments, schedule, teams, going, waiting,
       editing: {
         onSelectSegment: id => { setFocusSegment({ id }); selectCategory('rounds-breaks'); },
         onMoveSegment: (from, to) => { void moveSegmentChecked(from, to); },
@@ -734,6 +737,13 @@ export default function PackEditor() {
       // in, so it has no registry entry to pair against.
       if (group.length === 1 && group[0].key === 'event-basics') {
         const info = keyInfoRows();
+        // The public page's "I'm going" row, drawn as a preview so the
+        // organiser sees what a reader gets. Same gate as the public page:
+        // sign-ups taken here, and the event not already over.
+        const isPast = !!pack.starts_on && pack.starts_on < new Date().toISOString().slice(0, 10);
+        const signupPreview = pack.registration_mode === 'battlepack' && !isPast
+          ? signupRow({ state: 'none', going, waiting, cap: pack.player_cap })
+          : null;
         return (
           <DocumentRow key="about+key-info">
             <div className="flex-1 min-w-0">{sections}</div>
@@ -748,8 +758,8 @@ export default function PackEditor() {
                 active={activeKey === 'host-location'}
                 onSelect={() => selectCategory('host-location')}
               >
-                {info.length
-                  ? <KeyInfoCard rows={info} />
+                {info.length || signupPreview
+                  ? <KeyInfoCard rows={info} footer={signupPreview} />
                   : <EmptySection hint="Set the venue in Host & Location, and the dates and format in Event Basics." />}
               </DocumentSection>
             </div>

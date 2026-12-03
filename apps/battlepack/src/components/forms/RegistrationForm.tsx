@@ -19,6 +19,7 @@
  * until it has one.
  */
 
+import { useEffect, useState } from 'react';
 import { Callout, Input, PanelSection, PickerTile, RichTextEditor } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import { CATEGORY_BY_KEY } from '../../registry/categories';
@@ -49,6 +50,17 @@ const RegistrationForm = ({
   const stored: SectionValue = { body: content?.body ?? '', url: content?.url ?? '' };
 
   const mode = pack.registration_mode;
+
+  // The cap, held locally while it is typed and committed on blur like every
+  // single-line field in the editor. Blank is no limit.
+  const [capText, setCapText] = useState(pack.player_cap != null ? String(pack.player_cap) : '');
+  useEffect(() => { setCapText(pack.player_cap != null ? String(pack.player_cap) : ''); }, [pack.player_cap]);
+  const commitCap = () => {
+    const n = parseInt(capText, 10);
+    const next = Number.isFinite(n) && n > 0 ? n : null;
+    if (next !== pack.player_cap) onChange({ player_cap: next });
+    else setCapText(next != null ? String(next) : '');
+  };
 
   const { value, setValue, state } = useDebouncedSave<SectionValue>(stored, async next => {
     // A section is empty only when BOTH fields are — otherwise a link with no
@@ -118,12 +130,30 @@ const RegistrationForm = ({
         )}
 
         {mode === 'battlepack' && (
-          <p className="font-body text-xs text-gray-500">
-            Readers get an <strong className="text-gray-300">I'm going</strong> button
-            under Key Info and in this section.
-            {factions.length > 0 ? ' They are asked what they are bringing.' : ''}
-            {pack.team_mode === 'player' ? ' They pick a side.' : ''}
-          </p>
+          <>
+            {/* The cap. A number, not a switch and a number: an empty field
+                is the plainest way to say "no limit", and most events have
+                none. Past it, readers join a waitlist that moves up by
+                itself — the organiser is never refused, see RosterPanel. */}
+            <Input
+              label="Places"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              placeholder="No limit"
+              helperText="How many can be going. Once the places are taken, readers join a waitlist and move up automatically when someone drops out."
+              value={capText}
+              onChange={e => setCapText(e.target.value)}
+              onBlur={commitCap}
+              onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+            />
+            <p className="font-body text-xs text-gray-500">
+              Readers get an <strong className="text-gray-300">I'm going</strong> button
+              under Key Info and in this section — the document shows it as they will see it.
+              {factions.length > 0 ? ' They are asked what they are bringing.' : ''}
+              {pack.team_mode === 'player' ? ' They pick a side.' : ''}
+            </p>
+          </>
         )}
       </PanelSection>
 
