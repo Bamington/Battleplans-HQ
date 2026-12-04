@@ -27,7 +27,7 @@ import { readFaq } from './forms/FaqSectionForm';
 import { readScheduleNotes } from './forms/RoundsBreaksForm';
 import { readTitledList } from './forms/TitledListForm';
 import {
-  groupBySegment, outcomeLabel, schemeTiebreakers, scoringRounds, standings, teamStandings, TIEBREAKERS, tiebreakValue, timeSchedule,
+  byTable, groupBySegment, outcomeLabel, schemeTiebreakers, scoringRounds, standings, teamStandings, TIEBREAKERS, tiebreakValue, timeSchedule,
 } from '../lib/packs';
 import type {
   LocationOption, MatchLike, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment, ScoreStatus, Team, Tiebreaker,
@@ -491,7 +491,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
     // they want. A pending match shows no result; a confirmed one shows
     // both sides' outcomes and, when recorded, the game points.
     const byRound = matches
-      ? rounds.map(r => ({ round: r, list: matches.filter(m => m.round_id === r.id) })).filter(x => x.list.length > 0).reverse()
+      ? rounds.map(r => ({ round: r, list: matches.filter(m => m.round_id === r.id).sort(byTable) })).filter(x => x.list.length > 0).reverse()
       : [];
     const pairings = byRound.length > 0 && (
       <div className="flex flex-col gap-3">
