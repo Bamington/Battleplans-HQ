@@ -635,8 +635,12 @@ export default function PairingsForm({
                   const b = m.player_b ? byUser.get(m.player_b) : null;
                   const isReported = m.status === 'reported';
                   const tone = isReported ? 'text-amber-400' : m.status === 'confirmed' ? 'text-emerald-400' : 'text-gray-600';
+                  // A player who made the match is one of its two seats.
+                  const arranged = m.created_by != null && (m.created_by === m.player_a || m.created_by === m.player_b);
                   const status = isReported ? `Reported by @${handle(m.reported_by)}`
-                    : m.status === 'confirmed' ? 'Confirmed' : 'Not played yet';
+                    : m.status === 'confirmed' ? 'Confirmed'
+                    : arranged ? `Arranged by @${handle(m.created_by)} — not played yet`
+                    : 'Not played yet';
                   return (
                     <li key={m.id} className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 flex flex-col gap-2">
                       <div className="flex items-center gap-2">

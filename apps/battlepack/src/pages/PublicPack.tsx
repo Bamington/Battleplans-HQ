@@ -35,10 +35,10 @@ import {
   bannerUrl, getPublicPack, rememberCalendarAdd,
   joinPack, leavePack, myParticipation, setMyChoice,
   listScores, reportScore, scoringRounds,
-  listMatches, reportMatch, outcomeLabel,
+  listMatches, reportMatch, outcomeLabel, arrangeMatch, listOpponents,
 } from '../lib/packs';
 import { packCalendarEvents } from '../lib/calendar';
-import type { Choice, Match, MyParticipation, PublicPack as PublicPackData, Score } from '../lib/packs';
+import type { Choice, Match, MyParticipation, Opponent, PublicPack as PublicPackData, Score } from '../lib/packs';
 
 
 /** What an unresolvable slug says, by why it did not resolve. */
@@ -116,7 +116,16 @@ export default function PublicPack() {
    * organiser has switched the pairings on.
    */
   const [myMatches, setMyMatches] = useState<Match[]>([]);
+  /** Every match on the event, so the arrange row can skip people already playing a round. */
+  const [allMatches, setAllMatches] = useState<Match[]>([]);
   const [handles, setHandles] = useState<Record<string, string>>({});
+  /**
+   * Arranging a match, when the organiser lets players do that: who may be
+   * played, and the round and opponent picked so far.
+   */
+  const [opponents, setOpponents] = useState<Opponent[]>([]);
+  const [arrangeRound, setArrangeRound] = useState('');
+  const [arrangeOpp, setArrangeOpp] = useState('');
   /** The signed-in reader's id, so a match can be read from their side. */
   const [myId, setMyId] = useState<string | null>(null);
   const [matchDrafts, setMatchDrafts] = useState<Record<string, string>>({});
@@ -136,6 +145,14 @@ export default function PublicPack() {
   }, [packId, mine]);
 
   const scoresMatches = data?.pack?.scoring_scheme != null;
+  const arranges = scoresMatches && data?.pack?.matches_arranged === true && mine != null && !mine.waitlisted;
+  useEffect(() => {
+    if (!arranges) { setOpponents([]); return; }
+    let stale = false;
+    listOpponents(canonicalSlug).then(o => { if (!stale) setOpponents(o); }).catch(() => {});
+    return () => { stale = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arranges, canonicalSlug, mine]);
   useEffect(() => {
     if (!packId || !mine || !scoresMatches) { setMyMatches([]); return; }
     void loadMyMatches(packId).catch(() => {});
@@ -145,6 +162,7 @@ export default function PublicPack() {
   /** Read the matches, keep the ones this reader is in, and name the opponents. */
   async function loadMyMatches(id: string) {
     const all = await listMatches(id);
+    setAllMatches(all);
     const { data: { user } } = await supabase.auth.getUser();
     const me = user?.id;
     setMyId(me ?? null);
@@ -194,6 +212,23 @@ export default function PublicPack() {
       setData(await getPublicPack(canonicalSlug));
     } catch (e) {
       setScoreError(e instanceof Error ? e.message : 'Could not save your score.');
+    } finally {
+      setScoreBusy(false);
+    }
+  }
+
+  /** The reader put a match on the board: them against the opponent picked, in the round picked. */
+  async function arrange() {
+    if (!packId || !arrangeRound || !arrangeOpp) return;
+    setScoreBusy(true);
+    setScoreError(null);
+    try {
+      await arrangeMatch(canonicalSlug, arrangeRound, arrangeOpp);
+      setArrangeOpp('');
+      await loadMyMatches(packId);
+      setData(await getPublicPack(canonicalSlug));
+    } catch (e) {
+      setScoreError(e instanceof Error ? e.message : 'Could not add the match.');
     } finally {
       setScoreBusy(false);
     }
@@ -438,6 +473,20 @@ export default function PublicPack() {
    * disagreement is settled with the organiser, not here.
    */
   const scheme = pack.scoring_scheme;
+  /**
+   * Rounds the reader has no match in yet — where they may arrange one. The
+   * round whose dates hold today is offered first, so a league player lands
+   * on this fortnight.
+   */
+  const roundOfMatch = (m: Match) => m.segment_id ?? m.item_id;
+  const today = new Date().toISOString().slice(0, 10);
+  const currentRoundId = segments.find(s => s.starts_on != null && s.starts_on <= today && (s.ends_on ?? s.starts_on) >= today)?.id ?? null;
+  const freeRounds = arranges ? rounds.filter(r => !myMatches.some(m => roundOfMatch(m) === r.id)) : [];
+  const arrangeRoundId = freeRounds.some(r => r.id === arrangeRound) ? arrangeRound
+    : freeRounds.some(r => r.id === currentRoundId) ? currentRoundId! : freeRounds[0]?.id ?? '';
+  // People already at a table in the chosen round cannot be picked.
+  const busyInRound = new Set(allMatches.filter(m => roundOfMatch(m) === arrangeRoundId).flatMap(m => [m.player_a, m.player_b]));
+  const freeOpponents = opponents.filter(o => !busyInRound.has(o.user_id));
   const matchBox = scheme && mine && !mine.waitlisted && rounds.length > 0 ? (
     <div className="bg-gray-900 border border-gray-800 rounded-lg px-4 py-3 flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3">
@@ -446,7 +495,7 @@ export default function PublicPack() {
       </div>
       {scoreError && <Callout flavour="bad" onDismiss={() => setScoreError(null)}>{scoreError}</Callout>}
       {myMatches.length === 0 ? (
-        <p className="font-body text-sm text-gray-500">You have not been paired yet.</p>
+        <p className="font-body text-sm text-gray-500">{arranges ? 'No matches yet. Played somebody? Put it on the board below.' : 'You have not been paired yet.'}</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {rounds.flatMap(r => myMatches.filter(m => (m.segment_id ?? m.item_id) === r.id).map(m => {
@@ -540,6 +589,41 @@ export default function PublicPack() {
             );
           }))}
         </ul>
+      )}
+      {arranges && freeRounds.length > 0 && (
+        <div className="flex flex-col gap-1.5 pt-2 border-t border-gray-800">
+          <span className="font-body text-sm font-medium text-white">Arrange a match</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="w-32">
+              <Select
+                size="sm"
+                aria-label="Round"
+                value={arrangeRoundId}
+                disabled={scoreBusy}
+                onChange={e => { setArrangeRound(e.target.value); setArrangeOpp(''); }}
+                options={freeRounds.map(r => ({ value: r.id, label: r.label }))}
+              />
+            </div>
+            <span className="font-body text-xs text-gray-500">vs</span>
+            <div className="flex-1 min-w-[10rem]">
+              <Select
+                size="sm"
+                aria-label="Opponent"
+                value={arrangeOpp}
+                disabled={scoreBusy || freeOpponents.length === 0}
+                onChange={e => setArrangeOpp(e.target.value)}
+                options={[
+                  { value: '', label: freeOpponents.length === 0 ? 'Nobody is free this round' : 'Opponent…' },
+                  ...freeOpponents.map(o => ({ value: o.user_id, label: `@${o.handle}` })),
+                ]}
+              />
+            </div>
+            <Button size="sm" disabled={scoreBusy || !arrangeRoundId || !arrangeOpp} onClick={() => void arrange()}>Add</Button>
+          </div>
+          <p className="font-body text-xs text-gray-500">
+            Put the match on the board, then report the result above. The organiser confirms it, and only they can remove it.
+          </p>
+        </div>
       )}
     </div>
   ) : null;

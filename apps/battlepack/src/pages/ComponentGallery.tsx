@@ -171,7 +171,7 @@ const EventBasicsFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
   });
   const [log, setLog] = useState<string[]>([]);
 
@@ -311,7 +311,7 @@ const RoundsBreaksFormDemo = () => {
     days_of_week: [], week_of_month: null, until_date: null,
     round_length_weeks: roundWeeks, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
   };
 
   const [items, setItems] = useState<ScheduleItem[]>([
@@ -588,7 +588,7 @@ const TeamsFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: mode, signup_locked: locked, teams_public: open,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
   };
 
   const ops: TeamOps = {
@@ -739,7 +739,7 @@ const SectionFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
   };
 
   const [which, setWhich] = useState('faq');
@@ -834,7 +834,7 @@ const DEMO_PACK: Pack = {
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
   days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
 };
 
 /**
@@ -1141,7 +1141,7 @@ const demoPack = (over: Partial<Pack>): Pack => ({
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
   days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
   team_mode: 'none', signup_locked: false, teams_public: false,
-  registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, scoring_scheme: null,
+  registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
   ...over,
 });
 
@@ -1281,6 +1281,7 @@ const ScoringFormDemo = () => {
             categoryKey="scoring"
             onChange={patch => {
               if (typeof patch.scores_public === 'boolean') setPack(p => ({ ...p, scores_public: patch.scores_public as boolean }));
+              if (typeof patch.matches_arranged === 'boolean') setPack(p => ({ ...p, matches_arranged: patch.matches_arranged as boolean }));
             }}
             reload={async () => {}}
             ops={ops}
@@ -1348,9 +1349,9 @@ const PairingsFormDemo = () => {
     { user_id: 'u6', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z' },
   ];
   const [matches, setMatches] = useState<Match[]>([
-    { id: 'm1', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '1', player_a: 'u2', player_b: 'u3', outcome_a: 'win', outcome_b: 'loss', game_points_a: 14, game_points_b: 9, status: 'confirmed', reported_by: null, confirmed_at: '2026-06-13T12:00:00Z' },
-    { id: 'm2', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '2', player_a: 'u4', player_b: 'u5', outcome_a: 'draw', outcome_b: 'draw', game_points_a: 11, game_points_b: 11, status: 'reported', reported_by: 'u4', confirmed_at: null },
-    { id: 'm3', pack_id: 'demo', segment_id: null, item_id: 'it-3', table_label: '1', player_a: 'u2', player_b: 'u4', outcome_a: null, outcome_b: null, game_points_a: null, game_points_b: null, status: 'pending', reported_by: null, confirmed_at: null },
+    { id: 'm1', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '1', player_a: 'u2', player_b: 'u3', outcome_a: 'win', outcome_b: 'loss', game_points_a: 14, game_points_b: 9, status: 'confirmed', reported_by: null, confirmed_at: '2026-06-13T12:00:00Z', created_by: null },
+    { id: 'm2', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '2', player_a: 'u4', player_b: 'u5', outcome_a: 'draw', outcome_b: 'draw', game_points_a: 11, game_points_b: 11, status: 'reported', reported_by: 'u4', confirmed_at: null, created_by: null },
+    { id: 'm3', pack_id: 'demo', segment_id: null, item_id: 'it-3', table_label: '1', player_a: 'u2', player_b: 'u4', outcome_a: null, outcome_b: null, game_points_a: null, game_points_b: null, status: 'pending', reported_by: null, confirmed_at: null, created_by: 'u2' },
   ]);
   const matchesRef = useRef(matches);
   const putMatches = (next: Match[]) => { matchesRef.current = next; setMatches(next); };
@@ -1373,6 +1374,7 @@ const PairingsFormDemo = () => {
         status: outcome ? 'confirmed' : 'pending',
         reported_by: outcome ? existing?.reported_by ?? null : null,
         confirmed_at: outcome ? new Date().toISOString() : null,
+        created_by: existing?.created_by ?? null,
       };
       putMatches([...matchesRef.current.filter(m => m.id !== id), row]);
       if (!input.matchId) setNextId(n => n + 1);
@@ -1391,6 +1393,7 @@ const PairingsFormDemo = () => {
         game_points_a: pr.b == null ? scheme.bye.game_points : null, game_points_b: null,
         status: pr.b == null ? 'confirmed' : 'pending', reported_by: null,
         confirmed_at: pr.b == null ? new Date().toISOString() : null,
+        created_by: null,
       }));
       putMatches([...matchesRef.current.filter(m => m.item_id !== roundId), ...made]);
       setNextId(n => n + pairs.length);
@@ -1662,7 +1665,7 @@ const PublishPanelDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'organiser', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
   });
   const [blocked, setBlocked] = useState(true);
 
@@ -1740,7 +1743,7 @@ const AddToCalendarDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
   };
   const venue: LocationOption = { id: 'v1', name: 'The Gaming Arena', address: '12 Dice Lane, Leeds' };
   const schedule: ScheduleItem[] = [
