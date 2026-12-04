@@ -40,7 +40,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import {
   Bookmark, Clipboard, FileText, Folder, InfoCircle, ListCheck, MapPin,
-  Notebook, QuestionCircle, Star, UserPlusRounded, UsersGroupRounded,
+  Notebook, QuestionCircle, Star, Trophy, UserPlusRounded, UsersGroupRounded,
 } from '@battleplans/ui';
 import type {
   Faction, GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, ScheduleItem, ScheduleSegment, Team,
@@ -54,6 +54,8 @@ import HostLocationForm from '../components/forms/HostLocationForm';
 import RegistrationForm from '../components/forms/RegistrationForm';
 import RoundsBreaksForm from '../components/forms/RoundsBreaksForm';
 import TeamsForm from '../components/forms/TeamsForm';
+import ScoringForm from '../components/forms/ScoringForm';
+import { scoringRounds } from '../lib/packs';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -66,7 +68,7 @@ import TeamsForm from '../components/forms/TeamsForm';
  * entry naming its own tab settles it: clicking a category switches the centre
  * tab if it needs to, then scrolls.
  */
-export type CategoryTab = 'format' | 'registration' | 'faq';
+export type CategoryTab = 'format' | 'registration' | 'results' | 'faq';
 
 /**
  * Where a category's content lives. Categories differ enough that one storage
@@ -244,6 +246,9 @@ export interface CategoryDefinition {
 export const CATEGORY_TABS: { id: CategoryTab; label: string; icon: ReactNode }[] = [
   { id: 'format',       label: 'Event Format', icon: <InfoCircle className="w-4 h-4" /> },
   { id: 'registration', label: 'Registration & Schedule', icon: <UserPlusRounded className="w-4 h-4" /> },
+  // Only ever present when the Scoring category is: tabs with nothing under
+  // them are dropped by both renderers.
+  { id: 'results',      label: 'Results',       icon: <Trophy className="w-4 h-4" /> },
   { id: 'faq',          label: 'FAQ',           icon: <Notebook className="w-4 h-4" /> },
 ];
 
@@ -467,6 +472,27 @@ export const CATEGORY_REGISTRY: CategoryDefinition[] = [
     Form: FaqSectionForm,
     formHint: "The questions you answer over and over in the group chat. Write them here once.",
     placeholder: "e.g. Can I proxy? Yes, as long as it is clearly the right size.",
+  },
+  {
+    key: 'scoring',
+    label: 'Scoring',
+    documentLabel: 'Standings',
+    // Its own tab. Results are read after the event, by people who already
+    // know how to register and when round one was.
+    tab: 'results',
+    requirement: 'optional',
+    gameId: null,
+    // The switch is a column on the pack; the scores are rows in
+    // battlepack_scores, which the form writes and then reloads.
+    storage: 'core',
+    order: 95,
+    icon: <Trophy className="w-6 h-6" />,
+    Form: ScoringForm,
+    formHint: "Points per player per round. Players can report their own from the event page; nothing counts until you confirm it.",
+    // Scoring is complete when there is something to score. An event with no
+    // rounds in its schedule has nowhere to put a number, and the badge says
+    // so rather than letting the category sit green and empty.
+    isComplete: ({ pack, segments, schedule }) => scoringRounds(pack, segments, schedule).length > 0,
   },
 ];
 
