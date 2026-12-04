@@ -1230,11 +1230,11 @@ const ScoringFormDemo = () => {
     { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z' },
   ];
   const [scores, setScores] = useState<Score[]>([
-    { id: 's1', pack_id: 'demo', user_id: 'u2', segment_id: null, item_id: 'it-1', points: 14, status: 'confirmed', confirmed_at: '2026-06-13T12:00:00Z' },
-    { id: 's2', pack_id: 'demo', user_id: 'u3', segment_id: null, item_id: 'it-1', points: 6,  status: 'confirmed', confirmed_at: '2026-06-13T12:00:00Z' },
-    { id: 's3', pack_id: 'demo', user_id: 'u4', segment_id: null, item_id: 'it-1', points: 11, status: 'confirmed', confirmed_at: '2026-06-13T12:00:00Z' },
-    { id: 's4', pack_id: 'demo', user_id: 'u2', segment_id: null, item_id: 'it-3', points: 9,  status: 'confirmed', confirmed_at: '2026-06-13T15:00:00Z' },
-    { id: 's5', pack_id: 'demo', user_id: 'u3', segment_id: null, item_id: 'it-3', points: 17, status: 'reported',  confirmed_at: null },
+    { id: 's1', pack_id: 'demo', user_id: 'u2', segment_id: null, item_id: 'it-1', points: 14, status: 'confirmed', confirmed_at: '2026-06-13T12:00:00Z', match_id: null },
+    { id: 's2', pack_id: 'demo', user_id: 'u3', segment_id: null, item_id: 'it-1', points: 6,  status: 'confirmed', confirmed_at: '2026-06-13T12:00:00Z', match_id: null },
+    { id: 's3', pack_id: 'demo', user_id: 'u4', segment_id: null, item_id: 'it-1', points: 11, status: 'confirmed', confirmed_at: '2026-06-13T12:00:00Z', match_id: null },
+    { id: 's4', pack_id: 'demo', user_id: 'u2', segment_id: null, item_id: 'it-3', points: 9,  status: 'confirmed', confirmed_at: '2026-06-13T15:00:00Z', match_id: null },
+    { id: 's5', pack_id: 'demo', user_id: 'u3', segment_id: null, item_id: 'it-3', points: 17, status: 'reported',  confirmed_at: null, match_id: null },
   ]);
   const scoresRef = useRef(scores);
   const putScores = (next: Score[]) => { scoresRef.current = next; setScores(next); };
@@ -1248,7 +1248,7 @@ const ScoringFormDemo = () => {
       if (points == null) { putScores(rest); return; }
       putScores([...rest, {
         id: `s${nextId}`, pack_id: 'demo', user_id: userId, segment_id: null, item_id: roundId,
-        points, status: 'confirmed', confirmed_at: new Date().toISOString(),
+        points, status: 'confirmed', confirmed_at: new Date().toISOString(), match_id: null,
       }]);
       setNextId(n => n + 1);
     },
@@ -1324,7 +1324,10 @@ const ScoringFormDemo = () => {
  * a confirmed 14–9 win and a result one player reported that nobody has
  * confirmed — amber, with Confirm; round 2 has a pairing with nothing said.
  * The scheme is editable: rename an outcome or change its points and the
- * table re-derives. Switching to Points is what the live form offers too;
+ * table re-derives; reorder the tiebreakers and the columns follow. Round 3
+ * is empty, so "Pair this round" runs the Swiss generator over the standing
+ * the first two rounds produced; round 2 has only a pending match, so it
+ * offers "Re-pair". Switching to Points is what the live form offers too;
  * here it simply empties the matches, where the database would refuse.
  */
 const PairingsFormDemo = () => {
@@ -1376,6 +1379,24 @@ const PairingsFormDemo = () => {
       return id;
     },
     remove: async (_packId, matchId) => putMatches(matchesRef.current.filter(m => m.id !== matchId)),
+    // What battlepack_set_pairings does: the round's matches go, the new
+    // ones land pending — except a bye, which is confirmed on the spot at
+    // what the scheme says a bye scores.
+    pair: async (_packId, roundId, pairs) => {
+      const scheme = pack.scoring_scheme ?? SCHEME_PRESETS[0].scheme;
+      const made: Match[] = pairs.map((pr, i) => ({
+        id: `m${nextId + i}`, pack_id: 'demo', segment_id: null, item_id: roundId,
+        table_label: pr.table, player_a: pr.a, player_b: pr.b,
+        outcome_a: pr.b == null ? scheme.bye.outcome : null, outcome_b: null,
+        game_points_a: pr.b == null ? scheme.bye.game_points : null, game_points_b: null,
+        status: pr.b == null ? 'confirmed' : 'pending', disputed: false, reported_by: null,
+        confirmed_at: pr.b == null ? new Date().toISOString() : null,
+      }));
+      putMatches([...matchesRef.current.filter(m => m.item_id !== roundId), ...made]);
+      setNextId(n => n + pairs.length);
+      return pairs.length;
+    },
+    tables: async () => ['Window table', 'Table 2', 'Table 3'],
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [nextId, pack.scoring_scheme]);
 
@@ -1456,8 +1477,10 @@ const PairingsFormDemo = () => {
       </div>
       <p className="font-body text-xs text-gray-500">
         Pick a round, click a result to confirm it, and the record, totals and strength of schedule move.
-        The amber draw on table 2 is a player's report: Confirm it or click another result. Change a preset
-        or a number in the scheme and the table re-derives. Tick the switch to see the reader's pairings fill in.
+        The amber draw on table 2 is a player's report: Confirm it or click another result. Round 3 is
+        empty — Pair this round seats everyone by standing, nobody against someone they have played, at
+        the venue's tables; round 2 offers Re-pair instead. Reorder the tiebreakers and the columns follow.
+        Tick the switch to see the reader's pairings fill in.
       </p>
     </div>
   );
