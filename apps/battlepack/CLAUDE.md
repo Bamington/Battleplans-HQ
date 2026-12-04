@@ -468,9 +468,11 @@ section.
   Clicking a chip CONFIRMS — there is no separate save. The public page's
   "Your matches" box mirrors it from the reader's side.
 
-## The Swiss generator is a pure function; the database writes a round at once
+## The generators are pure functions; the database writes a round at once
 
-Phase two of the plan (20261205060000, 0.27.0). Four things are decided:
+Phase two of the plan (20261205060000, 0.27.0) built Swiss; phase three
+(0.30.0, no migration) added the round robin beside it. Five things are
+decided:
 
 - **`pairRound()` in [lib/pairings.ts](src/lib/pairings.ts) is PURE and
   TESTED** — ids in, ids out, no imports, a seeded generator (mulberry32) so
@@ -483,6 +485,21 @@ Phase two of the plan (20261205060000, 0.27.0). Four things are decided:
   is the FIRST test file in the monorepo — vitest, `pnpm test` in this app,
   configured by `vitest.config.ts` so the app's Vite plugins stay out of it.
   Anything that changes how a round is paired changes a test first.
+- **`roundRobin()` sits beside it, same file, same tests, same contract:**
+  ids in, a list of rounds out, seeded. It fills EVERY round that has no
+  result on the board (`unplayed` in the form), at once, so that everyone
+  plays everyone, and stops early once every pair has met. Clean slate: the
+  circle method, which guarantees a perfect schedule for any size. Rounds
+  already played: those pairings stand, and the remaining rounds are found
+  by a search over all of them TOGETHER (greedy round by round can corner
+  itself — six players, three rounds in, two triangles left), falling back
+  to counted rematches only when the budget runs out. The bye goes to
+  whoever has had fewest. The form's "Round robin" button is offered when
+  there are two or more unplayed rounds and three or more players, writes
+  one `battlepack_set_pairings` per round in schedule order, and says in a
+  note when the schedule is too short for everyone to meet or longer than
+  the robin needs. It replaces pending pairings in those rounds exactly as
+  Re-pair does — including matches players arranged themselves.
 - **The form builds the field from the matches it holds.** `entrants()` in
   PairingsForm derives points and rank by running the SAME `standings()`
   the document uses over scores reconstructed from confirmed matches, so the

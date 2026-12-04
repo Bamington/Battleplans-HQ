@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mulberry32, naturalOrder, pairRound, suggestedRounds } from './pairings';
+import { mulberry32, naturalOrder, pairRound, roundRobin, suggestedRounds } from './pairings';
 import type { Entrant, Pairing, PriorMatch } from './pairings';
 
 /** n players, all level, ranked in id order. */
@@ -189,6 +189,126 @@ describe('pairRound: later rounds', () => {
       expect(r.rematches).toBe(0);
       history.push(...r.pairings.map(p => ({ a: p.a, b: p.b })));
     }
+  });
+});
+
+describe('roundRobin', () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}`);
+  const key = (a: string, b: string) => [a, b].sort().join('|');
+  /** Every round well formed, and no pair met twice across history and rounds. */
+  const check = (n: number, history: PriorMatch[], r: ReturnType<typeof roundRobin>) => {
+    const e = field(n);
+    const seen = new Map<string, number>();
+    for (const m of history) if (m.b) seen.set(key(m.a, m.b), 1);
+    for (const round of r.rounds) {
+      wellFormed(round, e);
+      for (const p of round) if (p.b) seen.set(key(p.a, p.b), (seen.get(key(p.a, p.b)) ?? 0) + 1);
+    }
+    const repeats = [...seen.values()].reduce((s, v) => s + (v - 1), 0);
+    expect(repeats).toBe(r.rematches);
+    expect(r.complete).toBe(seen.size === (n * (n - 1)) / 2);
+    return seen;
+  };
+
+  it('has an even field meet everyone once in n−1 rounds, no byes', () => {
+    const r = roundRobin(ids(6), [], 5, { seed: 1 });
+    expect(r.rounds.length).toBe(5);
+    expect(r.complete).toBe(true);
+    expect(r.rematches).toBe(0);
+    const seen = check(6, [], r);
+    expect(seen.size).toBe(15);
+    expect(r.rounds.flat().some(p => p.b == null)).toBe(false);
+  });
+
+  it('gives an odd field n rounds and everyone exactly one bye', () => {
+    const r = roundRobin(ids(5), [], 5, { seed: 2 });
+    expect(r.rounds.length).toBe(5);
+    expect(r.complete).toBe(true);
+    check(5, [], r);
+    const byes = r.rounds.map(round => round[round.length - 1]);
+    for (const b of byes) expect(b.b).toBeNull();
+    expect(new Set(byes.map(b => b.a)).size).toBe(5);
+  });
+
+  it('fills only the rounds it is given, and says the robin is not complete', () => {
+    const r = roundRobin(ids(8), [], 3, { seed: 3 });
+    expect(r.rounds.length).toBe(3);
+    expect(r.complete).toBe(false);
+    check(8, [], r);
+  });
+
+  it('stops when everyone has met, leaving spare rounds empty', () => {
+    const r = roundRobin(ids(4), [], 6, { seed: 4 });
+    expect(r.rounds.length).toBe(3);
+    expect(r.complete).toBe(true);
+  });
+
+  it('labels tables from the venue and numbers the rest, bye last with none', () => {
+    const r = roundRobin(ids(5), [], 1, { seed: 5, tables: ['Window'] });
+    expect(r.rounds[0].map(p => p.table)).toEqual(['Window', '2', null]);
+  });
+
+  it('is a function of the seed', () => {
+    expect(roundRobin(ids(7), [], 7, { seed: 9 })).toEqual(roundRobin(ids(7), [], 7, { seed: 9 }));
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 10; seed += 1) seen.add(JSON.stringify(roundRobin(ids(7), [], 1, { seed }).rounds));
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
+  it('schedules around a round already played, without a rematch', () => {
+    const played: PriorMatch[] = [{ a: 'p1', b: 'p2' }, { a: 'p3', b: 'p4' }, { a: 'p5', b: 'p6' }];
+    const r = roundRobin(ids(6), played, 4, { seed: 6 });
+    expect(r.rounds.length).toBe(4);
+    expect(r.rematches).toBe(0);
+    expect(r.complete).toBe(true);
+    expect(check(6, played, r).size).toBe(15);
+  });
+
+  it('does not give the bye to someone who has already had one', () => {
+    const played: PriorMatch[] = [{ a: 'p1', b: 'p2' }, { a: 'p3', b: 'p4' }, { a: 'p5', b: null }];
+    const r = roundRobin(ids(5), played, 4, { seed: 7 });
+    expect(r.rematches).toBe(0);
+    expect(r.complete).toBe(true);
+    const byes = r.rounds.map(round => round[round.length - 1].a);
+    expect([...byes].sort()).toEqual(['p1', 'p2', 'p3', 'p4']);
+  });
+
+  it('backtracks across rounds where greedy would corner itself', () => {
+    // Six players, three rounds played such that the pairs left are two
+    // triangles: no perfect matching remains, so a rematch is forced — but
+    // only one per round, and the result is still well formed.
+    const played: PriorMatch[] = [
+      { a: 'p1', b: 'p4' }, { a: 'p2', b: 'p5' }, { a: 'p3', b: 'p6' },
+      { a: 'p1', b: 'p5' }, { a: 'p2', b: 'p6' }, { a: 'p3', b: 'p4' },
+      { a: 'p1', b: 'p6' }, { a: 'p2', b: 'p4' }, { a: 'p3', b: 'p5' },
+    ];
+    const r = roundRobin(ids(6), played, 2, { seed: 8 });
+    expect(r.rounds.length).toBe(2);
+    expect(r.rematches).toBeGreaterThan(0);
+    check(6, played, r);
+  });
+
+  it('ignores history about people no longer in the field', () => {
+    const r = roundRobin(ids(4), [{ a: 'p1', b: 'gone' }, { a: 'gone', b: null }], 3, { seed: 10 });
+    expect(r.rounds.length).toBe(3);
+    expect(r.complete).toBe(true);
+    expect(r.rematches).toBe(0);
+  });
+
+  it('copes with a field of one, and of none', () => {
+    expect(roundRobin([], [], 3, { seed: 1 })).toEqual({ rounds: [], complete: true, rematches: 0 });
+    expect(roundRobin(['p1'], [], 3, { seed: 1 })).toEqual({ rounds: [], complete: true, rematches: 0 });
+    expect(roundRobin(ids(2), [], 3, { seed: 1 }).rounds).toEqual([[{ a: expect.any(String), b: expect.any(String), table: '1' }]]);
+  });
+
+  it('stays fast on a large clean field, and on a large one with a round played', () => {
+    const big = roundRobin(ids(32), [], 31, { seed: 11 });
+    expect(big.rounds.length).toBe(31);
+    expect(big.complete).toBe(true);
+    const first = roundRobin(ids(16), [], 1, { seed: 12 }).rounds[0].map(p => ({ a: p.a, b: p.b }));
+    const rest = roundRobin(ids(16), first, 14, { seed: 13 });
+    expect(rest.rounds.length).toBe(14);
+    check(16, first, rest);
   });
 });
 
