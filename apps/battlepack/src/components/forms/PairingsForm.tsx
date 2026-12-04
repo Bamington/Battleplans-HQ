@@ -634,9 +634,8 @@ export default function PairingsForm({
                   const a = byUser.get(m.player_a);
                   const b = m.player_b ? byUser.get(m.player_b) : null;
                   const isReported = m.status === 'reported';
-                  const tone = m.disputed ? 'text-red-400' : isReported ? 'text-amber-400' : m.status === 'confirmed' ? 'text-emerald-400' : 'text-gray-600';
-                  const status = m.disputed ? `Disputed — @${handle(m.reported_by)} reported last`
-                    : isReported ? `Reported by @${handle(m.reported_by)}`
+                  const tone = isReported ? 'text-amber-400' : m.status === 'confirmed' ? 'text-emerald-400' : 'text-gray-600';
+                  const status = isReported ? `Reported by @${handle(m.reported_by)}`
                     : m.status === 'confirmed' ? 'Confirmed' : 'Not played yet';
                   return (
                     <li key={m.id} className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 flex flex-col gap-2">

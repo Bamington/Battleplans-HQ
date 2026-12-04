@@ -429,11 +429,14 @@ section.
   board is refused; deleting a match deletes its scores. A player has ONE
   score per round and the match owns it — hand adjustments in a matched round
   are a later layer.
-- **Either player reports, from their side** (`battlepack_report_match`, by
-  slug, going + published, never a bye, never a confirmed match). Stored from
-  A's side. A second report that disagrees sets `disputed`, which the
-  organiser sees and confirmation clears. Chris's call: either player, not
-  both.
+- **Either player reports, from their side, and the FIRST REPORT STANDS**
+  (`battlepack_report_match`, by slug, going + published, never a bye).
+  Stored from A's side. Once a match is `reported` the RPC refuses both
+  players — no second report, no change, no taking back — and only the
+  organiser edits it (`battlepack_set_match`). Chris's call, 2026-12-04:
+  disagreements are settled with the organiser in the room, not on the
+  platform. `battlepack_matches.disputed` is therefore dead (always false)
+  and waits to be dropped once no deployed build reads it.
 - **One switch.** `scores_public` reveals pairings AND standings; a
   participant always reads every match on their event (RLS), and the public
   page names opponents through `public_profiles`. `battlepack_matches_json`
