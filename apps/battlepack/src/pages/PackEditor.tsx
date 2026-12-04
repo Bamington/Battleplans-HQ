@@ -42,7 +42,7 @@ import {
   getPack, getCategoryRows, getSchedule, getSegments, updatePack, hideCategory, showCategory,
   listGames, listMyLocations, publishPack, unpublishPack, bannerUrl,
   listMyClubs, calendarAudienceSize, pendingNotifyCount, updateSegment, addSegment, deleteSegment,
-  syncLeagueDates, moveSegment, listTeams, listFactions, listParticipants, listScores,
+  syncLeagueDates, moveSegment, listTeams, listFactions, listParticipants, listScores, listMatches,
 } from '../lib/packs';
 import AddCategoryModal from '../components/AddCategoryModal';
 import { categoryBody, formatDate, formatTime, keyInfoRows as keyInfoRowsShared, signupRow } from '../components/packBody';
@@ -53,7 +53,7 @@ import { readFaq } from '../components/forms/FaqSectionForm';
 import PublishPanel from '../components/PublishPanel';
 import EventAdminsPanel from '../components/EventAdminsPanel';
 import type {
-  Faction, GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, Participant, ScheduleItem,
+  Faction, GameOption, LocationOption, Match, Pack, PackCategoryRow, PackTimeline, Participant, ScheduleItem,
   ScheduleSegment, Score, Team,
 } from '../lib/packs';
 
@@ -199,6 +199,7 @@ export default function PackEditor() {
   /** The roster and the scores, for the standings table in the document. */
   const [roster,   setRoster]   = useState<Participant[]>([]);
   const [scores,   setScores]   = useState<Score[]>([]);
+  const [matches,  setMatches]  = useState<Match[]>([]);
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState<string | null>(null);
   // Separate from `error`: a failed save should surface in the panel, not
@@ -237,11 +238,12 @@ export default function PackEditor() {
     let cancelled = false;
     (async () => {
       try {
-        const [p, r, s, g, l, sg, t, pt, sc] = await Promise.all([
+        const [p, r, s, g, l, sg, t, pt, sc, mt] = await Promise.all([
           getPack(packId), getCategoryRows(packId), getSchedule(packId),
           listGames(), listMyLocations(), getSegments(packId), listTeams(packId),
           listParticipants(packId).catch(() => []),
           listScores(packId).catch(() => []),
+          listMatches(packId).catch(() => []),
         ]);
         if (cancelled) return;
         if (!p) { setError('That pack does not exist, or you cannot open it.'); return; }
@@ -250,6 +252,7 @@ export default function PackEditor() {
         setWaiting(pt.filter(x => x.waitlisted).length);
         setRoster(pt);
         setScores(sc);
+        setMatches(mt);
         // After the pack, because it needs the game. Best-effort: a roster
         // without faction pickers is a lesser screen, not a broken one.
         if (p.game_id) listFactions(p.game_id).then(f => { if (!cancelled) setFactions(f); }).catch(() => {});
@@ -268,10 +271,11 @@ export default function PackEditor() {
    * which of its slices changed.
    */
   const reload = useCallback(async () => {
-    const [p, r, s, sg, t, pt, sc] = await Promise.all([
+    const [p, r, s, sg, t, pt, sc, mt] = await Promise.all([
       getPack(packId), getCategoryRows(packId), getSchedule(packId), getSegments(packId), listTeams(packId),
       listParticipants(packId).catch(() => []),
       listScores(packId).catch(() => []),
+      listMatches(packId).catch(() => []),
     ]);
     if (p) setPack(p);
     setRows(r);
@@ -282,6 +286,7 @@ export default function PackEditor() {
     setWaiting(pt.filter(x => x.waitlisted).length);
     setRoster(pt);
     setScores(sc);
+    setMatches(mt);
   }, [packId]);
 
   /**
@@ -297,6 +302,25 @@ export default function PackEditor() {
       return [{ handle: p.handle, team_id: p.team_id, round_id: s.segment_id ?? s.item_id ?? '', points: s.points, status: s.status }];
     });
   }, [roster, scores]);
+
+  /**
+   * Matches as the document wants them: by handle. Every match, whatever its
+   * state — the organiser's document shows what the reader's will once the
+   * switch is on, and a pending pairing is part of that.
+   */
+  const matchRows = useMemo(() => {
+    const byUser = new Map(roster.map(p => [p.user_id, p]));
+    return matches.flatMap(m => {
+      const a = byUser.get(m.player_a);
+      if (!a) return [];
+      return [{
+        round_id: m.segment_id ?? m.item_id ?? '', table_label: m.table_label,
+        a: a.handle, b: m.player_b ? byUser.get(m.player_b)?.handle ?? null : null,
+        outcome_a: m.outcome_a, outcome_b: m.outcome_b,
+        game_points_a: m.game_points_a, game_points_b: m.game_points_b, status: m.status,
+      }];
+    });
+  }, [roster, matches]);
 
   const categories = useMemo(
     () => (pack ? visibleCategories(pack.game_id, rows) : []),
@@ -720,7 +744,7 @@ export default function PackEditor() {
    *  page at /:slug, so the organiser and the attendee see one document. */
   const bodyFor = (c: typeof categories[number]) =>
     categoryBody({
-      category: c, pack, rows, segments, schedule, teams, going, waiting, scores: scoreRows,
+      category: c, pack, rows, segments, schedule, teams, going, waiting, scores: scoreRows, matches: matchRows,
       editing: {
         onSelectSegment: id => { setFocusSegment({ id }); selectCategory('rounds-breaks'); },
         onMoveSegment: (from, to) => { void moveSegmentChecked(from, to); },
