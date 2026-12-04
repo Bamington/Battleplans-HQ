@@ -12,6 +12,7 @@
 
 import { supabase } from '@battleplans/ui';
 import { addDays, daysBetween, layOutLeague, leagueLabels, withLeagueDates } from './leagues';
+import { naturalOrder } from './pairings';
 import type { Pairing } from './pairings';
 import type { PendingBanner } from '@battleplans/ui';
 
@@ -830,6 +831,18 @@ export interface MatchLike {
   game_points_b: number | null;
   status: 'pending' | 'reported' | 'confirmed';
 }
+
+/**
+ * Matches in table order, untabled ones (byes) last, "Table 2" before "Table 10".
+ *
+ * Needed because a round written at once (battlepack_set_pairings) lands in
+ * ONE transaction, so every match in it has the same created_at and the
+ * database's order is whatever the planner felt like. The table is the order
+ * the room reads.
+ */
+export const byTable = (a: { table_label?: string | null }, b: { table_label?: string | null }): number =>
+  Number(a.table_label == null) - Number(b.table_label == null)
+  || naturalOrder(a.table_label ?? '', b.table_label ?? '');
 
 /** A team's total, from its members' confirmed scores. */
 export interface TeamStanding {

@@ -35,7 +35,7 @@ import {
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import {
-  SCHEME_PRESETS, TIEBREAKERS, deleteMatch, listMatches, listParticipants, outcomeLabel, schemeOutcome,
+  SCHEME_PRESETS, TIEBREAKERS, byTable, deleteMatch, listMatches, listParticipants, outcomeLabel, schemeOutcome,
   schemeTiebreakers, scoringRounds, setMatch, setPairings, standings,
 } from '../../lib/packs';
 import type {
@@ -176,7 +176,10 @@ export default function PairingsForm({
   const byUser = useMemo(() => new Map(roster.map(p => [p.user_id, p])), [roster]);
   const handle = (id: string | null) => (id ? byUser.get(id)?.handle ?? '?' : null);
 
-  const here     = useMemo(() => matches.filter(m => roundOfMatch(m) === roundId), [matches, roundId]);
+  const here     = useMemo(
+    () => matches.filter(m => roundOfMatch(m) === roundId).sort(byTable),
+    [matches, roundId],
+  );
   const reported = matches.filter(m => m.status === 'reported');
   const reportedHere = here.filter(m => m.status === 'reported');
   const seated   = new Set(here.flatMap(m => [m.player_a, m.player_b].filter((x): x is string => !!x)));
