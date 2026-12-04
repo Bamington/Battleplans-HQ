@@ -1,12 +1,13 @@
 /**
  * pairings.ts — the pairing generators. PURE: no imports, no I/O, no clock.
  *
- * Two of them. `pairRound` is Swiss, phase two of docs/pairings-plan.md:
+ * Three of them. `pairRound` is Swiss, phase two of docs/pairings-plan.md:
  * given who is going, where they stand and who has already played whom,
  * produce the NEXT round's pairings the way the packs we read describe it
  * (the MCP Challenger packet, GW's tournament packs, FIDE's Swiss rules for
  * the idea). `roundRobin`, phase three, fills EVERY unplayed round at once
- * so that everyone plays everyone; it is documented where it is defined.
+ * so that everyone plays everyone; `bracketRound`, also phase three, is the
+ * knockout after a progression cut. Each is documented where it is defined.
  *
  * Swiss:
  *
@@ -380,6 +381,91 @@ export function roundRobin(ids: string[], history: PriorMatch[], rounds: number,
     out.push(label(pairs, bye));
   }
   return { rounds: out, complete: met.size === allPairs, rematches };
+}
+
+// ── Knockout bracket ────────────────────────────────────────────────────────
+
+/** A bracket match already on the board, for working out who goes through. */
+export interface BracketMatch {
+  a: string;
+  b: string;
+  /** Confirmed with an outcome. Until then nobody has gone through. */
+  decided: boolean;
+  /** Who took it, or null for a draw — the higher seed goes through then. */
+  winner: string | null;
+}
+
+export type BracketOutcome =
+  | { ok: true; pairings: Pairing[]; /** Players through on seeding after a draw. */ onSeeding: string[] }
+  | {
+      ok: false;
+      /** unplayed: the round before is not all confirmed. mismatch: it does not follow the bracket. decided: nobody left to pair. */
+      reason: 'unplayed' | 'mismatch' | 'decided';
+      /** When decided, who won the whole thing (null for an empty field). */
+      champion: string | null;
+    };
+
+/**
+ * Seeds in bracket order for a field of `size` (a power of two), 1-based:
+ * [1, 8, 4, 5, 2, 7, 3, 6] for eight. Adjacent entries play each other, the
+ * winners of adjacent pairs play each other, and so on — so 1 meets 8, then
+ * the winner of 4–5, and cannot meet 2 before the final. Built the usual
+ * way: each seed in the order for half the size is followed by its mirror.
+ */
+export function bracketOrder(size: number): number[] {
+  let order = [1];
+  while (order.length < size) {
+    const n = order.length * 2;
+    order = order.flatMap(s => [s, n + 1 - s]);
+  }
+  return order;
+}
+
+/**
+ * The next round of a knockout.
+ *
+ * Phase three of docs/pairings-plan.md, the progression cut: MCP's "top 8
+ * after Swiss". `seeds` is the standing going INTO the cut, best first; the
+ * field is the largest power of two that fits in it (a top 8 with seven
+ * entrants is a top 4), seated in `bracketOrder`. `played` is every bracket
+ * round already on the board, oldest first. Each is read against the slots
+ * it should hold: the match between the two players in each adjacent pair
+ * must be there and decided, and its winner — the higher seed on a draw —
+ * takes the slot forward. The pairings returned are the slots left, two by
+ * two, higher seed as player A, top of the bracket on the top table. A
+ * fixed bracket rather than re-seeding, because that is the one people
+ * draw on the wall.
+ */
+export function bracketRound(seeds: string[], played: BracketMatch[][], options: { tables?: string[] } = {}): BracketOutcome {
+  const size = seeds.length < 2 ? 0 : 2 ** Math.floor(Math.log2(seeds.length));
+  if (size < 2) return { ok: false, reason: 'decided', champion: seeds[0] ?? null };
+  const seedOf = new Map(seeds.map((id, i) => [id, i]));
+  let slots = bracketOrder(size).map(s => seeds[s - 1]);
+  const onSeeding: string[] = [];
+
+  for (const round of played) {
+    const next: string[] = [];
+    for (let i = 0; i < slots.length; i += 2) {
+      const [x, y] = [slots[i], slots[i + 1]];
+      const m = round.find(k => (k.a === x && k.b === y) || (k.a === y && k.b === x));
+      if (!m) return { ok: false, reason: 'mismatch', champion: null };
+      if (!m.decided) return { ok: false, reason: 'unplayed', champion: null };
+      let through = m.winner;
+      if (through !== x && through !== y) {
+        through = (seedOf.get(x) ?? 0) <= (seedOf.get(y) ?? 0) ? x : y;
+        onSeeding.push(through);
+      }
+      next.push(through);
+    }
+    slots = next;
+    if (slots.length < 2) return { ok: false, reason: 'decided', champion: slots[0] ?? null };
+  }
+
+  const pairings: Pairing[] = [];
+  for (let i = 0; i < slots.length; i += 2) {
+    pairings.push({ a: slots[i], b: slots[i + 1], table: options.tables?.[i / 2] ?? String(i / 2 + 1) });
+  }
+  return { ok: true, pairings, onSeeding };
 }
 
 /**

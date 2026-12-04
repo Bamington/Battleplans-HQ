@@ -319,8 +319,13 @@ unplayed round through `battlepack_set_pairings`, no migration);
 `battlepack_opponents`, "Arrange a match" in the public page's Your matches
 box; result and confirmation unchanged, organiser-only removal); tiered-win
 presets polished;
-progression cut as "the next rounds use a filtered roster". (Dispute UI was
-planned here and dropped: disputes are handled offline.)
+~~progression cut as "the next rounds use a filtered roster"~~ — BUILT as
+0.31.0 (`cut_round` + `cut_top` on the pack, migration
+`20261205100000_progression_cut.sql`; `bracketRound()` seats the top N of
+the Swiss standing in a fixed bracket, then the winners of the round before,
+draws to the higher seed; "Top N from here" and "Pair the bracket" in the
+Pairings form). (Dispute UI was planned here and dropped: disputes are
+handled offline.)
 
 **Later, only if asked:** team pairing with captains; cross-event rankings;
 import from Best Coast Pairings.
@@ -337,6 +342,7 @@ Chris decided on 2026-12-04:
 | Public page switch | **One switch** — `scores_public` reveals standings *and* pairings |
 | Who reports a match | **Either player, and the first report stands.** Players cannot change or withdraw it; only the organiser edits. Disputes are handled offline (revised 2026-12-04 from "a disagreeing second report flags the match") |
 | Phase 1 scope | **Manual matches first** (0.26.0), Swiss generator in phase 2 |
+| The cut (0.31.0) | **One per event, a fixed bracket seeded from the Swiss standing, draws to the higher seed.** Not re-seeded between rounds; standings are not re-ordered by the knockout. Built without asking — change on request |
 
 Still open, none of them blocking phase 1:
 

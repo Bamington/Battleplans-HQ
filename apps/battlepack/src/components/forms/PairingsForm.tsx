@@ -19,7 +19,11 @@
  *             twice, the lowest-ranked bye) and writes the whole round in one
  *             RPC; "Re-pair" rolls again while nothing has been played.
  *             "Round robin" fills every round that has no results at once,
- *             so everyone plays everyone (lib/pairings.ts again). A
+ *             so everyone plays everyone (lib/pairings.ts again). A cut —
+ *             "Top 8 from here" on a round — turns that round and the ones
+ *             after into a knockout: "Pair the bracket" seats the top N by
+ *             standing in bracket order, then the winners of the round
+ *             before (bracketRound, same file). A
  *             match can still be added or removed by hand. Clicking an
  *             outcome confirms the match and writes its scores; a player's
  *             report sits in amber with Confirm until the organiser does.
@@ -37,14 +41,14 @@ import {
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import {
-  SCHEME_PRESETS, TIEBREAKERS, byTable, deleteMatch, listMatches, listParticipants, outcomeLabel, schemeOutcome,
-  schemeTiebreakers, scoringRounds, setMatch, setPairings, standings,
+  SCHEME_PRESETS, TIEBREAKERS, bracketLabel, bracketStage, byTable, deleteMatch, listMatches, listParticipants, outcomeLabel,
+  schemeOutcome, schemeTiebreakers, scoringRounds, setMatch, setPairings, standings,
 } from '../../lib/packs';
 import type {
   Match, MatchInput, MatchLike, Participant, Scheme, SchemeOutcome, ScoringRound, Tiebreaker,
 } from '../../lib/packs';
-import { naturalOrder, pairRound, roundRobin, suggestedRounds } from '../../lib/pairings';
-import type { Entrant, Pairing, PriorMatch } from '../../lib/pairings';
+import { bracketRound, naturalOrder, pairRound, roundRobin, suggestedRounds } from '../../lib/pairings';
+import type { BracketOutcome, Entrant, Pairing, PriorMatch } from '../../lib/pairings';
 import { listStoreTables } from '../../lib/tableBlocks';
 
 /** The reads and writes, injectable so the gallery can drive it from memory. */
@@ -193,8 +197,27 @@ export default function PairingsForm({
    */
   const decidedHere = here.filter(m => m.status !== 'pending' && m.player_b != null);
   const priorRounds = matches.some(m => roundOfMatch(m) !== roundId);
-  /** Rounds with no result on the board, schedule order: what a round robin fills. */
+  /** Rounds with no result on the board, schedule order. */
   const unplayed = rounds.filter(r => !matches.some(m => roundOfMatch(m) === r.id && m.status !== 'pending' && m.player_b != null));
+
+  // ── The cut ───────────────────────────────────────────────────────────────
+  //
+  // One per event, on the pack: the round the knockout starts at and how
+  // many go into it. Rounds before it are Swiss; from it on, each round is a
+  // stage of the bracket and is paired from the one before.
+  const cutIndex = pack.cut_round ? rounds.findIndex(r => r.id === pack.cut_round) : -1;
+  const cutActive = cutIndex >= 0 && pack.cut_top != null;
+  /** The cut names a round the schedule no longer has. */
+  const cutDangling = !!pack.cut_round && pack.cut_top != null && cutIndex < 0;
+  const stageOf = (id: string | null) => (id ? bracketStage(pack, rounds, id) : null);
+  const stageHere = stageOf(roundId);
+  /** What a round robin fills: the unplayed rounds that are not the knockout. */
+  const fillable = unplayed.filter(r => stageOf(r.id) == null);
+  const cutSizes = [2, 4, 8, 16, 32].filter(n => n <= going.length);
+  const setCut = (value: string) => {
+    if (!roundId) return;
+    onChange(value === '' ? { cut_round: null, cut_top: null } : { cut_round: roundId, cut_top: Number(value) });
+  };
 
   const want = suggestedRounds(going.length);
   const fieldHint = going.length < 2 ? null : [
@@ -362,9 +385,10 @@ export default function PairingsForm({
    * from the matches rather than the score rows because the matches are
    * where the rows came from, and this form holds the matches.
    */
-  const entrants = (s: Scheme): Entrant[] => {
+  const entrants = (s: Scheme, only: (roundId: string) => boolean = () => true): Entrant[] => {
     const handleOf = (id: string) => byUser.get(id)?.handle ?? id;
-    const scores = matches.flatMap(m => {
+    const pool = matches.filter(m => only(roundOfMatch(m)));
+    const scores = pool.flatMap(m => {
       if (m.status !== 'confirmed' || !m.outcome_a) return [];
       const rows = [{
         handle: handleOf(m.player_a), team_id: null, round_id: roundOfMatch(m),
@@ -378,7 +402,7 @@ export default function PairingsForm({
       }
       return rows;
     });
-    const likes: MatchLike[] = matches.map(m => ({
+    const likes: MatchLike[] = pool.map(m => ({
       round_id: roundOfMatch(m), a: handleOf(m.player_a), b: m.player_b ? handleOf(m.player_b) : null,
       outcome_a: m.outcome_a, outcome_b: m.outcome_b, game_points_a: m.game_points_a, game_points_b: m.game_points_b,
       status: m.status,
@@ -418,29 +442,82 @@ export default function PairingsForm({
    */
   const robin = () => {
     if (!scheme) return;
-    const filling = new Set(unplayed.map(r => r.id));
+    const filling = new Set(fillable.map(r => r.id));
     const history: PriorMatch[] = matches
       .filter(m => !filling.has(roundOfMatch(m)))
       .map(m => ({ a: m.player_a, b: m.player_b }));
     const n = going.length;
-    const result = roundRobin(going.map(g => g.user_id), history, unplayed.length, { seed: Math.floor(Math.random() * 2 ** 32), tables });
+    const result = roundRobin(going.map(g => g.user_id), history, fillable.length, { seed: Math.floor(Math.random() * 2 ** 32), tables });
     const notes: string[] = [];
     if (result.rematches > 0) notes.push(result.rematches === 1 ? 'One rematch could not be avoided.' : `${result.rematches} rematches could not be avoided.`);
     if (!result.complete) {
       const need = n % 2 === 0 ? n - 1 : n;
-      notes.push(`Not everyone meets: a round robin of ${n} is ${need} rounds and the schedule had ${unplayed.length} to fill. Add rounds in Schedule.`);
-    } else if (result.rounds.length < unplayed.length) {
-      const spare = unplayed.length - result.rounds.length;
+      notes.push(`Not everyone meets: a round robin of ${n} is ${need} rounds and the schedule had ${fillable.length} to fill. Add rounds in Schedule.`);
+    } else if (result.rounds.length < fillable.length) {
+      const spare = fillable.length - result.rounds.length;
       notes.push(`Everyone meets once in ${result.rounds.length} round${result.rounds.length === 1 ? '' : 's'}; the last ${spare === 1 ? 'round is' : `${spare} rounds are`} left for you.`);
     }
     void run(async () => {
-      for (let i = 0; i < result.rounds.length; i += 1) await ops.pair(pack.id, unplayed[i].id, result.rounds[i]);
+      for (let i = 0; i < result.rounds.length; i += 1) await ops.pair(pack.id, fillable[i].id, result.rounds[i]);
       setRollNote(notes.length > 0 ? notes.join(' ') : null);
+    });
+  };
+
+  /**
+   * The knockout round to write, when the selected round is in the bracket.
+   * Seeds are the standings as they stood going INTO the cut — Swiss rounds
+   * only, ranked exactly as the table ranks them — and the field is the top
+   * cut_top of them (bracketRound caps it to a power of two). Every bracket
+   * round before this one is read for its winners; a draw goes to the
+   * higher seed.
+   */
+  const bracketPlan = (s: Scheme): BracketOutcome | null => {
+    if (!stageHere || !cutActive) return null;
+    const swiss = new Set(rounds.slice(0, cutIndex).map(r => r.id));
+    const ranked = entrants(s, id => swiss.has(id)).sort((x, y) => x.rank - y.rank).map(e => e.id);
+    const seeds = ranked.slice(0, pack.cut_top ?? 0);
+    const played = rounds.slice(cutIndex, cutIndex + stageHere.index).map(r =>
+      matches.filter(m => roundOfMatch(m) === r.id && m.player_b != null).map(m => {
+        const pa = m.outcome_a ? schemeOutcome(s, m.outcome_a)?.points ?? 0 : 0;
+        const pb = m.outcome_b ? schemeOutcome(s, m.outcome_b)?.points ?? 0 : 0;
+        return {
+          a: m.player_a, b: m.player_b as string,
+          decided: m.status === 'confirmed' && !!m.outcome_a,
+          winner: pa > pb ? m.player_a : pb > pa ? m.player_b : null,
+        };
+      }));
+    return bracketRound(seeds, played, { tables });
+  };
+
+  /** Write (or rewrite) the selected bracket round. Deterministic: Re-pair re-reads the standings and the round before. */
+  const pairBracket = (plan: BracketOutcome) => {
+    if (!roundId || !plan.ok) return;
+    void run(async () => {
+      await ops.pair(pack.id, roundId, plan.pairings);
+      setRollNote(plan.onSeeding.length > 0
+        ? `${plan.onSeeding.map(id => `@${handle(id)}`).join(', ')} through on seeding after a draw.`
+        : null);
     });
   };
 
   if (!scheme) return null;
   const vp = scheme.game_points === 'vp';
+  const plan = stageHere && decidedHere.length === 0 ? bracketPlan(scheme) : null;
+  const before = stageHere && stageHere.index > 0 ? rounds[cutIndex + stageHere.index - 1]?.label ?? 'the round before' : null;
+  /** What the cut Select says beside itself. */
+  const cutHint = (() => {
+    if (cutDangling) return 'The cut named a round the schedule no longer has.';
+    if (!cutActive || pack.cut_top == null) return 'Everyone plays every round. A cut makes a knockout from a round on.';
+    const top = pack.cut_top;
+    const need = Math.log2(top);
+    const have = rounds.length - cutIndex;
+    const stages = Array.from({ length: need }, (_, i) => bracketLabel(top / 2 ** i)).join(', ');
+    const from = rounds[cutIndex]?.label ?? 'the cut';
+    const short = have < need ? ` The schedule has ${have} from there; add ${need - have} in Schedule.` : '';
+    if (roundId === pack.cut_round) return `Top ${top} from here: ${stages}.${short}`;
+    if (stageHere) return `${bracketLabel(stageHere.size)} of the top ${top} that starts at ${from}.${short}`;
+    return `Swiss until ${from}, then the top ${top}: ${stages}.${short}`;
+  })();
 
   return (
     <>
@@ -628,7 +705,32 @@ export default function PairingsForm({
                 played here. */}
             {going.length > 1 && (
               <div className="flex flex-col gap-1.5">
-                {decidedHere.length === 0 ? (
+                {decidedHere.length > 0 ? (
+                  <p className="font-body text-xs text-gray-500">Results are on the board, so this round keeps its pairings.</p>
+                ) : stageHere ? (
+                  // A knockout round: seated from the standings at the cut,
+                  // then from the winners of the round before. Nothing to
+                  // roll, so Re-pair simply reads them again.
+                  plan?.ok ? (
+                    <div className="flex items-center gap-2">
+                      <Button size="sm" variant={here.length === 0 ? 'filled' : 'outline'} disabled={busy} onClick={() => pairBracket(plan)}>
+                        {here.length === 0 ? 'Pair the bracket' : 'Re-pair'}
+                      </Button>
+                      <span className="font-body text-xs text-gray-500">
+                        {stageHere.index === 0
+                          ? `${bracketLabel(plan.pairings.length * 2)}: the top ${plan.pairings.length * 2} by standing, 1 plays ${plan.pairings.length * 2}.`
+                          : `${bracketLabel(plan.pairings.length * 2)}: the winners of ${before}. A draw goes to the higher seed.`}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="font-body text-xs text-gray-500">
+                      {!plan || plan.reason === 'decided'
+                        ? (plan?.champion ? `The bracket is decided — @${handle(plan.champion)} won it. Nobody is left to pair here.` : 'Nobody is in the bracket yet.')
+                        : plan.reason === 'unplayed' ? `Confirm every match in ${before} first.`
+                        : `${before} does not follow the bracket, so pair this round by hand.`}
+                    </p>
+                  )
+                ) : (
                   <div className="flex items-center gap-2">
                     <Button size="sm" variant={here.length === 0 ? 'filled' : 'outline'} disabled={busy} onClick={pair}>
                       {here.length === 0 ? 'Pair this round' : 'Re-pair'}
@@ -638,18 +740,39 @@ export default function PairingsForm({
                         : priorRounds ? 'Swiss: by standing, nobody twice.' : 'Round one is random.'}
                     </span>
                   </div>
-                ) : (
-                  <p className="font-body text-xs text-gray-500">Results are on the board, so this round keeps its pairings.</p>
                 )}
                 {/* Everyone plays everyone, every unplayed round filled at
                     once. Two rounds to fill and three players is the
                     smallest field it means anything for. */}
-                {unplayed.length > 1 && going.length > 2 && (
+                {fillable.length > 1 && going.length > 2 && !stageHere && (
                   <div className="flex items-center gap-2">
                     <Button size="sm" variant="outline" disabled={busy} onClick={robin}>Round robin</Button>
                     <span className="font-body text-xs text-gray-500">
-                      Everyone plays everyone: fills all {unplayed.length} unplayed rounds at once, replacing any pairings in them.
+                      Everyone plays everyone: fills all {fillable.length} unplayed rounds at once, replacing any pairings in them.
                     </span>
+                  </div>
+                )}
+                {/* The cut. Set on the round it starts at; any round after
+                    it is a stage of the knockout. */}
+                {(cutSizes.length > 0 || cutActive || cutDangling) && (
+                  <div className="flex items-center gap-2">
+                    <div className="w-44 shrink-0">
+                      <Select
+                        size="sm"
+                        aria-label="Cut"
+                        disabled={busy}
+                        value={cutActive && roundId === pack.cut_round ? String(pack.cut_top) : ''}
+                        onChange={e => setCut(e.target.value)}
+                        options={[
+                          { value: '', label: cutActive && roundId !== pack.cut_round ? 'No cut here' : 'No cut' },
+                          ...cutSizes.map(n => ({ value: String(n), label: `Top ${n} from here` })),
+                        ]}
+                      />
+                    </div>
+                    <span className="font-body text-xs text-gray-500">{cutHint}</span>
+                    {cutDangling && (
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setCut('')}>Clear</Button>
+                    )}
                   </div>
                 )}
                 {fieldHint && <p className="font-body text-xs text-gray-500">{fieldHint}</p>}
