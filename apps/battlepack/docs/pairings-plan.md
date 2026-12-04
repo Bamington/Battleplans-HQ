@@ -310,7 +310,11 @@ a bye does not count as a result for that test. `head_to_head` and
 `manual` tiebreakers were not built; `buchholz` and `wins` were.
 
 **Phase 3 — the other shapes (0.28.0+)**
-round robin generator; ~~player-arranged matches for leagues~~ — BUILT as
+~~round robin generator~~ — BUILT as 0.30.0 (`roundRobin()` in
+`src/lib/pairings.ts`, circle method on a clean slate and a cross-round
+search around played rounds; "Round robin" in the Pairings form fills every
+unplayed round through `battlepack_set_pairings`, no migration);
+~~player-arranged matches for leagues~~ — BUILT as
 0.29.0 (`matches_arranged` on the pack, `battlepack_arrange_match` /
 `battlepack_opponents`, "Arrange a match" in the public page's Your matches
 box; result and confirmation unchanged, organiser-only removal); tiered-win

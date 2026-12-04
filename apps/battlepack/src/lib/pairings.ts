@@ -1,10 +1,14 @@
 /**
- * pairings.ts — the Swiss generator. PURE: no imports, no I/O, no clock.
+ * pairings.ts — the pairing generators. PURE: no imports, no I/O, no clock.
  *
- * Phase two of docs/pairings-plan.md. Given who is going, where they stand
- * and who has already played whom, produce the next round's pairings the way
- * the packs we read describe it (the MCP Challenger packet, GW's tournament
- * packs, FIDE's Swiss rules for the idea):
+ * Two of them. `pairRound` is Swiss, phase two of docs/pairings-plan.md:
+ * given who is going, where they stand and who has already played whom,
+ * produce the NEXT round's pairings the way the packs we read describe it
+ * (the MCP Challenger packet, GW's tournament packs, FIDE's Swiss rules for
+ * the idea). `roundRobin`, phase three, fills EVERY unplayed round at once
+ * so that everyone plays everyone; it is documented where it is defined.
+ *
+ * Swiss:
  *
  *   - Round 1 is random, the bye included.
  *   - Later rounds pair WITHIN score groups (equal tournament points), at
@@ -209,6 +213,173 @@ export function pairRound(entrants: Entrant[], history: PriorMatch[], options: P
   if (bye) pairings.push({ a: bye, b: null, table: null });
 
   return { pairings, bye, floats, rematches };
+}
+
+
+// ── Round robin ─────────────────────────────────────────────────────────────
+
+export interface RoundRobinResult {
+  /**
+   * One list per round filled, in the order the rounds were given; within a
+   * round, top table first and the bye, if any, last. Fewer lists than rounds
+   * asked for when everyone has met before the rounds run out.
+   */
+  rounds: Pairing[][];
+  /** True when, these rounds and the history together, every pair has met. */
+  complete: boolean;
+  /** Pairings that repeat an earlier one, allowed only because nothing else was possible. */
+  rematches: number;
+}
+
+/**
+ * Everyone plays everyone: fill up to `rounds` rounds at once.
+ *
+ * Phase three of docs/pairings-plan.md, for the small fields (eight or fewer)
+ * where Swiss degenerates into a round robin anyway, and for club leagues
+ * that want the whole fixture list on day one.
+ *
+ *   - Nothing played yet: the circle method. Seat the field at random (an
+ *     odd field gets an empty chair), fix one seat and turn the rest a place
+ *     a round. Every pair meets exactly once in n−1 rounds (n for an odd
+ *     field, each player sitting out once) — guaranteed, whatever the size.
+ *   - Rounds already played: those pairings stand, so the schedule must be
+ *     found around them. A search over the remaining rounds together — a
+ *     perfect matching of fresh pairs for each, backtracking into the round
+ *     before when a later one cannot be finished — because round by round
+ *     greedily can paint itself into a corner (six players, three rounds
+ *     down, the pairs left forming two triangles). The bye goes to whoever
+ *     has had fewest. Small fields finish in a blink; a large one with a long
+ *     history may exhaust the budget, and then, as for Swiss, rematches are
+ *     allowed, kept to a minimum and counted.
+ *
+ * Filling stops as soon as every pair has met, so a schedule longer than the
+ * robin needs leaves its last rounds empty for the organiser. Writing is one
+ * `battlepack_set_pairings` per round; the form does that.
+ */
+export function roundRobin(ids: string[], history: PriorMatch[], rounds: number, options: PairRoundOptions): RoundRobinResult {
+  const rng = mulberry32(options.seed);
+  const n = ids.length;
+  const inField = new Set(ids);
+  const allPairs = (n * (n - 1)) / 2;
+  const label = (pairs: [string, string][], bye: string | null): Pairing[] => {
+    const out: Pairing[] = pairs.map(([a, b], i) => ({ a, b, table: options.tables?.[i] ?? String(i + 1) }));
+    if (bye) out.push({ a: bye, b: null, table: null });
+    return out;
+  };
+
+  if (n < 2 || rounds < 1) return { rounds: [], complete: n < 2, rematches: 0 };
+
+  // What the history already settled, among these players only.
+  const met = new Set<string>();
+  const byes = new Map<string, number>(ids.map(id => [id, 0]));
+  for (const m of history) {
+    if (!inField.has(m.a)) continue;
+    if (m.b == null) byes.set(m.a, (byes.get(m.a) ?? 0) + 1);
+    else if (inField.has(m.b)) met.add(pairKey(m.a, m.b));
+  }
+
+  // ── Clean slate: the circle method ────────────────────────────────────────
+  if (met.size === 0) {
+    const seats: (string | null)[] = shuffle(ids, rng);
+    if (seats.length % 2 === 1) seats.push(null);
+    const m = seats.length;
+    const out: Pairing[][] = [];
+    let arr = seats;
+    for (let r = 0; r < Math.min(rounds, m - 1); r += 1) {
+      const pairs: [string, string][] = [];
+      let bye: string | null = null;
+      for (let i = 0; i < m / 2; i += 1) {
+        const x = arr[i];
+        const y = arr[m - 1 - i];
+        if (x == null) bye = y;
+        else if (y == null) bye = x;
+        else pairs.push([x, y]);
+      }
+      out.push(label(pairs, bye));
+      arr = [arr[0], arr[m - 1], ...arr.slice(1, m - 1)];
+    }
+    return { rounds: out, complete: out.length === m - 1, rematches: 0 };
+  }
+
+  // ── Around what has been played: search the rounds together ───────────────
+  const fewestByes = (pool: string[]): string[] => {
+    const low = Math.min(...pool.map(id => byes.get(id) ?? 0));
+    return shuffle(pool.filter(id => (byes.get(id) ?? 0) === low), rng);
+  };
+  // Each round's candidate order is fixed up front so the search is a
+  // function of the seed alone, however it backtracks.
+  const orders = Array.from({ length: rounds }, () => shuffle(ids, rng));
+  const byeOrders = Array.from({ length: rounds }, () => (n % 2 === 1 ? fewestByes(ids) : [null]));
+
+  const found: Pairing[][] = [];
+  let steps = 0;
+  class Budget extends Error {}
+
+  const fill = (k: number): boolean => {
+    if (k === rounds || met.size === allPairs) return true;
+    for (const bye of byeOrders[k]) {
+      const rest = orders[k].filter(id => id !== bye);
+      if (bye) byes.set(bye, (byes.get(bye) ?? 0) + 1);
+      if (match(k, rest, [], bye)) return true;
+      if (bye) byes.set(bye, (byes.get(bye) ?? 0) - 1);
+    }
+    return false;
+  };
+  const match = (k: number, rest: string[], pairs: [string, string][], bye: string | null): boolean => {
+    if (++steps > SEARCH_BUDGET) throw new Budget();
+    if (rest.length === 0) {
+      for (const [a, b] of pairs) met.add(pairKey(a, b));
+      found.push(label(pairs, bye));
+      if (fill(k + 1)) return true;
+      found.pop();
+      for (const [a, b] of pairs) met.delete(pairKey(a, b));
+      return false;
+    }
+    const [p, ...others] = rest;
+    for (let i = 0; i < others.length; i += 1) {
+      const q = others[i];
+      if (met.has(pairKey(p, q))) continue;
+      if (match(k, [...others.slice(0, i), ...others.slice(i + 1)], [...pairs, [p, q]], bye)) return true;
+    }
+    return false;
+  };
+
+  try {
+    if (fill(0)) return { rounds: found, complete: met.size === allPairs, rematches: 0 };
+  } catch (e) {
+    if (!(e instanceof Budget)) throw e;
+  }
+
+  // ── Rematches it is ───────────────────────────────────────────────────────
+  //
+  // Round by round, each player takes the first fresh opponent and the
+  // nearest one when there is none, the way Swiss falls back. Start again
+  // from the history alone: the search may have left half a schedule behind.
+  met.clear();
+  for (const id of ids) byes.set(id, 0);
+  for (const m of history) {
+    if (!inField.has(m.a)) continue;
+    if (m.b == null) byes.set(m.a, (byes.get(m.a) ?? 0) + 1);
+    else if (inField.has(m.b)) met.add(pairKey(m.a, m.b));
+  }
+  const out: Pairing[][] = [];
+  let rematches = 0;
+  for (let k = 0; k < rounds && met.size < allPairs; k += 1) {
+    const bye = n % 2 === 1 ? fewestByes(ids)[0] : null;
+    if (bye) byes.set(bye, (byes.get(bye) ?? 0) + 1);
+    const rest = shuffle(ids.filter(id => id !== bye), rng);
+    const pairs: [string, string][] = [];
+    while (rest.length > 0) {
+      const p = rest.shift()!;
+      let i = rest.findIndex(q => !met.has(pairKey(p, q)));
+      if (i < 0) { i = 0; rematches += 1; }
+      const q = rest.splice(i, 1)[0];
+      met.add(pairKey(p, q));
+      pairs.push([p, q]);
+    }
+    out.push(label(pairs, bye));
+  }
+  return { rounds: out, complete: met.size === allPairs, rematches };
 }
 
 /**

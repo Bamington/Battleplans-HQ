@@ -1328,7 +1328,9 @@ const ScoringFormDemo = () => {
  * table re-derives; reorder the tiebreakers and the columns follow. Round 3
  * is empty, so "Pair this round" runs the Swiss generator over the standing
  * the first two rounds produced; round 2 has only a pending match, so it
- * offers "Re-pair". Switching to Points is what the live form offers too;
+ * offers "Re-pair". Round 1 is the only round with results, so "Round robin"
+ * fills rounds 2 and 3 around it — with four players and two pairs already
+ * met, exactly the two rounds left. Switching to Points is what the live form offers too;
  * here it simply empties the matches, where the database would refuse.
  */
 const PairingsFormDemo = () => {
@@ -1482,8 +1484,9 @@ const PairingsFormDemo = () => {
         Pick a round, click a result to confirm it, and the record, totals and strength of schedule move.
         The amber draw on table 2 is a player's report: Confirm it or click another result. Round 3 is
         empty — Pair this round seats everyone by standing, nobody against someone they have played, at
-        the venue's tables; round 2 offers Re-pair instead. Reorder the tiebreakers and the columns follow.
-        Tick the switch to see the reader's pairings fill in.
+        the venue's tables; round 2 offers Re-pair instead. Round robin fills rounds 2 and 3 together so
+        that everyone has played everyone once round 1 is counted. Reorder the tiebreakers and the
+        columns follow. Tick the switch to see the reader's pairings fill in.
       </p>
     </div>
   );
