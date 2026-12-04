@@ -1332,7 +1332,9 @@ const ScoringFormDemo = () => {
  * fills rounds 2 and 3 around it — with four players and two pairs already
  * met, exactly the two rounds left. "Top 4 from here" on round 2 (or "Top
  * 2" on round 3) makes a knockout of the rest: "Pair the bracket" seeds it
- * from round 1's standing. Switching to Points is what the live form offers too;
+ * from round 1's standing. Type both game points on a pending match and
+ * "From the scores" names the result they imply — with the Age of Sigmar
+ * preset, a major win at five or more. Switching to Points is what the live form offers too;
  * here it simply empties the matches, where the database would refuse.
  */
 const PairingsFormDemo = () => {
@@ -1489,8 +1491,10 @@ const PairingsFormDemo = () => {
         the venue's tables; round 2 offers Re-pair instead. Round robin fills rounds 2 and 3 together so
         that everyone has played everyone once round 1 is counted. Pick "Top 4 from here" on round 2 and
         rounds 2 and 3 become Semi-finals and Final, paired from round 1's standing and then from the
-        winners. Reorder the tiebreakers and the columns follow. Tick the switch to see the reader's
-        pairings fill in.
+        winners. Type both game points on a pending match and "From the scores" offers the result they
+        imply; pick the Age of Sigmar preset and the major win needs a margin of five, which the "Won by
+        at least" box on each winning outcome sets. Reorder the tiebreakers and the columns follow. Tick
+        the switch to see the reader's pairings fill in.
       </p>
     </div>
   );

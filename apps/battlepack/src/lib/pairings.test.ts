@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bracketOrder, bracketRound, mulberry32, naturalOrder, pairRound, roundRobin, suggestedRounds } from './pairings';
+import { bracketOrder, bracketRound, impliedOutcome, mulberry32, naturalOrder, pairRound, roundRobin, suggestedRounds } from './pairings';
 import type { BracketMatch, Entrant, Pairing, PriorMatch } from './pairings';
 
 /** n players, all level, ranked in id order. */
@@ -383,6 +383,42 @@ describe('bracketRound', () => {
   it('has nothing to pair for fewer than two seeds', () => {
     expect(bracketRound([], [])).toEqual({ ok: false, reason: 'decided', champion: null });
     expect(bracketRound(['s1'], [])).toEqual({ ok: false, reason: 'decided', champion: 's1' });
+  });
+});
+
+describe('impliedOutcome', () => {
+  const wdl = [
+    { key: 'win', points: 3, opposite: 'loss' }, { key: 'draw', points: 1, opposite: 'draw' }, { key: 'loss', points: 0, opposite: 'win' },
+  ];
+  const aos = [
+    { key: 'major-win',  points: 4, opposite: 'major-loss', min_margin: 5 },
+    { key: 'minor-win',  points: 3, opposite: 'minor-loss' },
+    { key: 'draw',       points: 2, opposite: 'draw' },
+    { key: 'minor-loss', points: 1, opposite: 'minor-win' },
+    { key: 'major-loss', points: 0, opposite: 'major-win' },
+  ];
+
+  it('reads win, draw and loss off a plain scheme', () => {
+    expect(impliedOutcome(wdl, 14, 9)).toBe('win');
+    expect(impliedOutcome(wdl, 9, 14)).toBe('loss');
+    expect(impliedOutcome(wdl, 11, 11)).toBe('draw');
+  });
+
+  it('picks the tier the margin reaches, from either side', () => {
+    expect(impliedOutcome(aos, 20, 14)).toBe('major-win');
+    expect(impliedOutcome(aos, 20, 15)).toBe('major-win');
+    expect(impliedOutcome(aos, 20, 16)).toBe('minor-win');
+    expect(impliedOutcome(aos, 14, 20)).toBe('major-loss');
+    expect(impliedOutcome(aos, 16, 20)).toBe('minor-loss');
+    expect(impliedOutcome(aos, 10, 10)).toBe('draw');
+  });
+
+  it('says nothing when the scheme has no answer', () => {
+    const noDraw = wdl.filter(o => o.key !== 'draw');
+    expect(impliedOutcome(noDraw, 5, 5)).toBeNull();
+    expect(impliedOutcome([{ key: 'played', points: 1, opposite: 'played' }], 5, 3)).toBeNull();
+    // Only tiered wins, none reached: the scheme cannot name a narrow win.
+    expect(impliedOutcome(aos.filter(o => o.key !== 'minor-win' && o.key !== 'minor-loss'), 12, 10)).toBeNull();
   });
 });
 

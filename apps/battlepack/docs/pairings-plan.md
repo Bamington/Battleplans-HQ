@@ -103,7 +103,7 @@ Presets offered in the form, each just filling the object in:
 
 - **Win / Draw / Loss, 3-1-0** (MCP, Kill Team, most Swiss) — the default
 - **Record only, 1-0** (40k-style W-L; VP as the tiebreak)
-- **Major / Minor** (AoS: Major win 3, Minor win 2, Draw 1, Minor loss 0, Major loss 0)
+- **Major / Minor** (AoS: Major win 4, Minor win 3, Draw 2, Minor loss 1, Major loss 0; *as built*, a major needs a 5+ VP margin — the GHB's rule — carried as `min_margin` on the outcome)
 - **Points only** — no outcomes, the organiser types points per player as today
 
 "Points only" is the current 0.25.0 behaviour and stays the default for a pack
@@ -317,8 +317,11 @@ unplayed round through `battlepack_set_pairings`, no migration);
 ~~player-arranged matches for leagues~~ — BUILT as
 0.29.0 (`matches_arranged` on the pack, `battlepack_arrange_match` /
 `battlepack_opponents`, "Arrange a match" in the public page's Your matches
-box; result and confirmation unchanged, organiser-only removal); tiered-win
-presets polished;
+box; result and confirmation unchanged, organiser-only removal); ~~tiered-win
+presets polished~~ — BUILT as 0.32.0 (`min_margin` on a winning outcome,
+AoS major at 5+ VP, `impliedOutcome()`, "From the scores" on the match
+card and the public page, "Won by at least" box in the scheme editor; no
+migration);
 ~~progression cut as "the next rounds use a filtered roster"~~ — BUILT as
 0.31.0 (`cut_round` + `cut_top` on the pack, migration
 `20261205100000_progression_cut.sql`; `bracketRound()` seats the top N of
