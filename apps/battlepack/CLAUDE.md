@@ -406,8 +406,9 @@ a standings table and a team total are both made of.
 ## Matches write scores; the scheme says what a win is worth
 
 Layer four (20261205040000), phase one of
-[docs/pairings-plan.md](docs/pairings-plan.md): matches built BY HAND. The
-Swiss generator is phase two and needs nothing more from the schema.
+[docs/pairings-plan.md](docs/pairings-plan.md): matches built BY HAND. Phase
+two (20261205060000, 0.27.0) added the Swiss generator on top; see the next
+section.
 
 - **`battlepacks.scoring_scheme` is the mode switch.** Null means points typed
   per player, exactly as 0.25.0. An object means MATCHES: an ordered list of
@@ -437,11 +438,12 @@ Swiss generator is phase two and needs nothing more from the schema.
   participant always reads every match on their event (RLS), and the public
   page names opponents through `public_profiles`. `battlepack_matches_json`
   sends results only once confirmed.
-- **Standings in matches mode** are `standings(scores, matches)`: the same
-  rows plus a record per outcome, game points for and against, and strength
+- **Standings in matches mode** are `standings(scores, matches, scheme)`: the
+  same rows plus a record per outcome, game points for and against, strength
   of schedule (mean of each opponent's points per round played, byes
-  excluded — MCP's rule). Sort is points → SoS → GP → GP difference; the
-  organiser choosing the order is phase two.
+  excluded — MCP's rule), opponents' points (Buchholz) and wins. Sort is
+  points, then the scheme's `tiebreakers` in its order (default SoS → GP →
+  GP difference, as 0.26.0 sorted), then handle.
 - **The form** ([PairingsForm](src/components/forms/PairingsForm.tsx)) is the
   Matches half of the Scoring panel: ScoringForm owns the mode tiles and the
   switch and renders it when a scheme exists. Scheme section, then the shared
@@ -449,6 +451,49 @@ Swiss generator is phase two and needs nothing more from the schema.
   A's side, game-point boxes, status, Confirm) and two Selects to add one.
   Clicking a chip CONFIRMS — there is no separate save. The public page's
   "Your matches" box mirrors it from the reader's side.
+
+## The Swiss generator is a pure function; the database writes a round at once
+
+Phase two of the plan (20261205060000, 0.27.0). Four things are decided:
+
+- **`pairRound()` in [lib/pairings.ts](src/lib/pairings.ts) is PURE and
+  TESTED** — ids in, ids out, no imports, a seeded generator (mulberry32) so
+  the same seed gives the same round. Round one random; later rounds pair
+  within score groups at random, an odd group floats its lowest-ranked player
+  down, nobody twice (backtracking over the whole field, widening to the
+  next group before allowing a rematch, and counting any it had to allow);
+  the bye is random in round one and afterwards the lowest-ranked without
+  one. Tables run from the top pairing down. [pairings.test.ts](src/lib/pairings.test.ts)
+  is the FIRST test file in the monorepo — vitest, `pnpm test` in this app,
+  configured by `vitest.config.ts` so the app's Vite plugins stay out of it.
+  Anything that changes how a round is paired changes a test first.
+- **The form builds the field from the matches it holds.** `entrants()` in
+  PairingsForm derives points and rank by running the SAME `standings()`
+  the document uses over scores reconstructed from confirmed matches, so the
+  generator ranks people exactly as the table shows them. History is every
+  match on the pack EXCEPT the round being paired — a re-paired round must
+  not count against itself.
+- **`battlepack_set_pairings` writes the round in ONE transaction**: delete
+  the round's matches, insert the new ones through `battlepack_set_match`
+  so every rule there applies, nine pairings or none. It REFUSES when the
+  round has a reported or confirmed match between two people; a BYE is not a
+  result (set_match confirms one the moment it is made, at what the scheme
+  says), so a round holding pairings and a bye is still unplayed and the form
+  offers Re-pair. The database never runs the algorithm and stores no seed:
+  Re-pair is a fresh roll by design.
+- **Tiebreakers are a list on the scheme** (`tiebreakers`, optional, checked
+  by `battlepack_scheme_valid` to sos | buchholz | game_points |
+  game_points_diff | wins, no repeats). `schemeTiebreakers()` is the one
+  reading — the scheme's list or the default, less the game-point ones when
+  game points are not recorded — and it drives the sort in `standings()`,
+  the columns in packBody and the ordered list in the form, so moving one
+  moves the table. `TIEBREAKERS` in packs.ts is the catalogue: heading,
+  label, hint.
+
+Table labels come from the venue's `store_tables` names when the pack has a
+venue (`listStoreTables`, sorted naturally so "Table 2" precedes "Table 10")
+and are numbers otherwise. The round-count hint under the strip is
+`suggestedRounds()` — the MCP packet's table, capped at the round robin.
 
 ## An event's shape is TWO answers, not one
 

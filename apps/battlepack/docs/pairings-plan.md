@@ -1,6 +1,6 @@
 # Pairings — plan before execution
 
-Status: **phase 1 built as 0.26.0 (2026-12-04), phases 2–3 not started.**
+Status: **phases 1 and 2 built (0.26.0 and 0.27.0, both 2026-12-04), phase 3 not started.**
 Written 2026-12-04 after BattlePack 0.25.0 (points per player per round)
 shipped. This is layer four of the roster → teams → scoring → pairings
 sequence, and it lands on top of the scoring table rather than beside it.
@@ -295,10 +295,16 @@ writes scores, "Your matches" on the public page, standings sorted by points →
 SoS → game points → GP difference (fixed order), `disputed` flag shown to the
 organiser. Migration `20261205040000_pairings.sql`.
 
-**Phase 2 — Swiss (0.27.0)**
-`pairRound()` with tests, Pair-this-round / Re-pair, byes and floats, table
-labels from the venue, configurable tiebreaker order with columns, the
-round-count hint. This is the version a tournament can actually run on.
+**Phase 2 — Swiss (0.27.0) — BUILT 2026-12-04**
+`pairRound()` in `src/lib/pairings.ts` with vitest tests (the monorepo's
+first), Pair this round / Re-pair, byes and floats, table labels from the
+venue's `store_tables`, `tiebreakers` on the scheme with an ordered list in
+the form and matching columns, the round-count hint. Migration
+`20261205060000_swiss_pairings.sql` (`battlepack_set_pairings`, validator).
+*As built:* a round with results between two people is never re-paired —
+the RPC refuses and the form does not offer it — rather than warned about;
+a bye does not count as a result for that test. `head_to_head` and
+`manual` tiebreakers were not built; `buchholz` and `wins` were.
 
 **Phase 3 — the other shapes (0.28.0+)**
 round robin generator; player-arranged matches for leagues (either player
@@ -324,7 +330,7 @@ Chris decided on 2026-12-04:
 Still open, none of them blocking phase 1:
 
 1. **Game points label.** Plan assumes "VP" and keeps the label editable later if wanted.
-2. **Generator placement** (phase 2). Plan assumes client-side TypeScript with one write RPC.
+2. **Generator placement.** Built as planned: client-side TypeScript, one write RPC, no seed stored.
 3. **Byes in SoS.** Built as MCP actually states it: a bye is not an opponent, so it is excluded from the mean (the bye still counts as a round played for the opponent-side division).
 
 ## 7. Not in scope
