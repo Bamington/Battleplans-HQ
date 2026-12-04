@@ -471,8 +471,8 @@ section.
 ## The generators are pure functions; the database writes a round at once
 
 Phase two of the plan (20261205060000, 0.27.0) built Swiss; phase three
-(0.30.0, no migration) added the round robin beside it. Five things are
-decided:
+added the round robin (0.30.0, no migration) and the progression cut
+(0.31.0, 20261205100000) beside it. Six things are decided:
 
 - **`pairRound()` in [lib/pairings.ts](src/lib/pairings.ts) is PURE and
   TESTED** — ids in, ids out, no imports, a seeded generator (mulberry32) so
@@ -500,6 +500,24 @@ decided:
   note when the schedule is too short for everyone to meet or longer than
   the robin needs. It replaces pending pairings in those rounds exactly as
   Re-pair does — including matches players arranged themselves.
+- **The cut is two columns on the pack and a pure function.** `cut_round`
+  (a ScoringRound id, no FK) and `cut_top` (2–32, a power of two), both or
+  neither (CHECK). From that round on each round is a stage of a knockout
+  — `bracketStage()` in packs.ts says which, `bracketLabel()` names it —
+  and `bracketRound()` in pairings.ts pairs it: the first stage seats the
+  top N of the standings AS THEY STOOD GOING INTO THE CUT (Swiss rounds
+  only, which is why `entrants()` takes a round filter) in bracket order
+  (1–8, 4–5, 2–7, 3–6: a FIXED bracket, not re-seeded, because that is the
+  one on the wall); each later stage is the winners of the stage before,
+  a draw going to the higher seed and the form saying so. It refuses to go
+  on while the stage before has an unconfirmed match, or when a hand-edited
+  round no longer follows the bracket. Nothing random: Re-pair re-reads.
+  The cut is set from the round it starts at ("Top 8 from here"); the Swiss
+  and round-robin buttons stay off knockout rounds; the public Results tab
+  tags a knockout round's heading with its stage. A round deleted from
+  under the cut leaves it dangling, and the form offers Clear. Eliminated
+  players simply have no match in those rounds; standings are not
+  re-ordered by the bracket.
 - **The form builds the field from the matches it holds.** `entrants()` in
   PairingsForm derives points and rank by running the SAME `standings()`
   the document uses over scores reconstructed from confirmed matches, so the

@@ -171,7 +171,7 @@ const EventBasicsFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
   });
   const [log, setLog] = useState<string[]>([]);
 
@@ -311,7 +311,7 @@ const RoundsBreaksFormDemo = () => {
     days_of_week: [], week_of_month: null, until_date: null,
     round_length_weeks: roundWeeks, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
   };
 
   const [items, setItems] = useState<ScheduleItem[]>([
@@ -588,7 +588,7 @@ const TeamsFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: mode, signup_locked: locked, teams_public: open,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
   };
 
   const ops: TeamOps = {
@@ -739,7 +739,7 @@ const SectionFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
   };
 
   const [which, setWhich] = useState('faq');
@@ -834,7 +834,7 @@ const DEMO_PACK: Pack = {
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
   days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
 };
 
 /**
@@ -1141,7 +1141,7 @@ const demoPack = (over: Partial<Pack>): Pack => ({
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
   days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
   team_mode: 'none', signup_locked: false, teams_public: false,
-  registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
+  registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
   ...over,
 });
 
@@ -1330,7 +1330,9 @@ const ScoringFormDemo = () => {
  * the first two rounds produced; round 2 has only a pending match, so it
  * offers "Re-pair". Round 1 is the only round with results, so "Round robin"
  * fills rounds 2 and 3 around it — with four players and two pairs already
- * met, exactly the two rounds left. Switching to Points is what the live form offers too;
+ * met, exactly the two rounds left. "Top 4 from here" on round 2 (or "Top
+ * 2" on round 3) makes a knockout of the rest: "Pair the bracket" seeds it
+ * from round 1's standing. Switching to Points is what the live form offers too;
  * here it simply empties the matches, where the database would refuse.
  */
 const PairingsFormDemo = () => {
@@ -1485,8 +1487,10 @@ const PairingsFormDemo = () => {
         The amber draw on table 2 is a player's report: Confirm it or click another result. Round 3 is
         empty — Pair this round seats everyone by standing, nobody against someone they have played, at
         the venue's tables; round 2 offers Re-pair instead. Round robin fills rounds 2 and 3 together so
-        that everyone has played everyone once round 1 is counted. Reorder the tiebreakers and the
-        columns follow. Tick the switch to see the reader's pairings fill in.
+        that everyone has played everyone once round 1 is counted. Pick "Top 4 from here" on round 2 and
+        rounds 2 and 3 become Semi-finals and Final, paired from round 1's standing and then from the
+        winners. Reorder the tiebreakers and the columns follow. Tick the switch to see the reader's
+        pairings fill in.
       </p>
     </div>
   );
@@ -1668,7 +1672,7 @@ const PublishPanelDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'organiser', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
   });
   const [blocked, setBlocked] = useState(true);
 
@@ -1746,7 +1750,7 @@ const AddToCalendarDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
   };
   const venue: LocationOption = { id: 'v1', name: 'The Gaming Arena', address: '12 Dice Lane, Leeds' };
   const schedule: ScheduleItem[] = [

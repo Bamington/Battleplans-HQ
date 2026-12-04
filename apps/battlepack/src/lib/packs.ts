@@ -176,6 +176,16 @@ export interface Pack {
    */
   matches_arranged: boolean;
   /**
+   * The progression cut — MCP's "top 8 after Swiss". From `cut_round` (a
+   * ScoringRound id: a segment in periods shape, a schedule item in days
+   * shape; no FK, so a deleted round leaves it dangling and the form says
+   * so) the top `cut_top` by standing play a knockout, the field halving
+   * each round. Both set or neither; the size is a power of two. See
+   * bracketStage() and 20261205100000.
+   */
+  cut_round: string | null;
+  cut_top: number | null;
+  /**
    * How matches are scored, or null for points typed per player per round
    * (the only mode before 0.26.0). See Scheme and 20261205040000.
    */
@@ -793,6 +803,31 @@ export function scoringRounds(pack: Pack, segments: ScheduleSegment[], schedule:
     }
   });
   return out;
+}
+
+/** Where a round sits in the pack's knockout. */
+export interface BracketStage {
+  /** 0 for the cut round itself, 1 for the round after, … */
+  index: number;
+  /** How many enter this round: cut_top, halved once per round. Below 2 the bracket is already decided. */
+  size: number;
+}
+
+/**
+ * The knockout stage a round is, or null for a Swiss round — one before the
+ * cut, or any round when the pack has no cut or its cut round is gone.
+ */
+export function bracketStage(pack: Pick<Pack, 'cut_round' | 'cut_top'>, rounds: ScoringRound[], roundId: string): BracketStage | null {
+  if (!pack.cut_round || pack.cut_top == null) return null;
+  const cut = rounds.findIndex(r => r.id === pack.cut_round);
+  const i = rounds.findIndex(r => r.id === roundId);
+  if (cut < 0 || i < cut) return null;
+  return { index: i - cut, size: pack.cut_top / 2 ** (i - cut) };
+}
+
+/** "Quarter-finals" for eight entering, "Final" for two, "Top 16" above eight. */
+export function bracketLabel(size: number): string {
+  return size < 2 ? 'Decided' : size === 2 ? 'Final' : size === 4 ? 'Semi-finals' : size === 8 ? 'Quarter-finals' : `Top ${size}`;
 }
 
 /** One row of a standings table: a player, their points per round, the sum. */

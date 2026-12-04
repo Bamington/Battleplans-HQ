@@ -27,7 +27,8 @@ import { readFaq } from './forms/FaqSectionForm';
 import { readScheduleNotes } from './forms/RoundsBreaksForm';
 import { readTitledList } from './forms/TitledListForm';
 import {
-  byTable, groupBySegment, outcomeLabel, schemeTiebreakers, scoringRounds, standings, teamStandings, TIEBREAKERS, tiebreakValue, timeSchedule,
+  bracketLabel, bracketStage, byTable, groupBySegment, outcomeLabel, schemeTiebreakers, scoringRounds, standings, teamStandings, TIEBREAKERS,
+  tiebreakValue, timeSchedule,
 } from '../lib/packs';
 import type {
   LocationOption, MatchLike, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment, ScoreStatus, Team, Tiebreaker,
@@ -493,11 +494,13 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
     const byRound = matches
       ? rounds.map(r => ({ round: r, list: matches.filter(m => m.round_id === r.id).sort(byTable) })).filter(x => x.list.length > 0).reverse()
       : [];
+    /** " · Quarter-finals" on a knockout round, nothing on a Swiss one. */
+    const stageTag = (id: string) => { const st = bracketStage(pack, rounds, id); return st ? ` · ${bracketLabel(st.size)}` : ''; };
     const pairings = byRound.length > 0 && (
       <div className="flex flex-col gap-3">
         {byRound.map(({ round, list }) => (
           <div key={round.id} className="flex flex-col gap-1.5">
-            <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500">{round.label} · Pairings</p>
+            <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500">{round.label} · Pairings{stageTag(round.id)}</p>
             <ul className="flex flex-col gap-1">
               {list.map((m, i) => {
                 const done = m.status === 'confirmed' && m.outcome_a;
