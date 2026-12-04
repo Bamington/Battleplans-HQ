@@ -417,7 +417,15 @@ section.
   numbers because Age of Sigmar ranks major and minor wins; `opposite` names
   what the other player gets, so one result records both sides. Presets in
   `SCHEME_PRESETS` (packs.ts) fill it in; keys never change, labels may. A
-  CHECK (`battlepack_scheme_valid`) keeps the shape honest.
+  CHECK (`battlepack_scheme_valid`) keeps the shape honest. A tiered win
+  may carry `min_margin` (0.32.0): it counts only when won by at least that
+  many game points — the Age of Sigmar preset's major at 5, per the
+  General's Handbook — and `impliedOutcome()` in pairings.ts turns two
+  game scores into the result they imply (equal → the draw, the best tier
+  the margin reaches, else the plain win). Both the organiser's match card
+  and the public page offer "From the scores" once both boxes hold a
+  number; nobody has to know which tier they are in. The CHECK does not
+  look at `min_margin` (unknown keys pass); the client is the only writer.
 - **A match writes its score rows; it never replaces them.** `battlepack_matches`
   points at a round the same way scores do (`segment_id` xor `item_id`),
   `player_b` null is a bye, `outcome_a` is from A's side and `outcome_b` its
