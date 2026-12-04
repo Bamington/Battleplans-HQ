@@ -189,7 +189,8 @@ export default function ScoringForm({
                 round. The whole-event picture is the dots on the strip. */}
             {reportedHere.length > 0 && (
               <Callout flavour="warning" leadingIcon={false}>
-                <div className="flex items-center justify-between gap-3">
+                {/* Callout's body is a <p>, so no block elements inside it. */}
+                <span className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     {reportedHere.length === 1
                       ? '1 score reported by a player is waiting for you.'
@@ -198,7 +199,7 @@ export default function ScoringForm({
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => void confirmAll(reportedHere)}>
                     Confirm all
                   </Button>
-                </div>
+                </span>
               </Callout>
             )}
 
@@ -236,6 +237,9 @@ export default function ScoringForm({
                           Confirm
                         </Button>
                       )}
+                      {/* Input's wrapper is full-width; the box is boxed so
+                          the handle keeps the room. */}
+                      <div className="w-20 shrink-0">
                       <Input
                         id={`score-${p.user_id}-${roundId}`}
                         aria-label={`Points for @${p.handle}`}
@@ -245,12 +249,13 @@ export default function ScoringForm({
                         step="any"
                         placeholder="–"
                         disabled={busy || !roundId}
-                        className={isReported ? 'w-20 text-amber-300' : 'w-20'}
+                        className={isReported ? 'text-amber-300' : ''}
                         value={value}
                         onChange={e => setDrafts(d => ({ ...d, [key]: e.target.value }))}
                         onBlur={() => commit(p.user_id)}
                         onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                       />
+                      </div>
                     </div>
                   );
                 })}

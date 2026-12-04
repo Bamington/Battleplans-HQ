@@ -342,6 +342,7 @@ export default function PublicPack() {
               <span className={`font-body text-xs shrink-0 ${confirmed ? 'text-emerald-400' : s ? 'text-amber-400' : 'text-gray-600'}`}>
                 {confirmed ? 'Confirmed' : s ? 'Awaiting confirmation' : ''}
               </span>
+              <div className="w-20 shrink-0">
               <Input
                 id={`my-score-${r.id}`}
                 aria-label={`Your points for ${r.label}`}
@@ -350,13 +351,13 @@ export default function PublicPack() {
                 inputMode="decimal"
                 step="any"
                 placeholder="–"
-                className="w-20"
                 disabled={confirmed || scoreBusy}
                 value={value}
                 onChange={e => setScoreDrafts(d => ({ ...d, [r.id]: e.target.value }))}
                 onBlur={() => void commitMyScore(r.id)}
                 onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
               />
+              </div>
             </li>
           );
         })}
