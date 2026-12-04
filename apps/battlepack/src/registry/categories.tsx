@@ -488,7 +488,7 @@ export const CATEGORY_REGISTRY: CategoryDefinition[] = [
     order: 95,
     icon: <Trophy className="w-6 h-6" />,
     Form: ScoringForm,
-    formHint: "Points per player per round. Players can report their own from the event page; nothing counts until you confirm it.",
+    formHint: "Points per player per round, or matches with a scheme of your own. Players can report their own from the event page; nothing counts until you confirm it.",
     // Scoring is complete when there is something to score. An event with no
     // rounds in its schedule has nowhere to put a number, and the badge says
     // so rather than letting the category sit green and empty.

@@ -167,6 +167,11 @@ export interface Pack {
    * organiser chose. The editor always shows them. See 20261205030000.
    */
   scores_public: boolean;
+  /**
+   * How matches are scored, or null for points typed per player per round
+   * (the only mode before 0.26.0). See Scheme and 20261205040000.
+   */
+  scoring_scheme: Scheme | null;
   owner_id: string;
   status: PackStatus;
   slug: string | null;
@@ -725,6 +730,8 @@ export interface Score {
   /** `reported` by the player and counting for nothing; `confirmed` by an organiser. */
   status: ScoreStatus;
   confirmed_at: string | null;
+  /** The match that wrote this score, when one did. Edited on the match, not here. */
+  match_id: string | null;
 }
 
 /** A score as a READER gets it: a handle, never an id, and always confirmed. */
@@ -793,6 +800,29 @@ export interface Standing {
    * confirm. A reader's rows never carry one.
    */
   reported: Record<string, number>;
+  /**
+   * Present only when the event scores MATCHES. Outcome key → how many times,
+   * from confirmed matches; game points for and against; strength of schedule
+   * (the mean of each opponent's points per round played, byes excluded); and
+   * how many confirmed matches, byes included.
+   */
+  record?: Record<string, number>;
+  game_points?: number;
+  game_points_against?: number;
+  sos?: number;
+  played?: number;
+}
+
+/** What standings() needs to know about a match, whichever side sent it. */
+export interface MatchLike {
+  round_id: string;
+  a: string;
+  b: string | null;
+  outcome_a: string | null;
+  outcome_b: string | null;
+  game_points_a: number | null;
+  game_points_b: number | null;
+  status: 'pending' | 'reported' | 'confirmed';
 }
 
 /** A team's total, from its members' confirmed scores. */
@@ -814,6 +844,7 @@ export interface TeamStanding {
  */
 export function standings(
   scores: { handle: string; team_id: string | null; round_id: string; points: number; status: ScoreStatus }[],
+  matches?: MatchLike[],
 ): Standing[] {
   const byHandle = new Map<string, Standing>();
   for (const s of scores) {
@@ -829,7 +860,58 @@ export function standings(
       row.reported[s.round_id] = s.points;
     }
   }
-  return [...byHandle.values()].sort((a, b) => b.total - a.total || a.handle.localeCompare(b.handle));
+  if (!matches) {
+    return [...byHandle.values()].sort((a, b) => b.total - a.total || a.handle.localeCompare(b.handle));
+  }
+
+  // Matches mode. Only CONFIRMED matches say anything, the same rule as
+  // scores. A player with a pairing but no confirmed result still gets a
+  // row, so the table lists everyone who has been paired.
+  const row = (handle: string) => {
+    let r = byHandle.get(handle);
+    if (!r) {
+      r = { handle, team_id: null, points: {}, total: 0, reported: {} };
+      byHandle.set(handle, r);
+    }
+    r.record ??= {};
+    r.game_points ??= 0;
+    r.game_points_against ??= 0;
+    r.played ??= 0;
+    return r;
+  };
+  const opponents = new Map<string, string[]>();
+  for (const m of matches) {
+    const ra = row(m.a);
+    const rb = m.b ? row(m.b) : null;
+    if (m.status !== 'confirmed' || !m.outcome_a) continue;
+    ra.played! += 1;
+    ra.record![m.outcome_a] = (ra.record![m.outcome_a] ?? 0) + 1;
+    ra.game_points! += m.game_points_a ?? 0;
+    ra.game_points_against! += m.game_points_b ?? 0;
+    if (rb && m.b) {
+      rb.played! += 1;
+      if (m.outcome_b) rb.record![m.outcome_b] = (rb.record![m.outcome_b] ?? 0) + 1;
+      rb.game_points! += m.game_points_b ?? 0;
+      rb.game_points_against! += m.game_points_a ?? 0;
+      opponents.set(m.a, [...(opponents.get(m.a) ?? []), m.b]);
+      opponents.set(m.b, [...(opponents.get(m.b) ?? []), m.a]);
+    }
+  }
+  for (const r of byHandle.values()) {
+    if (r.record === undefined) { r.record = {}; r.game_points = 0; r.game_points_against = 0; r.played = 0; }
+    const opp = opponents.get(r.handle) ?? [];
+    r.sos = opp.length === 0 ? 0
+      : opp.reduce((sum, h) => {
+          const o = byHandle.get(h);
+          return sum + (o && o.played ? o.total / o.played : 0);
+        }, 0) / opp.length;
+  }
+  return [...byHandle.values()].sort((a, b) =>
+    b.total - a.total
+    || (b.sos ?? 0) - (a.sos ?? 0)
+    || (b.game_points ?? 0) - (a.game_points ?? 0)
+    || ((b.game_points ?? 0) - (b.game_points_against ?? 0)) - ((a.game_points ?? 0) - (a.game_points_against ?? 0))
+    || a.handle.localeCompare(b.handle));
 }
 
 /** Team totals from the standings, highest first. Teams nobody has scored for get zero. */
@@ -845,7 +927,7 @@ export function teamStandings(rows: Standing[], teams: Team[]): TeamStanding[] {
 export async function listScores(packId: string): Promise<Score[]> {
   const { data, error } = await supabase
     .from('battlepack_scores')
-    .select('id, pack_id, user_id, segment_id, item_id, points, status, confirmed_at')
+    .select('id, pack_id, user_id, segment_id, item_id, points, status, confirmed_at, match_id')
     .eq('pack_id', packId);
   if (error) throw error;
   return (data ?? []).map(s => ({ ...s, points: Number(s.points) })) as Score[];
@@ -870,6 +952,194 @@ export async function setScore(packId: string, userId: string, roundId: string, 
 export async function reportScore(slug: string, roundId: string, points: number | null): Promise<boolean> {
   const { data, error } = await supabase.rpc('battlepack_report_score', {
     lookup: slug, round: roundId, pts: points,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+// ── Matches ──────────────────────────────────────────────────────────────────
+//
+// WHO PLAYED WHOM, and what the organiser says a result is worth. A match in a
+// round writes two score rows when confirmed (one for a bye), points from the
+// pack's Scheme — see 20261205040000. Nothing here replaces a score; the
+// standings table reads score rows exactly as before.
+
+/** One way a match can end, from one player's side. */
+export interface SchemeOutcome {
+  /** Stable id; labels may be renamed, keys never change. */
+  key: string;
+  label: string;
+  points: number;
+  /** What the OTHER player gets when this is yours: win ↔ loss, draw ↔ draw. */
+  opposite: string;
+}
+
+/**
+ * How matches turn into points. An ordered list of outcomes rather than three
+ * fixed numbers, because Age of Sigmar ranks major and minor wins and every
+ * other game is win / draw / loss — the list holds both. Null on the pack
+ * means points are typed per player, as before 0.26.0.
+ */
+export interface Scheme {
+  outcomes: SchemeOutcome[];
+  /** What a bye scores: which outcome, and the game points written for it. */
+  bye: { outcome: string | null; game_points: number | null };
+  /** Whether a per-player game score (VP) is recorded with each result. */
+  game_points: 'none' | 'vp';
+}
+
+/** The schemes the form offers as a starting point. Keys are stable. */
+export const SCHEME_PRESETS: { id: string; label: string; hint: string; scheme: Scheme }[] = [
+  {
+    id: 'standard', label: 'Win 3 · Draw 1 · Loss 0',
+    hint: 'Marvel: Crisis Protocol, Kill Team and most Swiss events.',
+    scheme: {
+      outcomes: [
+        { key: 'win',  label: 'Win',  points: 3, opposite: 'loss' },
+        { key: 'draw', label: 'Draw', points: 1, opposite: 'draw' },
+        { key: 'loss', label: 'Loss', points: 0, opposite: 'win'  },
+      ],
+      bye: { outcome: 'win', game_points: null },
+      game_points: 'vp',
+    },
+  },
+  {
+    id: 'record', label: 'Win 1 · Draw ½ · Loss 0',
+    hint: 'A plain win–loss record, as 40k events rank; game points break ties.',
+    scheme: {
+      outcomes: [
+        { key: 'win',  label: 'Win',  points: 1,   opposite: 'loss' },
+        { key: 'draw', label: 'Draw', points: 0.5, opposite: 'draw' },
+        { key: 'loss', label: 'Loss', points: 0,   opposite: 'win'  },
+      ],
+      bye: { outcome: 'win', game_points: null },
+      game_points: 'vp',
+    },
+  },
+  {
+    id: 'major-minor', label: 'Major & minor wins',
+    hint: 'Age of Sigmar: Major win 4, Minor win 3, Draw 2, Minor loss 1, Major loss 0.',
+    scheme: {
+      outcomes: [
+        { key: 'major-win',  label: 'Major win',  points: 4, opposite: 'major-loss' },
+        { key: 'minor-win',  label: 'Minor win',  points: 3, opposite: 'minor-loss' },
+        { key: 'draw',       label: 'Draw',       points: 2, opposite: 'draw'       },
+        { key: 'minor-loss', label: 'Minor loss', points: 1, opposite: 'minor-win'  },
+        { key: 'major-loss', label: 'Major loss', points: 0, opposite: 'major-win'  },
+      ],
+      bye: { outcome: 'major-win', game_points: null },
+      game_points: 'vp',
+    },
+  },
+];
+
+/** The outcome for a key, or null. */
+export const schemeOutcome = (scheme: Scheme, key: string | null | undefined): SchemeOutcome | null =>
+  key ? scheme.outcomes.find(o => o.key === key) ?? null : null;
+
+/** The label a key shows as; the key itself when the scheme has lost it. */
+export const outcomeLabel = (scheme: Scheme | null, key: string | null | undefined): string =>
+  (scheme && schemeOutcome(scheme, key)?.label) || key || '';
+
+/**
+ * Keys that mean "I won", for a record column: everything whose opposite is
+ * worth less than itself. Draws are their own opposite and so excluded.
+ */
+export const winningKeys = (scheme: Scheme): string[] =>
+  scheme.outcomes.filter(o => (schemeOutcome(scheme, o.opposite)?.points ?? o.points) < o.points).map(o => o.key);
+
+export type MatchStatus = 'pending' | 'reported' | 'confirmed';
+
+/** A match as the editor and the players read it, straight off the table. */
+export interface Match {
+  id: string;
+  pack_id: string;
+  segment_id: string | null;
+  item_id: string | null;
+  table_label: string | null;
+  player_a: string;
+  /** Null is a bye for player_a. */
+  player_b: string | null;
+  /** From A's side; B's is the scheme's opposite. Null while pending. */
+  outcome_a: string | null;
+  outcome_b: string | null;
+  game_points_a: number | null;
+  game_points_b: number | null;
+  status: MatchStatus;
+  /** The two players reported different things. The organiser decides. */
+  disputed: boolean;
+  reported_by: string | null;
+  confirmed_at: string | null;
+}
+
+/** A match as a READER gets it: handles, and a result only once confirmed. */
+export interface PublicMatch extends MatchLike {
+  id: string;
+  table_label: string | null;
+}
+
+/** Every match on a pack, for an editor or a participant. */
+export async function listMatches(packId: string): Promise<Match[]> {
+  const { data, error } = await supabase
+    .from('battlepack_matches')
+    .select('id, pack_id, segment_id, item_id, table_label, player_a, player_b, outcome_a, outcome_b, game_points_a, game_points_b, status, disputed, reported_by, confirmed_at')
+    .eq('pack_id', packId)
+    .order('created_at');
+  if (error) throw error;
+  return (data ?? []).map(m => ({
+    ...m,
+    game_points_a: m.game_points_a == null ? null : Number(m.game_points_a),
+    game_points_b: m.game_points_b == null ? null : Number(m.game_points_b),
+  })) as Match[];
+}
+
+/** What the organiser says about one match. Everything optional is "not decided". */
+export interface MatchInput {
+  roundId: string;
+  a: string;
+  /** Null for a bye. */
+  b: string | null;
+  /** From A's side. Null leaves the match pending and removes its scores. */
+  outcome?: string | null;
+  gpA?: number | null;
+  gpB?: number | null;
+  tableLabel?: string | null;
+  /** Set to edit an existing match; absent to make one. */
+  matchId?: string;
+}
+
+/**
+ * Make, edit or confirm a match as the organiser. With an outcome it is
+ * confirmed and its scores written; without, it is a pairing. Confirming a
+ * player's report is this with the reported result. Returns the match id.
+ */
+export async function setMatch(packId: string, input: MatchInput): Promise<string> {
+  const { data, error } = await supabase.rpc('battlepack_set_match', {
+    pack: packId, round: input.roundId, a: input.a, b: input.b,
+    outcome: input.outcome ?? null, gp_a: input.gpA ?? null, gp_b: input.gpB ?? null,
+    table_label: input.tableLabel ?? null, match_id: input.matchId ?? null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Delete a match and the scores it wrote. */
+export async function deleteMatch(packId: string, matchId: string): Promise<void> {
+  const { error } = await supabase.rpc('battlepack_delete_match', { pack: packId, match_id: matchId });
+  if (error) throw error;
+}
+
+/**
+ * Report your own match from the public page, FROM YOUR SIDE: your outcome,
+ * your game points, theirs. Sits as reported until an organiser confirms;
+ * null outcome withdraws it. A confirmed match RAISES with a message written
+ * to be shown. Returns false when signed out.
+ */
+export async function reportMatch(
+  slug: string, matchId: string, outcome: string | null, gpMine: number | null, gpTheirs: number | null,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc('battlepack_report_match', {
+    lookup: slug, match_id: matchId, outcome, gp_mine: gpMine, gp_theirs: gpTheirs,
   });
   if (error) throw error;
   return data === true;
@@ -1302,6 +1572,11 @@ export interface PublicPack {
    * `standings()`, the same function the editor uses on its own rows.
    */
   scores?: PublicScore[];
+  /**
+   * The pairings, by handle, behind the same switch as the scores. Results
+   * are filled in only once confirmed. Empty otherwise.
+   */
+  matches?: PublicMatch[];
 }
 
 /**

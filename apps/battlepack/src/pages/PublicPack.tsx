@@ -35,9 +35,10 @@ import {
   bannerUrl, getPublicPack, rememberCalendarAdd,
   joinPack, leavePack, myParticipation, setMyChoice,
   listScores, reportScore, scoringRounds,
+  listMatches, reportMatch, outcomeLabel,
 } from '../lib/packs';
 import { packCalendarEvents } from '../lib/calendar';
-import type { Choice, MyParticipation, PublicPack as PublicPackData, Score } from '../lib/packs';
+import type { Choice, Match, MyParticipation, PublicPack as PublicPackData, Score } from '../lib/packs';
 
 
 /** What an unresolvable slug says, by why it did not resolve. */
@@ -107,6 +108,16 @@ export default function PublicPack() {
   const [scoreDrafts, setScoreDrafts] = useState<Record<string, string>>({});
   const [scoreBusy, setScoreBusy] = useState(false);
   const [scoreError, setScoreError] = useState<string | null>(null);
+  /**
+   * This reader's own matches, when the event scores matches — RLS hands a
+   * participant every match on the event, and the box shows the ones they
+   * are in. Opponents' handles come from public_profiles, because a match
+   * row names people by id and the public read sends handles only once the
+   * organiser has switched the pairings on.
+   */
+  const [myMatches, setMyMatches] = useState<Match[]>([]);
+  const [handles, setHandles] = useState<Record<string, string>>({});
+  const [matchDrafts, setMatchDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!packId) { setMine(null); return; }
@@ -121,6 +132,26 @@ export default function PublicPack() {
     listScores(packId).then(s => { if (!stale) setMyScores(s); }).catch(() => {});
     return () => { stale = true; };
   }, [packId, mine]);
+
+  const scoresMatches = data?.pack?.scoring_scheme != null;
+  useEffect(() => {
+    if (!packId || !mine || !scoresMatches) { setMyMatches([]); return; }
+    void loadMyMatches(packId).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packId, mine, scoresMatches]);
+
+  /** Read the matches, keep the ones this reader is in, and name the opponents. */
+  async function loadMyMatches(id: string) {
+    const all = await listMatches(id);
+    const { data: { user } } = await supabase.auth.getUser();
+    const me = user?.id;
+    const own = me ? all.filter(m => m.player_a === me || m.player_b === me) : [];
+    setMyMatches(own);
+    const ids = [...new Set(own.flatMap(m => [m.player_a, m.player_b]).filter((x): x is string => !!x))];
+    if (ids.length === 0) { setHandles({}); return; }
+    const { data: rows } = await supabase.from('public_profiles').select('id, handle').in('id', ids);
+    setHandles(Object.fromEntries((rows ?? []).map(r => [r.id as string, (r.handle as string) ?? '?'])));
+  }
 
   const going = mine != null;
   const factionList = data?.factions ?? [];
@@ -160,6 +191,36 @@ export default function PublicPack() {
       setData(await getPublicPack(canonicalSlug));
     } catch (e) {
       setScoreError(e instanceof Error ? e.message : 'Could not save your score.');
+    } finally {
+      setScoreBusy(false);
+    }
+  }
+
+  /**
+   * The reader said how their match went, from their side: an outcome, or
+   * null to take a report back. Game points come from the boxes beside it.
+   */
+  async function reportMine(m: Match, outcome: string | null) {
+    if (!packId) return;
+    const num = (raw: string | undefined, fallback: number | null) => {
+      if (raw === undefined) return fallback;
+      if (raw.trim() === '') return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : fallback;
+    };
+    const { data: { user } } = await supabase.auth.getUser();
+    const amA = user?.id === m.player_a;
+    const mine = num(matchDrafts[`${m.id}:mine`], amA ? m.game_points_a : m.game_points_b);
+    const theirs = num(matchDrafts[`${m.id}:theirs`], amA ? m.game_points_b : m.game_points_a);
+    setScoreBusy(true);
+    setScoreError(null);
+    try {
+      await reportMatch(canonicalSlug, m.id, outcome, outcome ? mine : null, outcome ? theirs : null);
+      setMatchDrafts(d => { const { [`${m.id}:mine`]: _a, [`${m.id}:theirs`]: _b, ...rest } = d; return rest; });
+      await loadMyMatches(packId);
+      setData(await getPublicPack(canonicalSlug));
+    } catch (e) {
+      setScoreError(e instanceof Error ? e.message : 'Could not save your result.');
     } finally {
       setScoreBusy(false);
     }
@@ -365,6 +426,119 @@ export default function PublicPack() {
     </div>
   ) : null;
 
+  /**
+   * The reader's own matches, when the event scores matches instead of
+   * points: which table, against whom, and the result from THEIR side. A
+   * confirmed match is read-only; a reported one can be changed or taken
+   * back until the organiser confirms it.
+   */
+  const scheme = pack.scoring_scheme;
+  const matchBox = scheme && mine && !mine.waitlisted && rounds.length > 0 ? (
+    <div className="bg-gray-900 border border-gray-800 rounded-lg px-4 py-3 flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="font-heading text-base text-white">Your matches</span>
+        <span className="font-body text-xs text-gray-500">Report your result; it counts once the organiser confirms it.</span>
+      </div>
+      {scoreError && <Callout flavour="bad" onDismiss={() => setScoreError(null)}>{scoreError}</Callout>}
+      {myMatches.length === 0 ? (
+        <p className="font-body text-sm text-gray-500">You have not been paired yet.</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {rounds.flatMap(r => myMatches.filter(m => (m.segment_id ?? m.item_id) === r.id).map(m => {
+            // Which seat is the reader's? Both seats are ids; the reader is
+            // the one whose looked-up handle is their own.
+            const amA = handles[m.player_a] === mine.handle;
+            const opp = amA ? m.player_b : m.player_a;
+            const myOutcome = amA ? m.outcome_a : m.outcome_b;
+            const myGp = amA ? m.game_points_a : m.game_points_b;
+            const theirGp = amA ? m.game_points_b : m.game_points_a;
+            const confirmed = m.status === 'confirmed';
+            const bye = m.player_b == null;
+            const vp = scheme.game_points === 'vp';
+            const tone = m.disputed ? 'text-red-400' : m.status === 'reported' ? 'text-amber-400' : confirmed ? 'text-emerald-400' : 'text-gray-500';
+            const status = confirmed ? 'Confirmed'
+              : m.disputed ? 'Your opponent reported something different — the organiser will decide'
+              : m.status === 'reported' ? 'Awaiting confirmation'
+              : bye ? 'A bye — nothing to report' : 'Not reported yet';
+            return (
+              <li key={m.id} className="flex flex-col gap-1.5">
+                <div className="flex items-baseline gap-2 font-body text-sm">
+                  <span className="text-gray-300">{r.label}</span>
+                  {m.table_label && <span className="text-gray-500">· {m.table_label}</span>}
+                  <span className="text-gray-200">
+                    · {bye ? <span className="italic text-gray-400">Bye</span> : <>vs @{opp ? handles[opp] ?? '…' : '…'}</>}
+                  </span>
+                </div>
+                {!bye && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {scheme.outcomes.map(o => {
+                      const on = myOutcome === o.key;
+                      return (
+                        <button
+                          key={o.key}
+                          type="button"
+                          disabled={confirmed || scoreBusy}
+                          aria-pressed={on}
+                          onClick={() => void reportMine(m, on && !confirmed ? null : o.key)}
+                          className={[
+                            'px-2.5 py-1 rounded-md font-body text-xs font-medium border transition-colors disabled:opacity-70',
+                            on && confirmed ? 'bg-primary-900 text-primary-200 border-primary-700'
+                            : on ? 'bg-amber-950 text-amber-300 border-amber-700'
+                            : 'bg-gray-800 text-gray-400 border-gray-700 hover:text-white',
+                          ].join(' ')}
+                        >
+                          {o.label}
+                        </button>
+                      );
+                    })}
+                    {vp && (
+                      <span className="ml-auto flex items-center gap-1">
+                        <div className="w-14">
+                          <Input
+                            id={`my-match-${m.id}-mine`}
+                            aria-label="Your game points"
+                            size="sm"
+                            type="number"
+                            inputMode="decimal"
+                            step="any"
+                            placeholder="You"
+                            disabled={confirmed || scoreBusy}
+                            value={matchDrafts[`${m.id}:mine`] ?? (myGp == null ? '' : String(myGp))}
+                            onChange={e => setMatchDrafts(d => ({ ...d, [`${m.id}:mine`]: e.target.value }))}
+                            onBlur={() => { if (myOutcome && !confirmed) void reportMine(m, myOutcome); }}
+                          />
+                        </div>
+                        <span className="font-body text-xs text-gray-500">–</span>
+                        <div className="w-14">
+                          <Input
+                            id={`my-match-${m.id}-theirs`}
+                            aria-label="Their game points"
+                            size="sm"
+                            type="number"
+                            inputMode="decimal"
+                            step="any"
+                            placeholder="Them"
+                            disabled={confirmed || scoreBusy}
+                            value={matchDrafts[`${m.id}:theirs`] ?? (theirGp == null ? '' : String(theirGp))}
+                            onChange={e => setMatchDrafts(d => ({ ...d, [`${m.id}:theirs`]: e.target.value }))}
+                            onBlur={() => { if (myOutcome && !confirmed) void reportMine(m, myOutcome); }}
+                          />
+                        </div>
+                      </span>
+                    )}
+                  </div>
+                )}
+                <span className={`font-body text-xs ${tone}`}>
+                  {confirmed && myOutcome ? `${outcomeLabel(scheme, myOutcome)} · ` : ''}{status}
+                </span>
+              </li>
+            );
+          }))}
+        </ul>
+      )}
+    </div>
+  ) : null;
+
   const calendarRow = events.length > 0 && (
     <AddToCalendar
       events={events}
@@ -384,7 +558,8 @@ export default function PublicPack() {
               /* The Registration section gets the same button Key Info has,
                  so a reader who came to that section finds the door there. */
               going: data.going, waiting: data.waiting, signup: goingRow || undefined,
-              scores: data.scores, scoring: scoreBox || undefined,
+              scores: data.scores, matches: data.matches,
+              scoring: (scheme ? matchBox : scoreBox) || undefined,
             })}
           </DocumentSection>
         </div>
