@@ -35,7 +35,7 @@ import {
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import { CATEGORY_BY_KEY } from '../../registry/categories';
-import { SCHEME_PRESETS, listParticipants, listScores, scoringRounds, setScore } from '../../lib/packs';
+import { BUNDLED_RULESETS, defaultRuleset, listParticipants, listScores, scoringRounds, setScore } from '../../lib/packs';
 import type { Participant, Score } from '../../lib/packs';
 import PairingsForm, { RoundStrip } from './PairingsForm';
 import type { MatchOps } from './PairingsForm';
@@ -56,10 +56,12 @@ const roundOf = (s: Score) => s.segment_id ?? s.item_id ?? '';
 const show = (n: number | null | undefined) => (n == null ? '' : String(n));
 
 export default function ScoringForm({
-  pack, segments, schedule, onChange, reload, ops = LIVE_SCORE_OPS, matchOps, ...rest
+  pack, segments, schedule, games, rulesets, onChange, reload, ops = LIVE_SCORE_OPS, matchOps, ...rest
 }: CategoryFormProps & { ops?: ScoreOps; matchOps?: MatchOps }) {
   const definition = CATEGORY_BY_KEY['scoring'];
   const matchesMode = pack.scoring_scheme != null;
+  /** What Matches starts from: the game's default ruleset, else the first one there is. */
+  const starting = defaultRuleset(pack, games, rulesets) ?? rulesets[0] ?? BUNDLED_RULESETS[0];
   const rounds = useMemo(() => scoringRounds(pack, segments, schedule), [pack, segments, schedule]);
 
   const [roster,  setRoster]  = useState<Participant[]>([]);
@@ -162,7 +164,7 @@ export default function ScoringForm({
               title="Matches"
               description="Who played whom. A result is worth what your scheme says."
               selected={matchesMode}
-              onSelect={() => { if (!matchesMode) onChange({ scoring_scheme: SCHEME_PRESETS[0].scheme }); }}
+              onSelect={() => { if (!matchesMode) onChange({ scoring_scheme: starting.scheme }); }}
             />
           </div>
         </div>
@@ -290,6 +292,8 @@ export default function ScoringForm({
           pack={pack}
           segments={segments}
           schedule={schedule}
+          games={games}
+          rulesets={rulesets}
           onChange={onChange}
           reload={reload}
           ops={matchOps}

@@ -415,9 +415,21 @@ section.
   outcomes (`key`, `label`, `points`, `opposite`), what a bye scores, and
   whether game points (VP) are recorded. An outcomes LIST rather than three
   numbers because Age of Sigmar ranks major and minor wins; `opposite` names
-  what the other player gets, so one result records both sides. Presets in
-  `SCHEME_PRESETS` (packs.ts) fill it in; keys never change, labels may. A
-  CHECK (`battlepack_scheme_valid`) keeps the shape honest. A tiered win
+  what the other player gets, so one result records both sides. A CHECK
+  (`battlepack_scheme_valid`) keeps the shape honest.
+- **Rulesets are rows, and a game has a default (0.33.0).** The three
+  starting schemes live in `scoring_rulesets` (slug, name, summary, scheme,
+  sort_order; 20261205110000), read by `listRulesets()` onto the editor's
+  `CategoryContext.rulesets`. `games.default_ruleset_id` names the one a game
+  scores by unless told otherwise — MCP/Kill Team/Shatterpoint/X-Wing/Legion
+  → standard, 40k → record, AoS → major/minor — carried by `game_catalogue`
+  onto `GameOption` and set ONLY through `set_game_default_ruleset` from the
+  shared **Game Scoring** page (`/app/admin/game-scoring`). PairingsForm's
+  chips put the game's default first and badge it; ScoringForm starts a
+  Matches event from it (`defaultRuleset()`). The pack's `scoring_scheme` is
+  a COPY: editing a ruleset re-scores nothing. `SCHEME_PRESETS` /
+  `BUNDLED_RULESETS` stay as the seed and the fallback when the table cannot
+  be read; the rows are edited by SQL until three stop being enough. A tiered win
   may carry `min_margin` (0.32.0): it counts only when won by at least that
   many game points — the Age of Sigmar preset's major at 5, per the
   General's Handbook — and `impliedOutcome()` in pairings.ts turns two

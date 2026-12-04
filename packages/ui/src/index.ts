@@ -345,3 +345,5 @@ export { useGameArtCatalogue, loadGameArtCatalogue } from './hooks/useGameArtCat
 export { default as ReviewGamesPage } from './pages/ReviewGamesPage'
 export { default as GameFactionsPage } from './pages/GameFactionsPage'
 export type { GameFactionsPageProps } from './pages/GameFactionsPage'
+export { default as GameScoringPage } from './pages/GameScoringPage'
+export type { GameScoringPageProps } from './pages/GameScoringPage'

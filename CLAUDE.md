@@ -120,6 +120,12 @@ readiness for card building — and say nothing about whether a game is real.
 - **The slug never changes.** It keys the bundled art and the add-game
   de-duplication; a corrected name keeps the slug it arrived with, exactly as
   `ryg` is "Repent Ye Foolish Gods".
+- **A game may name a default scoring ruleset** (`games.default_ruleset_id`
+  → `scoring_rulesets`), the scheme BattlePack offers first for events in
+  that game. Set it through **Game Scoring** (`GameScoringPage` in
+  `packages/ui`, at `/app/admin/game-scoring`) and its RPC
+  `set_game_default_ruleset`; the rulesets themselves are rows edited by SQL
+  for now. See `apps/battlepack/CLAUDE.md` for how the editor reads them.
 
 ## Database migrations
 

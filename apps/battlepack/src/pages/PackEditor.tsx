@@ -43,6 +43,7 @@ import {
   listGames, listMyLocations, publishPack, unpublishPack, bannerUrl,
   listMyClubs, calendarAudienceSize, pendingNotifyCount, updateSegment, addSegment, deleteSegment,
   syncLeagueDates, moveSegment, listTeams, listFactions, listParticipants, listScores, listMatches,
+  listRulesets, BUNDLED_RULESETS,
 } from '../lib/packs';
 import AddCategoryModal from '../components/AddCategoryModal';
 import { categoryBody, formatDate, formatTime, keyInfoRows as keyInfoRowsShared, signupRow } from '../components/packBody';
@@ -53,7 +54,7 @@ import { readFaq } from '../components/forms/FaqSectionForm';
 import PublishPanel from '../components/PublishPanel';
 import EventAdminsPanel from '../components/EventAdminsPanel';
 import type {
-  Faction, GameOption, LocationOption, Match, Pack, PackCategoryRow, PackTimeline, Participant, ScheduleItem,
+  Faction, GameOption, LocationOption, Match, Pack, PackCategoryRow, PackTimeline, Participant, Ruleset, ScheduleItem,
   ScheduleSegment, Score, Team,
 } from '../lib/packs';
 
@@ -189,6 +190,8 @@ export default function PackEditor() {
   const [teams,    setTeams]    = useState<Team[]>([]);
   /** The game's faction list, for the roster's pickers. Empty for an "Any game" pack. */
   const [factions, setFactions] = useState<Faction[]>([]);
+  /** Every scoring ruleset; the bundled three if the table cannot be read. */
+  const [rulesets, setRulesets] = useState<Ruleset[]>(BUNDLED_RULESETS);
   /**
    * How many are on the roster, for the Registration section's read-back. The
    * organiser can see the names in the form; the document shows the number,
@@ -238,12 +241,14 @@ export default function PackEditor() {
     let cancelled = false;
     (async () => {
       try {
-        const [p, r, s, g, l, sg, t, pt, sc, mt] = await Promise.all([
+        const [p, r, s, g, l, sg, t, pt, sc, mt, rs] = await Promise.all([
           getPack(packId), getCategoryRows(packId), getSchedule(packId),
           listGames(), listMyLocations(), getSegments(packId), listTeams(packId),
           listParticipants(packId).catch(() => []),
           listScores(packId).catch(() => []),
           listMatches(packId).catch(() => []),
+          // Best-effort: the bundled three are a lesser list, not a broken form.
+          listRulesets().catch(() => BUNDLED_RULESETS),
         ]);
         if (cancelled) return;
         if (!p) { setError('That pack does not exist, or you cannot open it.'); return; }
@@ -253,6 +258,7 @@ export default function PackEditor() {
         setRoster(pt);
         setScores(sc);
         setMatches(mt);
+        setRulesets(rs.length > 0 ? rs : BUNDLED_RULESETS);
         // After the pack, because it needs the game. Best-effort: a roster
         // without faction pickers is a lesser screen, not a broken one.
         if (p.game_id) listFactions(p.game_id).then(f => { if (!cancelled) setFactions(f); }).catch(() => {});
@@ -359,7 +365,7 @@ export default function PackEditor() {
     if (!activeKey && categories.length) setActiveKey(categories[0].key);
   }, [categories, activeKey]);
 
-  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, teams, factions } : null;
+  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, teams, factions, rulesets } : null;
   const game  = games.find(g => g.id === pack?.game_id) ?? null;
   const venue = venues.find(v => v.id === pack?.location_id) ?? null;
   // The host may be a club this user administers but which is not in `venues`
