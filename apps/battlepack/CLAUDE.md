@@ -401,9 +401,54 @@ a standings table and a team total are both made of.
   and a number per player, with the full table in the document. Scoring sits
   on its own **Results** tab, which both renderers drop when the category is
   absent, and the category counts as complete when there are rounds to score.
-- Deliberately absent: pairings and a scoring scheme (what a win is worth).
-  They are the next layer and will WRITE rows here rather than replace the
-  table; and any notification on confirmation.
+- Deliberately absent: any notification on confirmation.
+
+## Matches write scores; the scheme says what a win is worth
+
+Layer four (20261205040000), phase one of
+[docs/pairings-plan.md](docs/pairings-plan.md): matches built BY HAND. The
+Swiss generator is phase two and needs nothing more from the schema.
+
+- **`battlepacks.scoring_scheme` is the mode switch.** Null means points typed
+  per player, exactly as 0.25.0. An object means MATCHES: an ordered list of
+  outcomes (`key`, `label`, `points`, `opposite`), what a bye scores, and
+  whether game points (VP) are recorded. An outcomes LIST rather than three
+  numbers because Age of Sigmar ranks major and minor wins; `opposite` names
+  what the other player gets, so one result records both sides. Presets in
+  `SCHEME_PRESETS` (packs.ts) fill it in; keys never change, labels may. A
+  CHECK (`battlepack_scheme_valid`) keeps the shape honest.
+- **A match writes its score rows; it never replaces them.** `battlepack_matches`
+  points at a round the same way scores do (`segment_id` xor `item_id`),
+  `player_b` null is a bye, `outcome_a` is from A's side and `outcome_b` its
+  stored opposite. Confirming (`battlepack_set_match` with an outcome) upserts
+  one confirmed score per player stamped `match_id`, points from the scheme;
+  so `standings()`, team totals, the public table and `scores_public` keep
+  working unchanged. Changing the scheme re-derives every match-made score
+  (`battlepack_scheme_changed`); switching back to points with matches on the
+  board is refused; deleting a match deletes its scores. A player has ONE
+  score per round and the match owns it — hand adjustments in a matched round
+  are a later layer.
+- **Either player reports, from their side** (`battlepack_report_match`, by
+  slug, going + published, never a bye, never a confirmed match). Stored from
+  A's side. A second report that disagrees sets `disputed`, which the
+  organiser sees and confirmation clears. Chris's call: either player, not
+  both.
+- **One switch.** `scores_public` reveals pairings AND standings; a
+  participant always reads every match on their event (RLS), and the public
+  page names opponents through `public_profiles`. `battlepack_matches_json`
+  sends results only once confirmed.
+- **Standings in matches mode** are `standings(scores, matches)`: the same
+  rows plus a record per outcome, game points for and against, and strength
+  of schedule (mean of each opponent's points per round played, byes
+  excluded — MCP's rule). Sort is points → SoS → GP → GP difference; the
+  organiser choosing the order is phase two.
+- **The form** ([PairingsForm](src/components/forms/PairingsForm.tsx)) is the
+  Matches half of the Scoring panel: ScoringForm owns the mode tiles and the
+  switch and renders it when a scheme exists. Scheme section, then the shared
+  `RoundStrip`, then one card per match (table, A vs B, outcome chips from
+  A's side, game-point boxes, status, Confirm) and two Selects to add one.
+  Clicking a chip CONFIRMS — there is no separate save. The public page's
+  "Your matches" box mirrors it from the reader's side.
 
 ## An event's shape is TWO answers, not one
 

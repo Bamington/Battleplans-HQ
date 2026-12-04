@@ -26,9 +26,9 @@ import { readChecklist } from './forms/ChecklistSectionForm';
 import { readFaq } from './forms/FaqSectionForm';
 import { readScheduleNotes } from './forms/RoundsBreaksForm';
 import { readTitledList } from './forms/TitledListForm';
-import { groupBySegment, scoringRounds, standings, teamStandings, timeSchedule } from '../lib/packs';
+import { groupBySegment, outcomeLabel, scoringRounds, standings, teamStandings, timeSchedule } from '../lib/packs';
 import type {
-  LocationOption, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment, ScoreStatus, Team,
+  LocationOption, MatchLike, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment, ScoreStatus, Team,
 } from '../lib/packs';
 import type { CategoryDefinition } from '../registry/categories';
 
@@ -238,8 +238,15 @@ export interface CategoryBodyArgs {
    */
   scores?: { handle: string; team_id: string | null; round_id: string; points: number; status: ScoreStatus }[];
   /**
-   * The reader's own score boxes, on the public page. Absent in the editor,
-   * where the Scoring form is where numbers are typed.
+   * The matches, when the event scores matches: pairings per round above the
+   * table, and the record / strength-of-schedule columns in it. The editor
+   * passes every match by handle; the public read sends them behind the same
+   * switch as the scores, results filled in only once confirmed.
+   */
+  matches?: MatchLike[];
+  /**
+   * The reader's own score boxes — or match boxes — on the public page.
+   * Absent in the editor, where the Scoring form is where numbers are typed.
    */
   scoring?: ReactNode;
   /**
@@ -456,16 +463,73 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
     // decides what is in it. In the editor a player's unconfirmed report
     // shows in amber with a mark, so the organiser can see what to confirm —
     // a reader's rows never carry one.
-    const rounds = scoringRounds(pack, args.segments, args.schedule);
-    const rows   = standings(args.scores ?? []);
-    const teams  = pack.team_mode !== 'none' ? (args.teams ?? []) : [];
-    const editor = !!args.editing;
+    const rounds  = scoringRounds(pack, args.segments, args.schedule);
+    const scheme  = pack.scoring_scheme;
+    const matches = scheme ? (args.matches ?? []) : undefined;
+    const rows    = standings(args.scores ?? [], matches);
+    const teams   = pack.team_mode !== 'none' ? (args.teams ?? []) : [];
+    const editor  = !!args.editing;
+    const vp      = scheme?.game_points === 'vp';
     const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/.?0+$/, ''));
     const teamName = (id: string | null) => (id ? teams.find(t => t.id === id)?.name ?? null : null);
+    /** "2–0–1" in the scheme's own order, for a Record column. */
+    const record = (rec: Record<string, number> | undefined) =>
+      scheme ? scheme.outcomes.map(o => rec?.[o.key] ?? 0).join('–') : '';
+    const recordTitle = scheme ? scheme.outcomes.map(o => o.label).join(' – ') : '';
 
     if (rounds.length === 0) {
       return <EmptySection hint="Add rounds to the schedule to score them." />;
     }
+
+    // Who plays whom, round by round, latest round first: during the event
+    // people come here for their table, and the current round is the one
+    // they want. A pending match shows no result; a confirmed one shows
+    // both sides' outcomes and, when recorded, the game points.
+    const byRound = matches
+      ? rounds.map(r => ({ round: r, list: matches.filter(m => m.round_id === r.id) })).filter(x => x.list.length > 0).reverse()
+      : [];
+    const pairings = byRound.length > 0 && (
+      <div className="flex flex-col gap-3">
+        {byRound.map(({ round, list }) => (
+          <div key={round.id} className="flex flex-col gap-1.5">
+            <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500">{round.label} · Pairings</p>
+            <ul className="flex flex-col gap-1">
+              {list.map((m, i) => {
+                const done = m.status === 'confirmed' && m.outcome_a;
+                return (
+                  <li key={`${round.id}-${i}`} className="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 flex items-center gap-3 font-body text-sm">
+                    <span className="w-16 shrink-0 text-xs text-gray-500 truncate">{m.table_label ?? ''}</span>
+                    <span className="flex-1 min-w-0 flex items-center gap-2 text-gray-200">
+                      <span className="truncate">@{m.a}</span>
+                      {done && (
+                        <span className="text-xs text-gray-400 shrink-0">
+                          {outcomeLabel(scheme, m.outcome_a)}{vp && m.game_points_a != null ? ` · ${fmt(m.game_points_a)}` : ''}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-xs text-gray-500 shrink-0">vs</span>
+                    <span className="flex-1 min-w-0 flex items-center gap-2 text-gray-200">
+                      {m.b ? (
+                        <>
+                          <span className="truncate">@{m.b}</span>
+                          {done && (
+                            <span className="text-xs text-gray-400 shrink-0">
+                              {outcomeLabel(scheme, m.outcome_b)}{vp && m.game_points_b != null ? ` · ${fmt(m.game_points_b)}` : ''}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-gray-500 italic">Bye</span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    );
 
     const table = rows.length > 0 && (
       <div className="overflow-x-auto">
@@ -474,10 +538,19 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
             <tr className="text-xs uppercase tracking-[1.2px] text-gray-500">
               <th scope="col" className="text-left py-1.5 pr-3 font-medium">#</th>
               <th scope="col" className="text-left py-1.5 pr-3 font-medium">Player</th>
+              {scheme && (
+                <th scope="col" className="text-right py-1.5 px-2 font-medium whitespace-nowrap" title={recordTitle}>Record</th>
+              )}
               {rounds.map(r => (
                 <th key={r.id} scope="col" className="text-right py-1.5 px-2 font-medium whitespace-nowrap">{r.label}</th>
               ))}
               <th scope="col" className="text-right py-1.5 pl-2 font-medium">Total</th>
+              {scheme && (
+                <th scope="col" className="text-right py-1.5 pl-2 font-medium" title="Strength of schedule: the mean of each opponent's points per round played">SoS</th>
+              )}
+              {scheme && vp && (
+                <th scope="col" className="text-right py-1.5 pl-2 font-medium" title="Game points scored">GP</th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -490,6 +563,9 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                     @{row.handle}
                     {team && <span className="text-gray-500"> · {team}</span>}
                   </td>
+                  {scheme && (
+                    <td className="text-right py-1.5 px-2 text-gray-300 whitespace-nowrap" title={recordTitle}>{record(row.record)}</td>
+                  )}
                   {rounds.map(r => {
                     const p   = row.points[r.id];
                     const rep = row.reported[r.id];
@@ -504,6 +580,12 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                     );
                   })}
                   <td className="text-right py-1.5 pl-2 text-white font-medium">{fmt(row.total)}</td>
+                  {scheme && (
+                    <td className="text-right py-1.5 pl-2 text-gray-400">{(row.sos ?? 0).toFixed(2)}</td>
+                  )}
+                  {scheme && vp && (
+                    <td className="text-right py-1.5 pl-2 text-gray-400">{fmt(row.game_points ?? 0)}</td>
+                  )}
                 </tr>
               );
             })}
@@ -537,7 +619,8 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
             Only you can see this table until you switch the standings on, in Scoring. Each player can always see their own scores.
           </p>
         )}
-        {(editor || pack.scores_public) && (table || <EmptySection hint="No scores yet." />)}
+        {(editor || pack.scores_public) && pairings}
+        {(editor || pack.scores_public) && (table || <EmptySection hint={scheme ? 'No results yet.' : 'No scores yet.'} />)}
         {(editor || pack.scores_public) && teamTable}
       </div>
     );
