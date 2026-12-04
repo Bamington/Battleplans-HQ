@@ -7,7 +7,10 @@
  *   Scheme    what a result is worth. An ordered list of outcomes — Win 3,
  *             Draw 1, Loss 0; or Major win 4 … Major loss 0 — each saying
  *             what the OTHER player gets, plus what a bye scores and whether
- *             game points (VP) are recorded. Presets fill it in; every number
+ *             game points (VP) are recorded. A tiered win carries the margin
+ *             it needs ("won by at least 5"), so that two game scores imply
+ *             a result: the match cards and the public page offer "From the
+ *             scores" once both are typed. Presets fill it in; every number
  *             and label stays editable. Writes go to the pack row through
  *             `onChange`, and the database re-derives every match's score
  *             when the scheme changes (20261205040000).
@@ -42,12 +45,12 @@ import {
 import type { CategoryFormProps } from '../../registry/categories';
 import {
   SCHEME_PRESETS, TIEBREAKERS, bracketLabel, bracketStage, byTable, deleteMatch, listMatches, listParticipants, outcomeLabel,
-  schemeOutcome, schemeTiebreakers, scoringRounds, setMatch, setPairings, standings,
+  schemeOutcome, schemeTiebreakers, scoringRounds, setMatch, setPairings, standings, winningKeys,
 } from '../../lib/packs';
 import type {
   Match, MatchInput, MatchLike, Participant, Scheme, SchemeOutcome, ScoringRound, Tiebreaker,
 } from '../../lib/packs';
-import { bracketRound, naturalOrder, pairRound, roundRobin, suggestedRounds } from '../../lib/pairings';
+import { bracketRound, impliedOutcome, naturalOrder, pairRound, roundRobin, suggestedRounds } from '../../lib/pairings';
 import type { BracketOutcome, Entrant, Pairing, PriorMatch } from '../../lib/pairings';
 import { listStoreTables } from '../../lib/tableBlocks';
 
@@ -273,6 +276,21 @@ export default function PairingsForm({
   const setOpposite = (o: SchemeOutcome, opposite: string) => {
     if (!scheme) return;
     putScheme({ ...scheme, outcomes: scheme.outcomes.map(x => (x.key === o.key ? { ...x, opposite } : x)) });
+  };
+
+  /** The margin box lost focus: a number sets the tier's threshold, blank takes it off. */
+  const commitMargin = (o: SchemeOutcome) => {
+    if (!scheme) return;
+    const key = `${o.key}:margin`;
+    const raw = schemeDrafts[key];
+    const drop = () => setSchemeDrafts(d => { const { [key]: _, ...rest } = d; return rest; });
+    if (raw === undefined) return;
+    const n = raw.trim() === '' ? null : parse(raw);
+    if (n === undefined || (n ?? null) === (o.min_margin ?? null)) { drop(); return; }
+    const { min_margin: _m, ...bare } = o;
+    const next: SchemeOutcome = n == null ? bare : { ...o, min_margin: n };
+    putScheme({ ...scheme, outcomes: scheme.outcomes.map(x => (x.key === o.key ? next : x)) });
+    drop();
   };
 
   const addOutcome = () => {
@@ -593,6 +611,30 @@ export default function PairingsForm({
                   />
                 </div>
               </div>
+              {/* A tiered win's threshold. Only a WIN can have one, and only
+                  when there are game points to measure a margin by. */}
+              {vp && winningKeys(scheme).includes(o.key) && (
+                <div className="flex items-center gap-2">
+                  <span className="font-body text-xs text-gray-500 shrink-0">Won by at least</span>
+                  <div className="w-16 shrink-0">
+                    <Input
+                      id={`outcome-${o.key}-margin`}
+                      aria-label={`Margin for ${o.label}`}
+                      size="sm"
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      min={0}
+                      placeholder="any"
+                      value={schemeDrafts[`${o.key}:margin`] ?? show(o.min_margin)}
+                      onChange={e => setSchemeDrafts(d => ({ ...d, [`${o.key}:margin`]: e.target.value }))}
+                      onBlur={() => commitMargin(o)}
+                      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                    />
+                  </div>
+                  <span className="font-body text-xs text-gray-500">game points{o.min_margin == null ? ' — leave blank for any win' : ''}</span>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -804,6 +846,11 @@ export default function PairingsForm({
                   const b = m.player_b ? byUser.get(m.player_b) : null;
                   const isReported = m.status === 'reported';
                   const tone = isReported ? 'text-amber-400' : m.status === 'confirmed' ? 'text-emerald-400' : 'text-gray-600';
+                  // What the game points in the boxes (or on the row) say the
+                  // result is, when both are there and it is not already that.
+                  const ga = gpOf(m, 'a');
+                  const gb = gpOf(m, 'b');
+                  const implied = vp && b && ga != null && gb != null ? impliedOutcome(scheme.outcomes, ga, gb) : null;
                   // A player who made the match is one of its two seats.
                   const arranged = m.created_by != null && (m.created_by === m.player_a || m.created_by === m.player_b);
                   const status = isReported ? `Reported by @${handle(m.reported_by)}`
@@ -878,6 +925,11 @@ export default function PairingsForm({
                           <span className="font-body text-xs text-gray-400">
                             Scores a {outcomeLabel(scheme, m.outcome_a ?? scheme.bye.outcome).toLowerCase()}
                           </span>
+                        )}
+                        {implied && implied !== m.outcome_a && (
+                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => decide(m, implied)}>
+                            From the scores: {outcomeLabel(scheme, implied)}
+                          </Button>
                         )}
                         {vp && (
                           <span className="ml-auto flex items-center gap-1">
