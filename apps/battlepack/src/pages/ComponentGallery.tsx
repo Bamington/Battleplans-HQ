@@ -1348,9 +1348,9 @@ const PairingsFormDemo = () => {
     { user_id: 'u6', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z' },
   ];
   const [matches, setMatches] = useState<Match[]>([
-    { id: 'm1', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '1', player_a: 'u2', player_b: 'u3', outcome_a: 'win', outcome_b: 'loss', game_points_a: 14, game_points_b: 9, status: 'confirmed', disputed: false, reported_by: null, confirmed_at: '2026-06-13T12:00:00Z' },
-    { id: 'm2', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '2', player_a: 'u4', player_b: 'u5', outcome_a: 'draw', outcome_b: 'draw', game_points_a: 11, game_points_b: 11, status: 'reported', disputed: false, reported_by: 'u4', confirmed_at: null },
-    { id: 'm3', pack_id: 'demo', segment_id: null, item_id: 'it-3', table_label: '1', player_a: 'u2', player_b: 'u4', outcome_a: null, outcome_b: null, game_points_a: null, game_points_b: null, status: 'pending', disputed: false, reported_by: null, confirmed_at: null },
+    { id: 'm1', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '1', player_a: 'u2', player_b: 'u3', outcome_a: 'win', outcome_b: 'loss', game_points_a: 14, game_points_b: 9, status: 'confirmed', reported_by: null, confirmed_at: '2026-06-13T12:00:00Z' },
+    { id: 'm2', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '2', player_a: 'u4', player_b: 'u5', outcome_a: 'draw', outcome_b: 'draw', game_points_a: 11, game_points_b: 11, status: 'reported', reported_by: 'u4', confirmed_at: null },
+    { id: 'm3', pack_id: 'demo', segment_id: null, item_id: 'it-3', table_label: '1', player_a: 'u2', player_b: 'u4', outcome_a: null, outcome_b: null, game_points_a: null, game_points_b: null, status: 'pending', reported_by: null, confirmed_at: null },
   ]);
   const matchesRef = useRef(matches);
   const putMatches = (next: Match[]) => { matchesRef.current = next; setMatches(next); };
@@ -1370,7 +1370,7 @@ const PairingsFormDemo = () => {
         outcome_a: outcome, outcome_b: input.b == null || !outcome ? null : schemeOutcome(scheme, outcome)?.opposite ?? null,
         game_points_a: outcome ? (input.gpA ?? (input.b == null ? scheme.bye.game_points : null)) : null,
         game_points_b: outcome && input.b != null ? input.gpB ?? null : null,
-        status: outcome ? 'confirmed' : 'pending', disputed: false,
+        status: outcome ? 'confirmed' : 'pending',
         reported_by: outcome ? existing?.reported_by ?? null : null,
         confirmed_at: outcome ? new Date().toISOString() : null,
       };
@@ -1389,7 +1389,7 @@ const PairingsFormDemo = () => {
         table_label: pr.table, player_a: pr.a, player_b: pr.b,
         outcome_a: pr.b == null ? scheme.bye.outcome : null, outcome_b: null,
         game_points_a: pr.b == null ? scheme.bye.game_points : null, game_points_b: null,
-        status: pr.b == null ? 'confirmed' : 'pending', disputed: false, reported_by: null,
+        status: pr.b == null ? 'confirmed' : 'pending', reported_by: null,
         confirmed_at: pr.b == null ? new Date().toISOString() : null,
       }));
       putMatches([...matchesRef.current.filter(m => m.item_id !== roundId), ...made]);

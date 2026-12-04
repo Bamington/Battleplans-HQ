@@ -1141,7 +1141,6 @@ export interface Match {
   game_points_b: number | null;
   status: MatchStatus;
   /** The two players reported different things. The organiser decides. */
-  disputed: boolean;
   reported_by: string | null;
   confirmed_at: string | null;
 }
@@ -1156,7 +1155,7 @@ export interface PublicMatch extends MatchLike {
 export async function listMatches(packId: string): Promise<Match[]> {
   const { data, error } = await supabase
     .from('battlepack_matches')
-    .select('id, pack_id, segment_id, item_id, table_label, player_a, player_b, outcome_a, outcome_b, game_points_a, game_points_b, status, disputed, reported_by, confirmed_at')
+    .select('id, pack_id, segment_id, item_id, table_label, player_a, player_b, outcome_a, outcome_b, game_points_a, game_points_b, status, reported_by, confirmed_at')
     .eq('pack_id', packId)
     .order('created_at');
   if (error) throw error;
