@@ -216,7 +216,7 @@ Nullable; null means "points only", i.e. today. A CHECK via a small
 |---|---|---|
 | `battlepack_set_pairings(pack, round, pairs jsonb)` | organiser | Replaces the round's **pending** matches in one transaction. Refuses if any match in the round is reported or confirmed unless `force`, which first deletes their score rows. |
 | `battlepack_set_match(pack, match, outcome_a, gp_a, gp_b, table_label)` | organiser | Edits and confirms; writes the two score rows. Null outcome un-confirms and removes the score rows. |
-| `battlepack_report_match(slug, match, outcome_mine, gp_mine, gp_theirs)` | either player | Going + published only, cannot touch a confirmed match. Stores from A's side regardless of who reported. A second report that disagrees sets a `disputed` flag the organiser sees. |
+| `battlepack_report_match(slug, match, outcome_mine, gp_mine, gp_theirs)` | either player | Going + published only. Stores from A's side regardless of who reported. **The first report stands**: a reported or confirmed match refuses both players; only the organiser edits it. (Changed 2026-12-04; originally a disagreeing second report set a `disputed` flag.) |
 | `battlepack_matches_json(pack)` | internal | Feeds `battlepack_by_slug.matches` when `scores_public` (same switch; pairings and standings are one decision for the reader). |
 
 RLS mirrors scores: editors read all; a participant reads every match in a
@@ -294,6 +294,9 @@ scheme column + presets, `battlepack_matches`, `match_id` on scores,
 writes scores, "Your matches" on the public page, standings sorted by points →
 SoS → game points → GP difference (fixed order), `disputed` flag shown to the
 organiser. Migration `20261205040000_pairings.sql`.
+*Revised the same day (0.28.0):* the first report stands and the dispute flag
+is gone — Chris: disputes are handled offline, only organisers edit a report.
+Migration `20261205070000_first_report_stands.sql`.
 
 **Phase 2 — Swiss (0.27.0) — BUILT 2026-12-04**
 `pairRound()` in `src/lib/pairings.ts` with vitest tests (the monorepo's
@@ -309,7 +312,8 @@ a bye does not count as a result for that test. `head_to_head` and
 **Phase 3 — the other shapes (0.28.0+)**
 round robin generator; player-arranged matches for leagues (either player
 creates the match, organiser confirms); tiered-win presets polished;
-dispute flag UI; progression cut as "the next rounds use a filtered roster".
+progression cut as "the next rounds use a filtered roster". (Dispute UI was
+planned here and dropped: disputes are handled offline.)
 
 **Later, only if asked:** team pairing with captains; cross-event rankings;
 import from Best Coast Pairings.
@@ -324,7 +328,7 @@ Chris decided on 2026-12-04:
 |---|---|
 | Scheme shape | **Editable outcomes list** (handles AoS major/minor); presets fill it in |
 | Public page switch | **One switch** — `scores_public` reveals standings *and* pairings |
-| Who reports a match | **Either player**; a disagreeing second report flags the match for the organiser |
+| Who reports a match | **Either player, and the first report stands.** Players cannot change or withdraw it; only the organiser edits. Disputes are handled offline (revised 2026-12-04 from "a disagreeing second report flags the match") |
 | Phase 1 scope | **Manual matches first** (0.26.0), Swiss generator in phase 2 |
 
 Still open, none of them blocking phase 1:
