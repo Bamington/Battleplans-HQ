@@ -17,7 +17,9 @@
  *             points. "Pair this round" runs the Swiss generator
  *             (lib/pairings.ts — round one random, then by standing, nobody
  *             twice, the lowest-ranked bye) and writes the whole round in one
- *             RPC; "Re-pair" rolls again while nothing has been played. A
+ *             RPC; "Re-pair" rolls again while nothing has been played.
+ *             "Round robin" fills every round that has no results at once,
+ *             so everyone plays everyone (lib/pairings.ts again). A
  *             match can still be added or removed by hand. Clicking an
  *             outcome confirms the match and writes its scores; a player's
  *             report sits in amber with Confirm until the organiser does.
@@ -41,7 +43,7 @@ import {
 import type {
   Match, MatchInput, MatchLike, Participant, Scheme, SchemeOutcome, ScoringRound, Tiebreaker,
 } from '../../lib/packs';
-import { naturalOrder, pairRound, suggestedRounds } from '../../lib/pairings';
+import { naturalOrder, pairRound, roundRobin, suggestedRounds } from '../../lib/pairings';
 import type { Entrant, Pairing, PriorMatch } from '../../lib/pairings';
 import { listStoreTables } from '../../lib/tableBlocks';
 
@@ -191,6 +193,8 @@ export default function PairingsForm({
    */
   const decidedHere = here.filter(m => m.status !== 'pending' && m.player_b != null);
   const priorRounds = matches.some(m => roundOfMatch(m) !== roundId);
+  /** Rounds with no result on the board, schedule order: what a round robin fills. */
+  const unplayed = rounds.filter(r => !matches.some(m => roundOfMatch(m) === r.id && m.status !== 'pending' && m.player_b != null));
 
   const want = suggestedRounds(going.length);
   const fieldHint = going.length < 2 ? null : [
@@ -404,6 +408,37 @@ export default function PairingsForm({
     });
   };
 
+  /**
+   * Everyone plays everyone: fill every unplayed round at once. The played
+   * rounds are the history the schedule is built around; whatever pending
+   * pairings the unplayed rounds hold are replaced, as Re-pair replaces
+   * one round's. One write per round — each lands whole or not at all, and
+   * an error part-way leaves the earlier rounds paired, which is the state
+   * the organiser then sees.
+   */
+  const robin = () => {
+    if (!scheme) return;
+    const filling = new Set(unplayed.map(r => r.id));
+    const history: PriorMatch[] = matches
+      .filter(m => !filling.has(roundOfMatch(m)))
+      .map(m => ({ a: m.player_a, b: m.player_b }));
+    const n = going.length;
+    const result = roundRobin(going.map(g => g.user_id), history, unplayed.length, { seed: Math.floor(Math.random() * 2 ** 32), tables });
+    const notes: string[] = [];
+    if (result.rematches > 0) notes.push(result.rematches === 1 ? 'One rematch could not be avoided.' : `${result.rematches} rematches could not be avoided.`);
+    if (!result.complete) {
+      const need = n % 2 === 0 ? n - 1 : n;
+      notes.push(`Not everyone meets: a round robin of ${n} is ${need} rounds and the schedule had ${unplayed.length} to fill. Add rounds in Schedule.`);
+    } else if (result.rounds.length < unplayed.length) {
+      const spare = unplayed.length - result.rounds.length;
+      notes.push(`Everyone meets once in ${result.rounds.length} round${result.rounds.length === 1 ? '' : 's'}; the last ${spare === 1 ? 'round is' : `${spare} rounds are`} left for you.`);
+    }
+    void run(async () => {
+      for (let i = 0; i < result.rounds.length; i += 1) await ops.pair(pack.id, unplayed[i].id, result.rounds[i]);
+      setRollNote(notes.length > 0 ? notes.join(' ') : null);
+    });
+  };
+
   if (!scheme) return null;
   const vp = scheme.game_points === 'vp';
 
@@ -605,6 +640,17 @@ export default function PairingsForm({
                   </div>
                 ) : (
                   <p className="font-body text-xs text-gray-500">Results are on the board, so this round keeps its pairings.</p>
+                )}
+                {/* Everyone plays everyone, every unplayed round filled at
+                    once. Two rounds to fill and three players is the
+                    smallest field it means anything for. */}
+                {unplayed.length > 1 && going.length > 2 && (
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" disabled={busy} onClick={robin}>Round robin</Button>
+                    <span className="font-body text-xs text-gray-500">
+                      Everyone plays everyone: fills all {unplayed.length} unplayed rounds at once, replacing any pairings in them.
+                    </span>
+                  </div>
                 )}
                 {fieldHint && <p className="font-body text-xs text-gray-500">{fieldHint}</p>}
                 {rollNote && (
