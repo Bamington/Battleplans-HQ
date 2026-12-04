@@ -170,6 +170,12 @@ export interface Pack {
    */
   scores_public: boolean;
   /**
+   * Players who are going may put their own matches on the board from the
+   * event page — a league is "we played on Tuesday", not a seating plan.
+   * Matches mode only; off by default. See 20261205090000.
+   */
+  matches_arranged: boolean;
+  /**
    * How matches are scored, or null for points typed per player per round
    * (the only mode before 0.26.0). See Scheme and 20261205040000.
    */
@@ -1140,9 +1146,15 @@ export interface Match {
   game_points_a: number | null;
   game_points_b: number | null;
   status: MatchStatus;
-  /** The two players reported different things. The organiser decides. */
+  /** Who reported the result, while it waits for the organiser. */
   reported_by: string | null;
   confirmed_at: string | null;
+  /**
+   * Who put the match on the board. One of the two players means they
+   * arranged it themselves (battlepack_arrange_match); anyone else, or null,
+   * means the organiser made it.
+   */
+  created_by: string | null;
 }
 
 /** A match as a READER gets it: handles, and a result only once confirmed. */
@@ -1155,7 +1167,7 @@ export interface PublicMatch extends MatchLike {
 export async function listMatches(packId: string): Promise<Match[]> {
   const { data, error } = await supabase
     .from('battlepack_matches')
-    .select('id, pack_id, segment_id, item_id, table_label, player_a, player_b, outcome_a, outcome_b, game_points_a, game_points_b, status, reported_by, confirmed_at')
+    .select('id, pack_id, segment_id, item_id, table_label, player_a, player_b, outcome_a, outcome_b, game_points_a, game_points_b, status, reported_by, confirmed_at, created_by')
     .eq('pack_id', packId)
     .order('created_at');
   if (error) throw error;
@@ -1219,6 +1231,37 @@ export async function setPairings(packId: string, roundId: string, pairs: Pairin
  * null outcome withdraws it. A confirmed match RAISES with a message written
  * to be shown. Returns false when signed out.
  */
+/** Somebody a going participant may arrange a match against: the going roster minus themselves. */
+export interface Opponent {
+  user_id: string;
+  handle: string;
+}
+
+/**
+ * Who the signed-in participant may play, on a published event that lets
+ * players arrange their own matches. Empty when it does not, or when the
+ * caller is not going.
+ */
+export async function listOpponents(slug: string): Promise<Opponent[]> {
+  const { data, error } = await supabase.rpc('battlepack_opponents', { lookup: slug });
+  if (error) throw error;
+  return (data ?? []) as Opponent[];
+}
+
+/**
+ * Put a match between the signed-in participant and an opponent onto a
+ * round, pending. The result follows through reportMatch. The database
+ * refuses it if either player already has a match in that round, and only
+ * the organiser can remove it. Returns the match id.
+ */
+export async function arrangeMatch(slug: string, roundId: string, opponentId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('battlepack_arrange_match', {
+    lookup: slug, round: roundId, opponent: opponentId,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
 export async function reportMatch(
   slug: string, matchId: string, outcome: string | null, gpMine: number | null, gpTheirs: number | null,
 ): Promise<boolean> {

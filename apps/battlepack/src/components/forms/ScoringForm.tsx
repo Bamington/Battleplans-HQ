@@ -176,6 +176,15 @@ export default function ScoringForm({
           onChange={e => onChange({ scores_public: e.target.checked })}
         />
 
+        {matchesMode && (
+          <Checkbox
+            label="Players can arrange their own matches"
+            helperText="For leagues. Anyone who's going can put a match against someone else on the roster onto a round from the event page, then report it. You still confirm every result, and only you can remove a match."
+            checked={pack.matches_arranged}
+            onChange={e => onChange({ matches_arranged: e.target.checked })}
+          />
+        )}
+
         {matchesMode ? null : rounds.length === 0 ? (
           <Callout flavour="warning">
             Scores are entered per round, and the schedule has none yet. Add rounds in Schedule first.
