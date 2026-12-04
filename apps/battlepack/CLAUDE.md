@@ -435,8 +435,8 @@ section.
   players — no second report, no change, no taking back — and only the
   organiser edits it (`battlepack_set_match`). Chris's call, 2026-12-04:
   disagreements are settled with the organiser in the room, not on the
-  platform. `battlepack_matches.disputed` is therefore dead (always false)
-  and waits to be dropped once no deployed build reads it.
+  platform. `battlepack_matches.disputed`, which the first cut set, was
+  dropped in `20261205080000_drop_disputed.sql`.
 - **One switch.** `scores_public` reveals pairings AND standings; a
   participant always reads every match on their event (RLS), and the public
   page names opponents through `public_profiles`. `battlepack_matches_json`
