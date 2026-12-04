@@ -20,16 +20,25 @@
  *
  * Writes go through `battlepack_set_score`, which confirms as it saves, and
  * then `reload` so the document's table catches up. Blank deletes.
+ *
+ * MATCHES (0.26.0). The panel opens with a choice: points per player, as
+ * above, or matches — who played whom, a result, and a SCHEME saying what a
+ * win is worth. Choosing Matches writes a default scheme to the pack and the
+ * rest of the panel becomes PairingsForm; the per-player boxes go, because a
+ * player's score in a round is then whatever their match says. Going back is
+ * refused by the database while matches exist.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Avatar, Button, Callout, Checkbox, Input, PanelSection, avatarUrl,
+  Avatar, Button, Callout, Checkbox, Input, PanelSection, PickerTile, avatarUrl,
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import { CATEGORY_BY_KEY } from '../../registry/categories';
-import { listParticipants, listScores, scoringRounds, setScore } from '../../lib/packs';
+import { SCHEME_PRESETS, listParticipants, listScores, scoringRounds, setScore } from '../../lib/packs';
 import type { Participant, Score } from '../../lib/packs';
+import PairingsForm, { RoundStrip } from './PairingsForm';
+import type { MatchOps } from './PairingsForm';
 
 /** The reads and the one write, injectable so the gallery can drive it from memory. */
 export interface ScoreOps {
@@ -47,9 +56,10 @@ const roundOf = (s: Score) => s.segment_id ?? s.item_id ?? '';
 const show = (n: number | null | undefined) => (n == null ? '' : String(n));
 
 export default function ScoringForm({
-  pack, segments, schedule, onChange, reload, ops = LIVE_SCORE_OPS,
-}: CategoryFormProps & { ops?: ScoreOps }) {
+  pack, segments, schedule, onChange, reload, ops = LIVE_SCORE_OPS, matchOps, ...rest
+}: CategoryFormProps & { ops?: ScoreOps; matchOps?: MatchOps }) {
   const definition = CATEGORY_BY_KEY['scoring'];
+  const matchesMode = pack.scoring_scheme != null;
   const rounds = useMemo(() => scoringRounds(pack, segments, schedule), [pack, segments, schedule]);
 
   const [roster,  setRoster]  = useState<Participant[]>([]);
@@ -67,8 +77,10 @@ export default function ScoringForm({
   }, [ops, pack.id]);
 
   useEffect(() => {
+    // In Matches mode the boxes below are not drawn; PairingsForm reads what it needs.
+    if (matchesMode) return;
     void load().catch(e => setError(e instanceof Error ? e.message : 'Could not load the scores.'));
-  }, [load]);
+  }, [load, matchesMode]);
 
   // Keep a round selected while there is one to select; follow deletions.
   useEffect(() => {
@@ -137,14 +149,34 @@ export default function ScoringForm({
 
         {error && <Callout flavour="bad" onDismiss={() => setError(null)}>{error}</Callout>}
 
+        <div className="flex flex-col gap-1.5">
+          <span className="block font-body text-sm font-medium text-white">How this event is scored</span>
+          <div role="radiogroup" aria-label="How this event is scored" className="flex items-stretch gap-1.5">
+            <PickerTile
+              title="Points"
+              description="One number per player per round, typed by you or reported by them."
+              selected={!matchesMode}
+              onSelect={() => { if (matchesMode) onChange({ scoring_scheme: null }); }}
+            />
+            <PickerTile
+              title="Matches"
+              description="Who played whom. A result is worth what your scheme says."
+              selected={matchesMode}
+              onSelect={() => { if (!matchesMode) onChange({ scoring_scheme: SCHEME_PRESETS[0].scheme }); }}
+            />
+          </div>
+        </div>
+
         <Checkbox
-          label="Show standings on the event page"
-          helperText="Readers see the table with everyone's confirmed points. Off, only you see it — and each player sees their own."
+          label={matchesMode ? 'Show pairings and standings on the event page' : 'Show standings on the event page'}
+          helperText={matchesMode
+            ? "Readers see who plays whom and the table of confirmed results. Off, only you see them — and each player sees their own matches."
+            : "Readers see the table with everyone's confirmed points. Off, only you see it — and each player sees their own."}
           checked={pack.scores_public}
           onChange={e => onChange({ scores_public: e.target.checked })}
         />
 
-        {rounds.length === 0 ? (
+        {matchesMode ? null : rounds.length === 0 ? (
           <Callout flavour="warning">
             Scores are entered per round, and the schedule has none yet. Add rounds in Schedule first.
           </Callout>
@@ -152,38 +184,13 @@ export default function ScoringForm({
           <>
             {/* The strip. One round still gets a label, so the boxes below
                 are never a list of numbers with no heading over them. */}
-            <div className="flex flex-col gap-1.5">
-              <span className="block font-body text-sm font-medium text-white">Round</span>
-              {rounds.length > 1 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {rounds.map(r => {
-                    const pendingCount = reported.filter(s => roundOf(s) === r.id).length;
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        disabled={busy}
-                        aria-pressed={r.id === roundId}
-                        onClick={() => setRoundId(r.id)}
-                        className={[
-                          'px-3 py-1.5 rounded-lg font-body text-sm font-medium transition-colors',
-                          r.id === roundId
-                            ? 'bg-primary-900 text-primary-200 border border-primary-700'
-                            : 'bg-gray-800 text-gray-400 border border-gray-700 hover:text-white',
-                        ].join(' ')}
-                      >
-                        {r.label}
-                        {pendingCount > 0 && (
-                          <span className="ml-1.5 text-amber-400" aria-label={`${pendingCount} to confirm`}>•</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <span className="font-body text-sm text-gray-300">{rounds[0].label}</span>
-              )}
-            </div>
+            <RoundStrip
+              rounds={rounds}
+              roundId={roundId}
+              disabled={busy}
+              pending={id => reported.filter(s => roundOf(s) === id).length}
+              onPick={setRoundId}
+            />
 
             {/* What players have said and nobody has signed off, for THIS
                 round. The whole-event picture is the dots on the strip. */}
@@ -267,6 +274,18 @@ export default function ScoringForm({
           </>
         )}
       </PanelSection>
+
+      {matchesMode && (
+        <PairingsForm
+          {...rest}
+          pack={pack}
+          segments={segments}
+          schedule={schedule}
+          onChange={onChange}
+          reload={reload}
+          ops={matchOps}
+        />
+      )}
     </div>
   );
 }
