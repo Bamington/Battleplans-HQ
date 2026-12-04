@@ -24,7 +24,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  AppFooter, Button, Callout, GAME_BANNERS, GAME_ICONS, Notebook, Select, Sheet, Tabs,
+  AppFooter, Button, Callout, GAME_BANNERS, GAME_ICONS, Input, Notebook, Select, Sheet, Tabs,
   supabase,
 } from '@battleplans/ui';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
@@ -34,9 +34,10 @@ import { CATEGORY_TABS, tabLabel, visibleCategories } from '../registry/categori
 import {
   bannerUrl, getPublicPack, rememberCalendarAdd,
   joinPack, leavePack, myParticipation, setMyChoice,
+  listScores, reportScore, scoringRounds,
 } from '../lib/packs';
 import { packCalendarEvents } from '../lib/calendar';
-import type { Choice, MyParticipation, PublicPack as PublicPackData } from '../lib/packs';
+import type { Choice, MyParticipation, PublicPack as PublicPackData, Score } from '../lib/packs';
 
 
 /** What an unresolvable slug says, by why it did not resolve. */
@@ -97,6 +98,15 @@ export default function PublicPack() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [draft, setDraft] = useState<Choice>({ faction_id: null, team_id: null });
   const [sheetError, setSheetError] = useState<string | null>(null);
+  /**
+   * This reader's own scores, confirmed or not. The table only reads them
+   * once they are confirmed, so the reporting row keeps its own list — and
+   * RLS hands a participant exactly their rows, nobody else's.
+   */
+  const [myScores, setMyScores] = useState<Score[]>([]);
+  const [scoreDrafts, setScoreDrafts] = useState<Record<string, string>>({});
+  const [scoreBusy, setScoreBusy] = useState(false);
+  const [scoreError, setScoreError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!packId) { setMine(null); return; }
@@ -104,6 +114,13 @@ export default function PublicPack() {
     myParticipation(packId).then(v => { if (!stale) setMine(v); }).catch(() => {});
     return () => { stale = true; };
   }, [packId]);
+
+  useEffect(() => {
+    if (!packId || !mine) { setMyScores([]); return; }
+    let stale = false;
+    listScores(packId).then(s => { if (!stale) setMyScores(s); }).catch(() => {});
+    return () => { stale = true; };
+  }, [packId, mine]);
 
   const going = mine != null;
   const factionList = data?.factions ?? [];
@@ -118,6 +135,34 @@ export default function PublicPack() {
   async function refresh() {
     setData(await getPublicPack(canonicalSlug));
     if (packId) setMine(await myParticipation(packId).catch(() => null));
+  }
+
+  /**
+   * One of the reader's own score boxes lost focus. Blank withdraws; a
+   * number reports. A confirmed score cannot be touched and the box is
+   * disabled, so the function never sees one — the database refuses anyway.
+   */
+  async function commitMyScore(roundId: string) {
+    const raw = scoreDrafts[roundId];
+    if (raw === undefined || !packId) return;
+    const current = myScores.find(s => (s.segment_id ?? s.item_id) === roundId) ?? null;
+    const next = raw.trim() === '' ? null : Number(raw);
+    const drop = () => setScoreDrafts(d => { const { [roundId]: _, ...rest } = d; return rest; });
+    if ((next != null && !Number.isFinite(next)) || (current?.points ?? null) === next) { drop(); return; }
+    setScoreBusy(true);
+    setScoreError(null);
+    try {
+      await reportScore(canonicalSlug, roundId, next);
+      drop();
+      setMyScores(await listScores(packId).catch(() => []));
+      // The table may now have a row to show — only after confirmation, but
+      // the organiser could have confirmed something else meanwhile.
+      setData(await getPublicPack(canonicalSlug));
+    } catch (e) {
+      setScoreError(e instanceof Error ? e.message : 'Could not save your score.');
+    } finally {
+      setScoreBusy(false);
+    }
   }
 
   /** The Key Info row was pressed. */
@@ -272,6 +317,54 @@ export default function PublicPack() {
     divider: events.length > 0,
   });
 
+  /**
+   * The reader's own boxes, one per round, at the top of Standings. Only for
+   * somebody who is GOING: a waitlisted person's score would count for
+   * nothing, and the database refuses it. A confirmed score is read-only —
+   * the organiser's number is the number.
+   */
+  const rounds = scoringRounds(pack, segments, schedule);
+  const scoreBox = mine && !mine.waitlisted && rounds.length > 0 ? (
+    <div className="bg-gray-900 border border-gray-800 rounded-lg px-4 py-3 flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="font-heading text-base text-white">Your scores</span>
+        <span className="font-body text-xs text-gray-500">Counted once the organiser confirms them.</span>
+      </div>
+      {scoreError && <Callout flavour="bad" onDismiss={() => setScoreError(null)}>{scoreError}</Callout>}
+      <ul className="flex flex-col gap-1.5">
+        {rounds.map(r => {
+          const s = myScores.find(x => (x.segment_id ?? x.item_id) === r.id) ?? null;
+          const confirmed = s?.status === 'confirmed';
+          const value = scoreDrafts[r.id] ?? (s ? String(s.points) : '');
+          return (
+            <li key={r.id} className="flex items-center gap-3">
+              <span className="flex-1 min-w-0 font-body text-sm text-gray-300 truncate">{r.label}</span>
+              <span className={`font-body text-xs shrink-0 ${confirmed ? 'text-emerald-400' : s ? 'text-amber-400' : 'text-gray-600'}`}>
+                {confirmed ? 'Confirmed' : s ? 'Awaiting confirmation' : ''}
+              </span>
+              <div className="w-20 shrink-0">
+              <Input
+                id={`my-score-${r.id}`}
+                aria-label={`Your points for ${r.label}`}
+                size="sm"
+                type="number"
+                inputMode="decimal"
+                step="any"
+                placeholder="–"
+                disabled={confirmed || scoreBusy}
+                value={value}
+                onChange={e => setScoreDrafts(d => ({ ...d, [r.id]: e.target.value }))}
+                onBlur={() => void commitMyScore(r.id)}
+                onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+              />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  ) : null;
+
   const calendarRow = events.length > 0 && (
     <AddToCalendar
       events={events}
@@ -291,6 +384,7 @@ export default function PublicPack() {
               /* The Registration section gets the same button Key Info has,
                  so a reader who came to that section finds the door there. */
               going: data.going, waiting: data.waiting, signup: goingRow || undefined,
+              scores: data.scores, scoring: scoreBox || undefined,
             })}
           </DocumentSection>
         </div>

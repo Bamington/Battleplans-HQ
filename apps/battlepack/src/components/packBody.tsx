@@ -26,9 +26,9 @@ import { readChecklist } from './forms/ChecklistSectionForm';
 import { readFaq } from './forms/FaqSectionForm';
 import { readScheduleNotes } from './forms/RoundsBreaksForm';
 import { readTitledList } from './forms/TitledListForm';
-import { groupBySegment, timeSchedule } from '../lib/packs';
+import { groupBySegment, scoringRounds, standings, teamStandings, timeSchedule } from '../lib/packs';
 import type {
-  LocationOption, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment, Team,
+  LocationOption, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment, ScoreStatus, Team,
 } from '../lib/packs';
 import type { CategoryDefinition } from '../registry/categories';
 
@@ -231,6 +231,17 @@ export interface CategoryBodyArgs {
    * the same row, not pressable — so the organiser sees what a reader will.
    */
   signup?: ReactNode;
+  /**
+   * The scores the standings are made of. The editor passes every row on the
+   * pack (reported ones show in amber); the public read sends only confirmed
+   * rows, and only once the organiser has switched the standings on.
+   */
+  scores?: { handle: string; team_id: string | null; round_id: string; points: number; status: ScoreStatus }[];
+  /**
+   * The reader's own score boxes, on the public page. Absent in the editor,
+   * where the Scoring form is where numbers are typed.
+   */
+  scoring?: ReactNode;
   /**
    * What the EDITOR can do to the document that a reader cannot.
    *
@@ -435,6 +446,99 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
             );
           })}
         </ul>
+      </div>
+    );
+  }
+
+  if (c.key === 'scoring') {
+    // The standings table: every round across, every player down, confirmed
+    // points summed. One drawing for the organiser and a reader; the data
+    // decides what is in it. In the editor a player's unconfirmed report
+    // shows in amber with a mark, so the organiser can see what to confirm —
+    // a reader's rows never carry one.
+    const rounds = scoringRounds(pack, args.segments, args.schedule);
+    const rows   = standings(args.scores ?? []);
+    const teams  = pack.team_mode !== 'none' ? (args.teams ?? []) : [];
+    const editor = !!args.editing;
+    const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/.?0+$/, ''));
+    const teamName = (id: string | null) => (id ? teams.find(t => t.id === id)?.name ?? null : null);
+
+    if (rounds.length === 0) {
+      return <EmptySection hint="Add rounds to the schedule to score them." />;
+    }
+
+    const table = rows.length > 0 && (
+      <div className="overflow-x-auto">
+        <table className="w-full font-body text-sm tabular-nums">
+          <thead>
+            <tr className="text-xs uppercase tracking-[1.2px] text-gray-500">
+              <th scope="col" className="text-left py-1.5 pr-3 font-medium">#</th>
+              <th scope="col" className="text-left py-1.5 pr-3 font-medium">Player</th>
+              {rounds.map(r => (
+                <th key={r.id} scope="col" className="text-right py-1.5 px-2 font-medium whitespace-nowrap">{r.label}</th>
+              ))}
+              <th scope="col" className="text-right py-1.5 pl-2 font-medium">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => {
+              const team = teamName(row.team_id);
+              return (
+                <tr key={row.handle} className="border-t border-gray-800">
+                  <td className="py-1.5 pr-3 text-gray-500">{i + 1}</td>
+                  <td className="py-1.5 pr-3 text-gray-200 whitespace-nowrap">
+                    @{row.handle}
+                    {team && <span className="text-gray-500"> · {team}</span>}
+                  </td>
+                  {rounds.map(r => {
+                    const p   = row.points[r.id];
+                    const rep = row.reported[r.id];
+                    return (
+                      <td key={r.id} className="text-right py-1.5 px-2 text-gray-300">
+                        {p != null
+                          ? fmt(p)
+                          : rep != null
+                            ? <span className="text-amber-400" title="Reported by the player, not yet confirmed">{fmt(rep)}?</span>
+                            : <span className="text-gray-700">–</span>}
+                      </td>
+                    );
+                  })}
+                  <td className="text-right py-1.5 pl-2 text-white font-medium">{fmt(row.total)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+
+    const teamTable = teams.length > 0 && rows.length > 0 && (
+      <div className="flex flex-col gap-1.5">
+        <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500">Team standings</p>
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {teamStandings(rows, teams).map(ts => (
+            <li key={ts.team_id} className="bg-gray-900 border border-gray-800 rounded-lg px-4 py-2.5 flex items-baseline justify-between gap-3">
+              <span className="font-heading text-base text-white truncate">{teamName(ts.team_id)}</span>
+              <span className="font-body text-sm text-gray-300 tabular-nums">{fmt(ts.total)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+
+    return (
+      <div className="flex flex-col gap-3">
+        {args.scoring}
+        {!editor && !pack.scores_public && (
+          <p className="font-body text-sm text-gray-500">The organiser has not published the standings.</p>
+        )}
+        {editor && !pack.scores_public && (
+          <p className="font-body text-xs text-gray-500">
+            Only you can see this table until you switch the standings on, in Scoring. Each player can always see their own scores.
+          </p>
+        )}
+        {(editor || pack.scores_public) && (table || <EmptySection hint="No scores yet." />)}
+        {(editor || pack.scores_public) && teamTable}
       </div>
     );
   }

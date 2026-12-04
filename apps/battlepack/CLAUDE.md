@@ -366,6 +366,45 @@ design is in keeping them apart:
   otherwise it toggles as before. `battlepack_join` takes the choice with the
   join so a sign-up is one write, and `battlepack_set_choice` changes it later.
 
+## Scoring is points per player per round, and nothing counts until confirmed
+
+Layer three of teams-and-scoring (20261205030000). `battlepack_scores` holds
+ONE NUMBER for one participant in one round, and that is deliberately the
+smallest unit: it serves a shop tournament and a league alike, and it is what
+a standings table and a team total are both made of.
+
+- **A round is one of two things.** A league's rounds are its schedule
+  SEGMENTS; a tournament's are its timetable ITEMS of kind `round`. A score
+  points at exactly one (`segment_id` xor `item_id`) and cascades with it.
+  Clients send a bare round id and `battlepack_resolve_round` works out which
+  table; `scoringRounds()` in packs.ts is the one list both renderers and the
+  form read, in play order, named the way the room names them.
+- **Players report, the organiser confirms** — Chris's call. A participant who
+  is going reports their own from the public page (`battlepack_report_score`,
+  by slug, published packs only); it sits as `reported` and COUNTS FOR
+  NOTHING until an organiser confirms it. The organiser's own entry
+  (`battlepack_set_score`) is confirmed on the spot; confirming a report is
+  that function called with the reported number. A player cannot touch a
+  confirmed score. Withdrawing is a DELETE; there is no third state.
+- **`standings()` in packs.ts is the ONE computation.** The editor hands it
+  every row on the pack joined to the roster; the public page hands it the
+  confirmed rows `battlepack_by_slug` chose to send. Only confirmed points
+  are summed; a reported one is carried as `reported` so the editor's table
+  can show it in amber. Team totals come from the same rows by `team_id`.
+- **Readers see the standings only when `scores_public` is on** — off by
+  default, like `teams_public`, and for the same reason. Hiding the Scoring
+  category switches it off again (`removeCategory`). The organiser always
+  sees the table; a participant always sees their own scores, and RLS hands
+  them exactly those rows.
+- **The form is one round at a time** ([ScoringForm](src/components/forms/ScoringForm.tsx)):
+  the right panel is too narrow for a grid, so it is a strip of round chips
+  and a number per player, with the full table in the document. Scoring sits
+  on its own **Results** tab, which both renderers drop when the category is
+  absent, and the category counts as complete when there are rounds to score.
+- Deliberately absent: pairings and a scoring scheme (what a win is worth).
+  They are the next layer and will WRITE rows here rather than replace the
+  table; and any notification on confirmation.
+
 ## An event's shape is TWO answers, not one
 
 `schedule_shape` (days | periods) and `recurrence` (none | weekly | monthly),
