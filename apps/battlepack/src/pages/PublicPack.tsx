@@ -200,10 +200,11 @@ export default function PublicPack() {
   }
 
   /**
-   * The reader said how their match went, from their side: an outcome, or
-   * null to take a report back. Game points come from the boxes beside it.
+   * The reader said how their match went, from their side. Game points come
+   * from the boxes beside it. One shot: the database refuses a second report
+   * on a match, so there is no taking back — that is the organiser's job.
    */
-  async function reportMine(m: Match, outcome: string | null) {
+  async function reportMine(m: Match, outcome: string) {
     if (!packId) return;
     const num = (raw: string | undefined, fallback: number | null) => {
       if (raw === undefined) return fallback;
@@ -218,7 +219,7 @@ export default function PublicPack() {
     setScoreBusy(true);
     setScoreError(null);
     try {
-      await reportMatch(canonicalSlug, m.id, outcome, outcome ? mine : null, outcome ? theirs : null);
+      await reportMatch(canonicalSlug, m.id, outcome, mine, theirs);
       setMatchDrafts(d => { const { [`${m.id}:mine`]: _a, [`${m.id}:theirs`]: _b, ...rest } = d; return rest; });
       await loadMyMatches(packId);
       setData(await getPublicPack(canonicalSlug));
@@ -431,16 +432,17 @@ export default function PublicPack() {
 
   /**
    * The reader's own matches, when the event scores matches instead of
-   * points: which table, against whom, and the result from THEIR side. A
-   * confirmed match is read-only; a reported one can be changed or taken
-   * back until the organiser confirms it.
+   * points: which table, against whom, and the result from THEIR side. The
+   * first report stands: once either player has reported, the result is
+   * read-only for both of them and only the organiser can change it. Any
+   * disagreement is settled with the organiser, not here.
    */
   const scheme = pack.scoring_scheme;
   const matchBox = scheme && mine && !mine.waitlisted && rounds.length > 0 ? (
     <div className="bg-gray-900 border border-gray-800 rounded-lg px-4 py-3 flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-heading text-base text-white">Your matches</span>
-        <span className="font-body text-xs text-gray-500">Report your result; it counts once the organiser confirms it.</span>
+        <span className="font-body text-xs text-gray-500">Either player reports; it counts once the organiser confirms it.</span>
       </div>
       {scoreError && <Callout flavour="bad" onDismiss={() => setScoreError(null)}>{scoreError}</Callout>}
       {myMatches.length === 0 ? (
@@ -455,12 +457,15 @@ export default function PublicPack() {
             const myGp = amA ? m.game_points_a : m.game_points_b;
             const theirGp = amA ? m.game_points_b : m.game_points_a;
             const confirmed = m.status === 'confirmed';
+            const reported = m.status === 'reported';
+            // Reported or confirmed, the players' part is over.
+            const locked = confirmed || reported;
             const bye = m.player_b == null;
             const vp = scheme.game_points === 'vp';
-            const tone = m.disputed ? 'text-red-400' : m.status === 'reported' ? 'text-amber-400' : confirmed ? 'text-emerald-400' : 'text-gray-500';
+            const tone = reported ? 'text-amber-400' : confirmed ? 'text-emerald-400' : 'text-gray-500';
             const status = confirmed ? 'Confirmed'
-              : m.disputed ? 'Your opponent reported something different — the organiser will decide'
-              : m.status === 'reported' ? 'Awaiting confirmation'
+              : reported && m.reported_by === myId ? 'You reported this — awaiting the organiser'
+              : reported ? 'Your opponent reported this — if it is wrong, tell the organiser'
               : bye ? 'A bye — nothing to report' : 'Not reported yet';
             return (
               <li key={m.id} className="flex flex-col gap-1.5">
@@ -479,9 +484,9 @@ export default function PublicPack() {
                         <button
                           key={o.key}
                           type="button"
-                          disabled={confirmed || scoreBusy}
+                          disabled={locked || scoreBusy}
                           aria-pressed={on}
-                          onClick={() => void reportMine(m, on && !confirmed ? null : o.key)}
+                          onClick={() => { if (!on) void reportMine(m, o.key); }}
                           className={[
                             'px-2.5 py-1 rounded-md font-body text-xs font-medium border transition-colors disabled:opacity-70',
                             on && confirmed ? 'bg-primary-900 text-primary-200 border-primary-700'
@@ -504,10 +509,9 @@ export default function PublicPack() {
                             inputMode="decimal"
                             step="any"
                             placeholder="You"
-                            disabled={confirmed || scoreBusy}
+                            disabled={locked || scoreBusy}
                             value={matchDrafts[`${m.id}:mine`] ?? (myGp == null ? '' : String(myGp))}
                             onChange={e => setMatchDrafts(d => ({ ...d, [`${m.id}:mine`]: e.target.value }))}
-                            onBlur={() => { if (myOutcome && !confirmed) void reportMine(m, myOutcome); }}
                           />
                         </div>
                         <span className="font-body text-xs text-gray-500">–</span>
@@ -520,10 +524,9 @@ export default function PublicPack() {
                             inputMode="decimal"
                             step="any"
                             placeholder="Them"
-                            disabled={confirmed || scoreBusy}
+                            disabled={locked || scoreBusy}
                             value={matchDrafts[`${m.id}:theirs`] ?? (theirGp == null ? '' : String(theirGp))}
                             onChange={e => setMatchDrafts(d => ({ ...d, [`${m.id}:theirs`]: e.target.value }))}
-                            onBlur={() => { if (myOutcome && !confirmed) void reportMine(m, myOutcome); }}
                           />
                         </div>
                       </span>
