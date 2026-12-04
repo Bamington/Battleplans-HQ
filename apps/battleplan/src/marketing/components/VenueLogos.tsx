@@ -34,22 +34,33 @@ import logoHavoc from '../assets/logos/hg.svg';
  * four edges of the artboard, checked rather than assumed — so equal box height
  * really is equal ink height.
  *
- * WHICH IS NOT THE SAME AS EQUAL OPTICAL SIZE, and Havoc is the proof. The
- * other four are two-line lockups, so each line of type is about half the box;
- * Havoc is a single line of caps filling the whole of it, and reads bolder than
- * its neighbours at the same height — most visibly on a tablet, where it wraps
- * onto a row of its own. That is a property of the lockup, not a mistake in the
- * sizing, and it is left alone deliberately: the alternative is a magic number
- * per logo that whoever adds the sixth one will not know to apply, and a venue
- * whose logo is quietly smaller than everybody else's. If this ever does need
- * correcting, correct it here with a note, not silently in the markup.
+ * WHICH IS NOT THE SAME AS EQUAL OPTICAL SIZE, and Havoc is why `height`
+ * below exists. The other four are two-line lockups, so each line of type is
+ * about half the box; Havoc is a single line of caps filling the whole of it,
+ * and at the same box height it reads a good deal bolder than its neighbours —
+ * most visibly on a tablet, where it wraps onto a row of its own.
+ *
+ * So a single-line wordmark gets scaled down until its weight matches. Not to
+ * equal CAP height, which would be about 12px and vanish; three quarters is
+ * where the row stops having one logo shouting in it.
+ *
+ * The rule, for the sixth logo: leave `height` off unless the artwork is a
+ * single-line wordmark, and if it is, start at the 75% step and trust your eye
+ * over the number. The override is a visible property of the row rather than a
+ * tweak buried in the markup precisely so the next person finds it.
  */
-const VENUES = [
+
+/** Two-line lockups, which is most of them. 24px, 28px from md. */
+const LOGO_HEIGHT = 'h-6 md:h-7';
+/** Single-line wordmarks, at 75%. Written out so Tailwind can see both. */
+const LOGO_HEIGHT_WORDMARK = 'h-[18px] md:h-[21px]';
+
+const VENUES: { name: string; src: string; height?: string }[] = [
   { name: 'Guf Werribee',         src: logoGufWerribee },
   { name: 'Guf Ballarat',         src: logoGufBallarat },
   { name: 'Top Table Games',      src: logoTopTable },
   { name: 'Mini Myths Clubhouse', src: logoMiniMyths },
-  { name: 'Havoc Games',          src: logoHavoc },
+  { name: 'Havoc Games',          src: logoHavoc, height: LOGO_HEIGHT_WORDMARK },
 ];
 
 export function VenueLogos({ label }: { label: string }) {
@@ -70,7 +81,7 @@ export function VenueLogos({ label }: { label: string }) {
               /* The venue name is the information here — a decorative alt would
                  make the row meaningless to anyone not looking at it. */
               alt={venue.name}
-              className="h-6 w-auto md:h-7"
+              className={`${venue.height ?? LOGO_HEIGHT} w-auto`}
               style={{ opacity: 0.72 }}
               loading="lazy"
               decoding="async"
