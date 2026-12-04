@@ -43,7 +43,7 @@ import {
   Notebook, QuestionCircle, Star, Trophy, UserPlusRounded, UsersGroupRounded,
 } from '@battleplans/ui';
 import type {
-  Faction, GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, ScheduleItem, ScheduleSegment, Team,
+  Faction, GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, Ruleset, ScheduleItem, ScheduleSegment, Team,
 } from '../lib/packs';
 import SectionForm from '../components/forms/SectionForm';
 import ChecklistSectionForm, { readChecklist } from '../components/forms/ChecklistSectionForm';
@@ -115,6 +115,12 @@ export interface CategoryContext {
    * editor for the same reason the lookups are.
    */
   factions: Faction[];
+  /**
+   * Every scoring ruleset, for the Scheme chips and for starting a Matches
+   * event from the game's default. Loaded once by the editor; the bundled
+   * copies when the table cannot be read, so the chips are never missing.
+   */
+  rulesets: Ruleset[];
 }
 
 export interface CategoryFormProps extends CategoryContext {

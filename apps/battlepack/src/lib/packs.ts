@@ -307,6 +307,12 @@ export interface GameOption {
   slug: string;
   icon: string | null;
   image: string | null;
+  /**
+   * The ruleset events in this game score matches by unless the organiser
+   * says otherwise (`games.default_ruleset_id`, set from Game Scoring). Null:
+   * the game has no opinion.
+   */
+  default_ruleset_id: string | null;
 }
 
 /**
@@ -339,7 +345,7 @@ export async function addGame(name: string): Promise<string> {
 export async function listGames(): Promise<GameOption[]> {
   const { data, error } = await supabase
     .from('game_catalogue')
-    .select('id, name, slug, icon, image')
+    .select('id, name, slug, icon, image, default_ruleset_id')
     .order('name');
   if (error) throw error;
   return (data ?? []) as GameOption[];
@@ -1111,7 +1117,12 @@ export const tiebreakValue = (row: Standing, key: Tiebreaker): number => {
   }
 };
 
-/** The schemes the form offers as a starting point. Keys are stable. */
+/**
+ * The three schemes as they were bundled before `scoring_rulesets` existed
+ * (0.33.0). Still the seed the migration copied, and the FALLBACK the editor
+ * uses when the table cannot be read; the ids are the rows' slugs. Keys never
+ * change, labels may.
+ */
 export const SCHEME_PRESETS: { id: string; label: string; hint: string; scheme: Scheme }[] = [
   {
     id: 'standard', label: 'Win 3 · Draw 1 · Loss 0',
@@ -1155,6 +1166,47 @@ export const SCHEME_PRESETS: { id: string; label: string; hint: string; scheme: 
     },
   },
 ];
+
+/**
+ * A row of `scoring_rulesets`: a named scheme an organiser starts from, and
+ * what a game names as its default. The pack keeps a COPY of the scheme, so
+ * editing a ruleset later changes nothing already scored.
+ */
+export interface Ruleset {
+  id: string;
+  slug: string;
+  name: string;
+  /** One line for the chip's tooltip: which games use it, what it means. */
+  summary: string;
+  scheme: Scheme;
+  sort_order: number;
+}
+
+/** The presets in Ruleset shape, for the gallery and for when the table is unreachable. */
+export const BUNDLED_RULESETS: Ruleset[] = SCHEME_PRESETS.map((p, i) => ({
+  id: p.id, slug: p.id, name: p.label, summary: p.hint, scheme: p.scheme, sort_order: (i + 1) * 10,
+}));
+
+/** Every ruleset, in the admin's order. */
+export async function listRulesets(): Promise<Ruleset[]> {
+  const { data, error } = await supabase
+    .from('scoring_rulesets')
+    .select('id, slug, name, summary, scheme, sort_order')
+    .order('sort_order')
+    .order('name');
+  if (error) throw error;
+  return (data ?? []) as Ruleset[];
+}
+
+/**
+ * The ruleset a pack's game names as its default, or null: an "Any game"
+ * pack, a game with no opinion, or a default pointing at a row the list has
+ * not got. The list is never empty for callers that fall back to BUNDLED.
+ */
+export function defaultRuleset(pack: Pick<Pack, 'game_id'>, games: GameOption[], rulesets: Ruleset[]): Ruleset | null {
+  const id = games.find(g => g.id === pack.game_id)?.default_ruleset_id;
+  return (id && rulesets.find(r => r.id === id)) || null;
+}
 
 /** The outcome for a key, or null. */
 export const schemeOutcome = (scheme: Scheme, key: string | null | undefined): SchemeOutcome | null =>
