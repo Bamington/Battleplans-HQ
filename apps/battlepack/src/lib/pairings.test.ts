@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mulberry32, naturalOrder, pairRound, roundRobin, suggestedRounds } from './pairings';
-import type { Entrant, Pairing, PriorMatch } from './pairings';
+import { bracketOrder, bracketRound, mulberry32, naturalOrder, pairRound, roundRobin, suggestedRounds } from './pairings';
+import type { BracketMatch, Entrant, Pairing, PriorMatch } from './pairings';
 
 /** n players, all level, ranked in id order. */
 const field = (n: number, points: (i: number) => number = () => 0): Entrant[] =>
@@ -309,6 +309,80 @@ describe('roundRobin', () => {
     const rest = roundRobin(ids(16), first, 14, { seed: 13 });
     expect(rest.rounds.length).toBe(14);
     check(16, first, rest);
+  });
+});
+
+describe('bracketOrder', () => {
+  it('seats the field so that the top seeds cannot meet until the end', () => {
+    expect(bracketOrder(1)).toEqual([1]);
+    expect(bracketOrder(2)).toEqual([1, 2]);
+    expect(bracketOrder(4)).toEqual([1, 4, 2, 3]);
+    expect(bracketOrder(8)).toEqual([1, 8, 4, 5, 2, 7, 3, 6]);
+    expect(bracketOrder(16).slice(0, 4)).toEqual([1, 16, 8, 9]);
+  });
+});
+
+describe('bracketRound', () => {
+  const seeds = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
+  const won = (a: string, b: string, winner: string | null = a): BracketMatch => ({ a, b, decided: true, winner });
+
+  it('pairs the first round 1–8, 4–5, 2–7, 3–6, higher seed as A, on the venue tables', () => {
+    const r = bracketRound(seeds, [], { tables: ['Top table'] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.pairings).toEqual([
+      { a: 's1', b: 's8', table: 'Top table' },
+      { a: 's4', b: 's5', table: '2' },
+      { a: 's2', b: 's7', table: '3' },
+      { a: 's3', b: 's6', table: '4' },
+    ]);
+    expect(r.onSeeding).toEqual([]);
+  });
+
+  it('plays the winners of adjacent matches against each other, whichever way round they were written', () => {
+    const qf = [won('s8', 's1', 's8'), won('s5', 's4'), won('s2', 's7'), won('s6', 's3')];
+    const r = bracketRound(seeds, [qf]);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.pairings.map(p => [p.a, p.b])).toEqual([['s8', 's5'], ['s2', 's6']]);
+  });
+
+  it('sends the higher seed through on a draw, and says so', () => {
+    const qf = [won('s1', 's8', null), won('s4', 's5'), won('s2', 's7'), won('s3', 's6', null)];
+    const r = bracketRound(seeds, [qf]);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.pairings.map(p => [p.a, p.b])).toEqual([['s1', 's4'], ['s2', 's3']]);
+    expect(r.onSeeding).toEqual(['s1', 's3']);
+  });
+
+  it('will not go on until the round before is all confirmed', () => {
+    const qf = [won('s1', 's8'), { a: 's4', b: 's5', decided: false, winner: null }, won('s2', 's7'), won('s3', 's6')];
+    expect(bracketRound(seeds, [qf])).toEqual({ ok: false, reason: 'unplayed', champion: null });
+  });
+
+  it('refuses a round that does not follow the bracket', () => {
+    const qf = [won('s1', 's5'), won('s4', 's8'), won('s2', 's7'), won('s3', 's6')];
+    expect(bracketRound(seeds, [qf])).toEqual({ ok: false, reason: 'mismatch', champion: null });
+  });
+
+  it('names the champion once the final is played', () => {
+    const qf = [won('s1', 's8'), won('s4', 's5'), won('s2', 's7'), won('s3', 's6')];
+    const sf = [won('s1', 's4'), won('s2', 's3')];
+    const fin = [won('s1', 's2', 's2')];
+    expect(bracketRound(seeds, [qf, sf, fin])).toEqual({ ok: false, reason: 'decided', champion: 's2' });
+  });
+
+  it('caps the field to the largest power of two the seeds allow', () => {
+    const r = bracketRound(seeds.slice(0, 6), []);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.pairings.map(p => [p.a, p.b])).toEqual([['s1', 's4'], ['s2', 's3']]);
+  });
+
+  it('has nothing to pair for fewer than two seeds', () => {
+    expect(bracketRound([], [])).toEqual({ ok: false, reason: 'decided', champion: null });
+    expect(bracketRound(['s1'], [])).toEqual({ ok: false, reason: 'decided', champion: 's1' });
   });
 });
 
