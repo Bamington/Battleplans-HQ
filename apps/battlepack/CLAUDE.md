@@ -437,6 +437,19 @@ section.
   disagreements are settled with the organiser in the room, not on the
   platform. `battlepack_matches.disputed`, which the first cut set, was
   dropped in `20261205080000_drop_disputed.sql`.
+- **Players can arrange their own matches** when `battlepacks.matches_arranged`
+  is on (0.29.0, 20261205090000; matches mode only, off by default, the
+  second Checkbox in ScoringForm). Built for leagues, where a round is a
+  fortnight and "we played on Tuesday" is how matches happen. A going
+  participant picks a round they have no match in and an opponent from
+  `battlepack_opponents` (the going roster minus themselves, people already
+  playing that round greyed out client-side) and `battlepack_arrange_match`
+  inserts the match pending with themselves as A and `created_by` = them.
+  The result then follows the normal report → confirm path, and only the
+  organiser removes it. The one-table-per-round trigger is the guard. The
+  editor's card reads "Arranged by @handle" off `created_by` being one of
+  the two seats. The public page offers the round whose dates hold today
+  first.
 - **One switch.** `scores_public` reveals pairings AND standings; a
   participant always reads every match on their event (RLS), and the public
   page names opponents through `public_profiles`. `battlepack_matches_json`
