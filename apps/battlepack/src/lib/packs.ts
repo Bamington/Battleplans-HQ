@@ -12,6 +12,7 @@
 
 import { supabase } from '@battleplans/ui';
 import { addDays, daysBetween, layOutLeague, leagueLabels, withLeagueDates } from './leagues';
+import type { Pairing } from './pairings';
 import type { PendingBanner } from '@battleplans/ui';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -810,12 +811,17 @@ export interface Standing {
   game_points?: number;
   game_points_against?: number;
   sos?: number;
+  /** Sum of every opponent's points (Buchholz). */
+  buchholz?: number;
+  /** Winning results — outcomes worth more than their opposite. */
+  wins?: number;
   played?: number;
 }
 
 /** What standings() needs to know about a match, whichever side sent it. */
 export interface MatchLike {
   round_id: string;
+  table_label?: string | null;
   a: string;
   b: string | null;
   outcome_a: string | null;
@@ -840,11 +846,14 @@ export interface TeamStanding {
  * reported score is listed as pending and adds nothing — so a table and a
  * team total can never disagree about what a number means.
  *
- * Sorted by total, highest first, then by handle so ties are stable.
+ * Sorted by total, highest first; in matches mode then by the scheme's
+ * tiebreakers in its order (`schemeTiebreakers`); then by handle so ties are
+ * stable.
  */
 export function standings(
   scores: { handle: string; team_id: string | null; round_id: string; points: number; status: ScoreStatus }[],
   matches?: MatchLike[],
+  scheme?: Scheme | null,
 ): Standing[] {
   const byHandle = new Map<string, Standing>();
   for (const s of scores) {
@@ -897,6 +906,7 @@ export function standings(
       opponents.set(m.b, [...(opponents.get(m.b) ?? []), m.a]);
     }
   }
+  const winning = scheme ? winningKeys(scheme) : [];
   for (const r of byHandle.values()) {
     if (r.record === undefined) { r.record = {}; r.game_points = 0; r.game_points_against = 0; r.played = 0; }
     const opp = opponents.get(r.handle) ?? [];
@@ -905,13 +915,18 @@ export function standings(
           const o = byHandle.get(h);
           return sum + (o && o.played ? o.total / o.played : 0);
         }, 0) / opp.length;
+    r.buchholz = opp.reduce((sum, h) => sum + (byHandle.get(h)?.total ?? 0), 0);
+    r.wins = winning.reduce((sum, k) => sum + (r.record?.[k] ?? 0), 0);
   }
-  return [...byHandle.values()].sort((a, b) =>
-    b.total - a.total
-    || (b.sos ?? 0) - (a.sos ?? 0)
-    || (b.game_points ?? 0) - (a.game_points ?? 0)
-    || ((b.game_points ?? 0) - (b.game_points_against ?? 0)) - ((a.game_points ?? 0) - (a.game_points_against ?? 0))
-    || a.handle.localeCompare(b.handle));
+  const order = schemeTiebreakers(scheme);
+  return [...byHandle.values()].sort((a, b) => {
+    if (b.total !== a.total) return b.total - a.total;
+    for (const tb of order) {
+      const d = tiebreakValue(b, tb) - tiebreakValue(a, tb);
+      if (d !== 0) return d;
+    }
+    return a.handle.localeCompare(b.handle);
+  });
 }
 
 /** Team totals from the standings, highest first. Teams nobody has scored for get zero. */
@@ -986,7 +1001,53 @@ export interface Scheme {
   bye: { outcome: string | null; game_points: number | null };
   /** Whether a per-player game score (VP) is recorded with each result. */
   game_points: 'none' | 'vp';
+  /**
+   * What breaks a tie on points, in order. Absent means the order 0.26.0
+   * used: strength of schedule, game points, game point difference.
+   */
+  tiebreakers?: Tiebreaker[];
 }
+
+export type Tiebreaker = 'sos' | 'buchholz' | 'game_points' | 'game_points_diff' | 'wins';
+
+/**
+ * Every tiebreaker on offer: the column heading it gets in the standings
+ * table and the sentence the form shows for it. The game-point ones only mean
+ * anything when game points are recorded, and `schemeTiebreakers` drops them
+ * otherwise, so a column is never all zeros.
+ */
+export const TIEBREAKERS: { key: Tiebreaker; label: string; short: string; hint: string; needsVp: boolean }[] = [
+  { key: 'sos',              label: 'Strength of schedule',  short: 'SoS', needsVp: false,
+    hint: 'The mean of each opponent\u2019s points per round they played. A bye is not an opponent.' },
+  { key: 'buchholz',         label: 'Opponents\u2019 points',  short: 'Opp', needsVp: false,
+    hint: 'The sum of every opponent\u2019s points — Buchholz, as chess calls it.' },
+  { key: 'game_points',      label: 'Game points',           short: 'GP',  needsVp: true,
+    hint: 'Game points scored, in total.' },
+  { key: 'game_points_diff', label: 'Game point difference', short: 'GP\u00b1', needsVp: true,
+    hint: 'Game points scored minus game points conceded.' },
+  { key: 'wins',             label: 'Wins',                  short: 'W',   needsVp: false,
+    hint: 'Winning results: every outcome worth more than what the other player gets.' },
+];
+
+export const DEFAULT_TIEBREAKERS: Tiebreaker[] = ['sos', 'game_points', 'game_points_diff'];
+
+/** The order a scheme breaks ties in — its own list or the default, less any game-point ones it cannot fill. */
+export const schemeTiebreakers = (scheme: Scheme | null | undefined): Tiebreaker[] => {
+  const list = scheme?.tiebreakers ?? DEFAULT_TIEBREAKERS;
+  const vp = scheme?.game_points === 'vp';
+  return list.filter(k => vp || !TIEBREAKERS.find(x => x.key === k)?.needsVp);
+};
+
+/** One row's figure for one tiebreaker, higher being better. */
+export const tiebreakValue = (row: Standing, key: Tiebreaker): number => {
+  switch (key) {
+    case 'sos':              return row.sos ?? 0;
+    case 'buchholz':         return row.buchholz ?? 0;
+    case 'game_points':      return row.game_points ?? 0;
+    case 'game_points_diff': return (row.game_points ?? 0) - (row.game_points_against ?? 0);
+    case 'wins':             return row.wins ?? 0;
+  }
+};
 
 /** The schemes the form offers as a starting point. Keys are stable. */
 export const SCHEME_PRESETS: { id: string; label: string; hint: string; scheme: Scheme }[] = [
@@ -1127,6 +1188,17 @@ export async function setMatch(packId: string, input: MatchInput): Promise<strin
 export async function deleteMatch(packId: string, matchId: string): Promise<void> {
   const { error } = await supabase.rpc('battlepack_delete_match', { pack: packId, match_id: matchId });
   if (error) throw error;
+}
+
+/**
+ * Write a round's pairings in ONE transaction, replacing whatever pending
+ * matches it had. Refuses when the round has a reported or confirmed match.
+ * `pairs` is what pairRound() returns. Returns how many were written.
+ */
+export async function setPairings(packId: string, roundId: string, pairs: Pairing[]): Promise<number> {
+  const { data, error } = await supabase.rpc('battlepack_set_pairings', { pack: packId, round: roundId, pairs });
+  if (error) throw error;
+  return Number(data ?? 0);
 }
 
 /**
