@@ -39,6 +39,7 @@ import {
 } from '../lib/packs';
 import { packCalendarEvents } from '../lib/calendar';
 import type { Choice, Match, MyParticipation, Opponent, PublicPack as PublicPackData, Score } from '../lib/packs';
+import { impliedOutcome } from '../lib/pairings';
 
 
 /** What an unresolvable slug says, by why it did not resolve. */
@@ -516,6 +517,15 @@ export default function PublicPack() {
               : reported && m.reported_by === myId ? 'You reported this — awaiting the organiser'
               : reported ? 'Your opponent reported this — if it is wrong, tell the organiser'
               : bye ? 'A bye — nothing to report' : 'Not reported yet';
+            // What the two boxes say happened, from the reader's side, once
+            // both hold a number — so a player need not know what counts as
+            // a major win.
+            const typed = (raw: string | undefined, fallback: number | null) =>
+              raw === undefined ? fallback : raw.trim() === '' || !Number.isFinite(Number(raw)) ? null : Number(raw);
+            const mineNow = typed(matchDrafts[`${m.id}:mine`], myGp);
+            const theirsNow = typed(matchDrafts[`${m.id}:theirs`], theirGp);
+            const impliedMine = vp && !bye && !locked && mineNow != null && theirsNow != null
+              ? impliedOutcome(scheme.outcomes, mineNow, theirsNow) : null;
             return (
               <li key={m.id} className="flex flex-col gap-1.5">
                 <div className="flex items-baseline gap-2 font-body text-sm">
@@ -547,6 +557,11 @@ export default function PublicPack() {
                         </button>
                       );
                     })}
+                    {impliedMine && impliedMine !== myOutcome && (
+                      <Button size="sm" variant="ghost" disabled={scoreBusy} onClick={() => void reportMine(m, impliedMine)}>
+                        Report from the scores: {outcomeLabel(scheme, impliedMine)}
+                      </Button>
+                    )}
                     {vp && (
                       <span className="ml-auto flex items-center gap-1">
                         <div className="w-14">

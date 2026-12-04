@@ -468,6 +468,40 @@ export function bracketRound(seeds: string[], played: BracketMatch[][], options:
   return { ok: true, pairings, onSeeding };
 }
 
+// ── The result the game points imply ────────────────────────────────────────
+
+/** The slice of a scheme outcome this needs. `min_margin` is a tiered win's threshold. */
+export interface OutcomeLike {
+  key: string;
+  points: number;
+  opposite: string;
+  min_margin?: number | null;
+}
+
+/**
+ * The outcome that `mine` and `theirs` game points imply, from the first
+ * player's side, or null when the scheme cannot say.
+ *
+ * Equal points are the draw — the outcome that is its own opposite. Otherwise
+ * the winner takes the best winning outcome whose `min_margin` the margin
+ * meets (Age of Sigmar's major victory at five or more), or the plainest win
+ * when no tier applies (the minor), and the loser takes its opposite. A
+ * winning outcome is one worth more than its opposite. Tiered-win presets
+ * exist so that players can type two numbers and not have to know which
+ * tier they are in; this is the function that knows.
+ */
+export function impliedOutcome(outcomes: OutcomeLike[], mine: number, theirs: number): string | null {
+  const pointsOf = (key: string) => outcomes.find(o => o.key === key)?.points;
+  if (mine === theirs) return outcomes.find(o => o.opposite === o.key)?.key ?? null;
+  const wins = outcomes.filter(o => (pointsOf(o.opposite) ?? o.points) < o.points);
+  const margin = Math.abs(mine - theirs);
+  const tiered = wins.filter(o => o.min_margin != null && margin >= o.min_margin).sort((x, y) => y.points - x.points);
+  const plain = wins.filter(o => o.min_margin == null).sort((x, y) => x.points - y.points);
+  const win = tiered[0] ?? plain[0];
+  if (!win) return null;
+  return mine > theirs ? win.key : win.opposite;
+}
+
 /**
  * How many Swiss rounds a field of this size wants, from the MCP Challenger
  * packet's table (4–16 players: 4 rounds; to 32: 5; to 64: 6; to 128: 7;

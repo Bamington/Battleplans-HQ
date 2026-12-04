@@ -1041,6 +1041,14 @@ export interface SchemeOutcome {
   points: number;
   /** What the OTHER player gets when this is yours: win ↔ loss, draw ↔ draw. */
   opposite: string;
+  /**
+   * For a tiered win: it counts only when won by at least this many game
+   * points (Age of Sigmar's major victory at five or more). A win without
+   * one is the plain tier. Read by `impliedOutcome()`, which turns two game
+   * scores into a result; nothing else, and not the database CHECK, looks at
+   * it. Absent or null on every other outcome.
+   */
+  min_margin?: number | null;
 }
 
 /**
@@ -1133,10 +1141,10 @@ export const SCHEME_PRESETS: { id: string; label: string; hint: string; scheme: 
   },
   {
     id: 'major-minor', label: 'Major & minor wins',
-    hint: 'Age of Sigmar: Major win 4, Minor win 3, Draw 2, Minor loss 1, Major loss 0.',
+    hint: 'Age of Sigmar: Major win 4 (won by 5 or more VP), Minor win 3, Draw 2, Minor loss 1, Major loss 0.',
     scheme: {
       outcomes: [
-        { key: 'major-win',  label: 'Major win',  points: 4, opposite: 'major-loss' },
+        { key: 'major-win',  label: 'Major win',  points: 4, opposite: 'major-loss', min_margin: 5 },
         { key: 'minor-win',  label: 'Minor win',  points: 3, opposite: 'minor-loss' },
         { key: 'draw',       label: 'Draw',       points: 2, opposite: 'draw'       },
         { key: 'minor-loss', label: 'Minor loss', points: 1, opposite: 'minor-win'  },
