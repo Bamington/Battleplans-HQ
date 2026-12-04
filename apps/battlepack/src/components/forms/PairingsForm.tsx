@@ -44,7 +44,7 @@ import {
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import {
-  SCHEME_PRESETS, TIEBREAKERS, bracketLabel, bracketStage, byTable, deleteMatch, listMatches, listParticipants, outcomeLabel,
+  TIEBREAKERS, bracketLabel, bracketStage, byTable, defaultRuleset, deleteMatch, listMatches, listParticipants, outcomeLabel,
   schemeOutcome, schemeTiebreakers, scoringRounds, setMatch, setPairings, standings, winningKeys,
 } from '../../lib/packs';
 import type {
@@ -139,10 +139,18 @@ export function RoundStrip({ rounds, roundId, pending, disabled, onPick }: {
 }
 
 export default function PairingsForm({
-  pack, segments, schedule, onChange, reload, ops = LIVE_MATCH_OPS,
+  pack, segments, schedule, games, rulesets, onChange, reload, ops = LIVE_MATCH_OPS,
 }: CategoryFormProps & { ops?: MatchOps }) {
   const scheme = pack.scoring_scheme;
   const rounds = useMemo(() => scoringRounds(pack, segments, schedule), [pack, segments, schedule]);
+
+  /** The game's default ruleset leads the chips; the rest keep the admin's order. */
+  const fallback = useMemo(() => defaultRuleset(pack, games, rulesets), [pack, games, rulesets]);
+  const presets  = useMemo(
+    () => (fallback ? [fallback, ...rulesets.filter(r => r.id !== fallback.id)] : rulesets),
+    [fallback, rulesets],
+  );
+  const gameName = games.find(g => g.id === pack.game_id)?.name ?? null;
 
   const [roster,  setRoster]  = useState<Participant[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
@@ -541,18 +549,22 @@ export default function PairingsForm({
     <>
       <PanelSection title="Scheme">
         <p className="font-body text-xs text-gray-400">
-          What a result is worth. Start from a preset, then change any label or number.
+          What a result is worth. Start from a ruleset, then change any label or number.
+          {fallback && gameName && <> {gameName} uses <span className="text-gray-300">{fallback.name}</span> by default.</>}
         </p>
         <div className="flex flex-wrap gap-1.5">
-          {SCHEME_PRESETS.map(p => (
+          {presets.map(p => (
             <button
               key={p.id}
               type="button"
-              title={p.hint}
+              title={p.summary}
               onClick={() => putScheme({ ...p.scheme, game_points: scheme.game_points })}
-              className="px-3 py-1.5 rounded-lg font-body text-xs font-medium bg-gray-800 text-gray-400 border border-gray-700 hover:text-white transition-colors"
+              className={`px-3 py-1.5 rounded-lg font-body text-xs font-medium bg-gray-800 border hover:text-white transition-colors ${
+                p.id === fallback?.id ? 'text-gray-200 border-primary-500/60' : 'text-gray-400 border-gray-700'
+              }`}
             >
-              {p.label}
+              {p.name}
+              {p.id === fallback?.id && <span className="ml-1.5 text-[10px] uppercase tracking-wide text-primary-400">Default</span>}
             </button>
           ))}
         </div>

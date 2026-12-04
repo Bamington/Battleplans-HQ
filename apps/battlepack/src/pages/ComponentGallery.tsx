@@ -86,7 +86,7 @@ import type { SaveSection } from '../components/forms/SectionForm';
 import type { ScheduleOps } from '../components/forms/RoundsBreaksForm';
 import type { TeamOps } from '../components/forms/TeamsForm';
 import { CATEGORY_REGISTRY, visibleCategories } from '../registry/categories';
-import { SCHEME_PRESETS, schemeOutcome, timeSchedule } from '../lib/packs';
+import { BUNDLED_RULESETS, SCHEME_PRESETS, schemeOutcome, timeSchedule } from '../lib/packs';
 import { addDays, daysBetween, leagueLabels, withLeagueDates } from '../lib/leagues';
 import type {
   GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, PublicPack,
@@ -187,7 +187,7 @@ const EventBasicsFormDemo = () => {
       ends_on: null, starts_at: '10:00:00', ends_at: '18:00:00', label: null, kind: 'round' },
   ]);
 
-  const games: GameOption[]     = [{ id: 'g1', name: 'Warhammer 40,000', slug: 'warhammer-40-000', icon: null, image: null }];
+  const games: GameOption[]     = [{ id: 'g1', name: 'Warhammer 40,000', slug: 'warhammer-40-000', icon: null, image: null, default_ruleset_id: 'record' }];
   // The three states a venue's icon can be in, since the picker now shows the
   // venue's own artwork rather than an identical map pin on every row: an
   // emoji, nothing at all (falls back to the initial), and a club.
@@ -224,6 +224,7 @@ const EventBasicsFormDemo = () => {
           venues={venues}
           teams={[]}
           factions={[]}
+          rulesets={BUNDLED_RULESETS}
           categoryKey="event-basics"
           reload={async () => {}}
           onChange={patch => {
@@ -463,6 +464,7 @@ const RoundsBreaksFormDemo = () => {
           venues={[]}
           teams={[]}
           factions={[]}
+          rulesets={BUNDLED_RULESETS}
           categoryKey="rounds-breaks"
           onChange={patch => {
             // The only pack field this form writes is the round length.
@@ -624,6 +626,7 @@ const TeamsFormDemo = () => {
             venues={[]}
             teams={teams}
             factions={DEMO_FACTIONS}
+            rulesets={BUNDLED_RULESETS}
             categoryKey="teams"
             onChange={patch => {
               if (typeof patch.team_mode === 'string')      setMode(patch.team_mode as TeamMode);
@@ -794,6 +797,7 @@ const SectionFormDemo = () => {
             venues={[]}
             teams={[]}
             factions={[]}
+            rulesets={BUNDLED_RULESETS}
             categoryKey={which}
             reload={async () => {}}
             onChange={() => {}}
@@ -884,6 +888,7 @@ const ChecklistSectionFormDemo = () => {
             venues={[]}
             teams={[]}
             factions={[]}
+            rulesets={BUNDLED_RULESETS}
             categoryKey="what-to-bring"
             reload={async () => {}}
             onChange={() => {}}
@@ -970,6 +975,7 @@ const FaqSectionFormDemo = () => {
             venues={[]}
             teams={[]}
             factions={[]}
+            rulesets={BUNDLED_RULESETS}
             categoryKey="faq"
             reload={async () => {}}
             onChange={() => {}}
@@ -1082,6 +1088,7 @@ const TitledListFormDemo = () => {
             venues={[]}
             teams={[]}
             factions={[]}
+            rulesets={BUNDLED_RULESETS}
             categoryKey={which}
             reload={async () => {}}
             onChange={() => {}}
@@ -1174,6 +1181,7 @@ const HostLocationFormDemo = () => {
             venues={venues}
             teams={[]}
             factions={[]}
+            rulesets={BUNDLED_RULESETS}
             categoryKey="host-location"
             reload={async () => {}}
             onChange={patch => setPack(prev => ({ ...prev, ...patch }) as Pack)}
@@ -1211,6 +1219,11 @@ const HostLocationFormDemo = () => {
  * reported that nobody has confirmed — amber in the form, amber with a mark
  * in the table, counting for nothing in the totals until Confirm is pressed.
  */
+/** The scoring demos' game: Warhammer 40,000, which ranks on record by default. */
+const DEMO_GAMES: GameOption[] = [
+  { id: 'g1', name: 'Warhammer 40,000', slug: 'warhammer-40-000', icon: null, image: null, default_ruleset_id: 'record' },
+];
+
 const ScoringFormDemo = () => {
   const [pack, setPack] = useState<Pack>(demoPack({ registration_mode: 'battlepack', team_mode: 'organiser' }));
   const schedule: ScheduleItem[] = [
@@ -1274,10 +1287,11 @@ const ScoringFormDemo = () => {
             segments={DEMO_SEGMENTS}
             onSegmentChange={() => {}}
             onTypeChange={() => {}}
-            games={[]}
+            games={DEMO_GAMES}
             venues={[]}
             teams={teams}
             factions={[]}
+            rulesets={BUNDLED_RULESETS}
             categoryKey="scoring"
             onChange={patch => {
               if (typeof patch.scores_public === 'boolean') setPack(p => ({ ...p, scores_public: patch.scores_public as boolean }));
@@ -1447,10 +1461,11 @@ const PairingsFormDemo = () => {
             segments={DEMO_SEGMENTS}
             onSegmentChange={() => {}}
             onTypeChange={() => {}}
-            games={[]}
+            games={DEMO_GAMES}
             venues={[]}
             teams={[]}
             factions={[]}
+            rulesets={BUNDLED_RULESETS}
             categoryKey="scoring"
             onChange={patch => {
               setPack(p => ({ ...p, ...(patch as Partial<Pack>) }));
@@ -1572,6 +1587,7 @@ const RegistrationFormDemo = () => {
             venues={[]}
             teams={teams}
             factions={DEMO_FACTIONS}
+            rulesets={BUNDLED_RULESETS}
             categoryKey="registration"
             reload={async () => {}}
             onChange={patch => {

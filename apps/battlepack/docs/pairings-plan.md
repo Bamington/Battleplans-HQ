@@ -341,7 +341,7 @@ Chris decided on 2026-12-04:
 
 | Question | Decision |
 |---|---|
-| Scheme shape | **Editable outcomes list** (handles AoS major/minor); presets fill it in |
+| Scheme shape | **Editable outcomes list** (handles AoS major/minor); presets fill it in. *0.33.0:* the presets became rows (`scoring_rulesets`) and a game names its default (`games.default_ruleset_id`, Game Scoring admin page); the editor shows the game's default first and starts Matches from it |
 | Public page switch | **One switch** — `scores_public` reveals standings *and* pairings |
 | Who reports a match | **Either player, and the first report stands.** Players cannot change or withdraw it; only the organiser edits. Disputes are handled offline (revised 2026-12-04 from "a disagreeing second report flags the match") |
 | Phase 1 scope | **Manual matches first** (0.26.0), Swiss generator in phase 2 |
