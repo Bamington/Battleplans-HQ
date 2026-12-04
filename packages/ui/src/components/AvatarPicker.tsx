@@ -26,6 +26,7 @@ import Cropper, { type Area } from 'react-easy-crop';
 import Avatar from './Avatar';
 import Button from './Button';
 import Modal from './Modal';
+import { friendlyError } from '../lib/errors';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -163,7 +164,7 @@ export default function AvatarPicker({
       onChange(blob);
       closeCropper();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not process that image.');
+      setError(friendlyError(err, 'Could not process that image.'));
     } finally {
       setBusy(false);
     }

@@ -38,6 +38,7 @@ import Select from './Select';
 import Tabs from './Tabs';
 import { profilePath } from './FriendProfileModal';
 import { ProfileFields, getInitials, type WelcomeLocation } from './WelcomeModal';
+import { friendlyError } from '../lib/errors';
 
 interface ProfileModalProps {
   open: boolean;
@@ -289,7 +290,7 @@ export default function ProfileModal({ open, onClose, onSaved }: ProfileModalPro
         newAvatarUrl = avatarUrl(update.avatar_path);
       } catch (err) {
         setSaving(false);
-        setError(err instanceof Error ? err.message : 'Could not upload that picture.');
+        setError(friendlyError(err, 'Could not upload that picture.'));
         return;
       }
     } else if (pendingAvatar === null) {

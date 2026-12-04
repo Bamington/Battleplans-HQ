@@ -23,6 +23,7 @@ import {
   formatTimeslotLabel, formatBookingTime, orgNoun, orgNounTitle,
 } from '../hooks/useBookingData';
 import type { Location, BattleSuggestion, UpcomingBooking, Booking, VenueEvent, LocationKind } from '../hooks/useBookingData';
+import { friendlyError } from '@battleplans/ui';
 
 declare const __APP_VERSION__: string;
 declare const __APP_BUILD_DATE__: string;
@@ -293,7 +294,7 @@ function NewBookingModal({
       .rpc('lookup_user_for_venue', { identifier: trimmedIdentifier });
     setSearching(false);
     setSearched(true);
-    if (rpcErr) { setError(rpcErr.message); return; }
+    if (rpcErr) { setError(friendlyError(rpcErr)); return; }
     const match = ((data as FoundCustomer[] | null) ?? [])[0] ?? null;
     setFound(match);
     // Their display name is a better default than whatever's in the box, but
@@ -335,7 +336,7 @@ function NewBookingModal({
       timeslot_end_time:   ts?.end_time     ?? null,
     });
     setSaving(false);
-    if (err) { setError(err.message); return; }
+    if (err) { setError(friendlyError(err)); return; }
     onCreated();
     handleClose();
   };
@@ -981,7 +982,7 @@ function NewBattleModal({
       battle_notes:  notes.trim() || null,
     }).select('id').single();
 
-    if (err || !inserted) { setSaving(false); setError(err?.message ?? 'Could not save the battle.'); return; }
+    if (err || !inserted) { setSaving(false); setError(friendlyError(err, 'Could not save the battle.')); return; }
 
     // Create/link the opponent objects. A failure here shouldn't lose the battle.
     try {
@@ -1001,7 +1002,7 @@ function NewBattleModal({
         .upload(path, photoFile, { contentType: photoFile.type || undefined, upsert: false });
       if (upErr) {
         setSaving(false);
-        setError(`Battle saved, but the photo failed to upload: ${upErr.message}`);
+        setError(`Battle saved, but the photo failed to upload: ${friendlyError(upErr)}`);
         onCreated();
         return;
       }

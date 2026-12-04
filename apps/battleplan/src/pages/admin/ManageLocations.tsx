@@ -31,6 +31,7 @@ import {
 } from '@battleplans/ui';
 import AppNavbar from '../../components/AppNavbar';
 import type { LocationKind } from '../../hooks/useBookingData';
+import { friendlyError } from '@battleplans/ui';
 
 type LocationRow = {
   id: string;
@@ -147,7 +148,7 @@ function IconUpload({ name, value, onChange, disabled }: IconUploadProps) {
       .upload(path, file, { upsert: true });
 
     if (uploadErr) {
-      setUploadError(uploadErr.message);
+      setUploadError(friendlyError(uploadErr));
       setUploading(false);
       return;
     }
@@ -531,7 +532,7 @@ function ManageLocationsInner() {
       // supposed to be visible.
       .select('id, name, slug, address, country, postcode, icon, store_email, admins, kind, owner_location_id, meets_at_id, is_test')
       .order('name');
-    if (error) setError(error.message);
+    if (error) setError(friendlyError(error));
     else setLocations((data ?? []) as LocationRow[]);
     setLoading(false);
   }
@@ -572,7 +573,7 @@ function ManageLocationsInner() {
       })
       .select()
       .single();
-    if (error) { setAddError(error.message); setAdding(false); return; }
+    if (error) { setAddError(friendlyError(error)); setAdding(false); return; }
 
     // After the insert, because the rows are keyed by an id that did not exist
     // until now. The venue is already saved at this point, so a failure here is
@@ -582,7 +583,7 @@ function ManageLocationsInner() {
       try {
         await syncLocationApps(created.id, addForm.apps);
       } catch (e) {
-        setAddError(`Location saved, but its apps could not be set: ${(e as Error).message}`);
+        setAddError(`Location saved, but its apps could not be set. ${friendlyError(e)}`);
         setAdding(false);
         setLocations(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
         return;
@@ -644,7 +645,7 @@ function ManageLocationsInner() {
       .eq('id', editTarget.id);
     if (error) {
       // 23505: a user or another location already goes by it.
-      setEditError(error.code === '23505' ? `@${editSlug} is already taken.` : error.message);
+      setEditError(error.code === '23505' ? `@${editSlug} is already taken.` : friendlyError(error));
       setSaving(false);
       return;
     }
@@ -652,7 +653,7 @@ function ManageLocationsInner() {
     try {
       await syncLocationApps(editTarget.id, editForm.apps);
     } catch (e) {
-      setEditError(`Details saved, but the apps could not be updated: ${(e as Error).message}`);
+      setEditError(`Details saved, but the apps could not be updated. ${friendlyError(e)}`);
       setSaving(false);
       return;
     }
@@ -677,7 +678,7 @@ function ManageLocationsInner() {
     setDeleting(true);
     setDeleteError(null);
     const { error } = await supabase.from('locations').delete().eq('id', deleteTarget.id);
-    if (error) { setDeleteError(error.message); setDeleting(false); return; }
+    if (error) { setDeleteError(friendlyError(error)); setDeleting(false); return; }
     setLocations(prev => prev.filter(l => l.id !== deleteTarget.id));
     setDeleting(false);
     setDeleteTarget(null);

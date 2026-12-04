@@ -141,6 +141,36 @@ One Supabase database sits behind production **and** every preview deploy.
   `grant update (col) on public.user_profiles to authenticated;` or saves fail
   with a permission error rather than a validation one.
 
+## Error messages
+
+Nothing a user reads may mention a relation, a constraint, a column or a status
+code. **Every error that reaches the screen goes through `friendlyError()`**
+(`packages/ui/src/lib/errors.ts`, exported from `@battleplans/ui`):
+
+```ts
+if (error) { setError(friendlyError(error, 'Couldn’t save your changes.')); return; }
+catch (e)  { setError(friendlyError(e, 'Couldn’t load your packs.')); }
+```
+
+- **Never show `error.message` directly** — not from Supabase, not from a
+  `catch`. The helper passes through messages written for people (ours, and
+  Supabase Auth's), translates the technical ones it recognises, and swaps the
+  rest for the fallback, logging the original to the console.
+- **Write the fallback for the action that failed** — "Couldn’t save the
+  score.", not "Error".
+- **A database function's `raise exception` message IS user-facing copy.** It
+  passes through untouched, so write it as a sentence to a person and keep
+  table and column names out of it.
+- **A limit the database enforces is enforced in the form first**, with the
+  count on screen (see About and the rules editor in
+  `EditLocationProfileModal`). The constraint is the backstop; hitting it
+  should never be how someone finds out.
+- **A new constraint worth its own sentence** gets an entry in
+  `CONSTRAINT_MESSAGES`. One named in the house style (`…_len`, a unique
+  `…_handle_key`) already reads sensibly without one.
+- Its tests are in `apps/battlepack/src/lib/errors.test.ts` — the one app with
+  a test runner. Change the helper, change a test.
+
 ## UI components
 
 - **Use existing components first.** Check `packages/ui/src/components/`, then

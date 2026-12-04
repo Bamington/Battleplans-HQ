@@ -39,6 +39,7 @@ import { BUNDLED_RULESETS, defaultRuleset, listParticipants, listScores, scoring
 import type { Participant, Score } from '../../lib/packs';
 import PairingsForm, { RoundStrip } from './PairingsForm';
 import type { MatchOps } from './PairingsForm';
+import { friendlyError } from '@battleplans/ui';
 
 /** The reads and the one write, injectable so the gallery can drive it from memory. */
 export interface ScoreOps {
@@ -81,7 +82,7 @@ export default function ScoringForm({
   useEffect(() => {
     // In Matches mode the boxes below are not drawn; PairingsForm reads what it needs.
     if (matchesMode) return;
-    void load().catch(e => setError(e instanceof Error ? e.message : 'Could not load the scores.'));
+    void load().catch(e => setError(friendlyError(e, 'Could not load the scores.')));
   }, [load, matchesMode]);
 
   // Keep a round selected while there is one to select; follow deletions.
@@ -111,7 +112,7 @@ export default function ScoringForm({
       await load();
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the score.');
+      setError(friendlyError(e, 'Could not save the score.'));
     } finally {
       setBusy(false);
     }

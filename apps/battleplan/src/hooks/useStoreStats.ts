@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@battleplans/ui';
 import type { StoreBooking } from '../lib/storeStats';
+import { friendlyError } from '@battleplans/ui';
 
 /** Rows per request. PostgREST caps a single response (1000 by default), so we
  *  page explicitly — otherwise a busy venue would silently under-report. */
@@ -83,7 +84,7 @@ export function useStoreStats(locationId: string | null) {
           .order('id', { ascending: true })
           .range(from, from + PAGE - 1);
 
-        if (err) { if (!cancelled) { setError(err.message); setLoading(false); } return; }
+        if (err) { if (!cancelled) { setError(friendlyError(err)); setLoading(false); } return; }
 
         const batch = (data as unknown as RawRow[]) ?? [];
         all.push(...batch.map(mapRow));

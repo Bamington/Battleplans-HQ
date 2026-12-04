@@ -17,6 +17,7 @@ import type { ReactNode } from 'react';
 import {
   MarkdownBody, AltArrowDown, Calendar, CheckCircle, InfoCircle, ListCheck, MapPin, Pause, Play, Trophy,
   UserRounded,
+  eventStyleLabel,
 } from '@battleplans/ui';
 import { EmptySection, ScheduleTable } from './PackDocument';
 import { recurrencePattern } from '../lib/recurrence';
@@ -128,7 +129,11 @@ export function keyInfoRows(pack: Pack, venue?: LocationOption | null): KeyInfoR
   return [
     ...(where ? [{ icon: <MapPin className="w-4 h-4" />, text: where }] : []),
     ...(when ? [{ icon: <Calendar className="w-4 h-4" />, text: when }] : []),
-    ...(pack.format ? [{ icon: <InfoCircle className="w-4 h-4" />, text: pack.format }] : []),
+    // Type and format are one row: "Competitive · 2000 Points, Matched Play".
+    // Both answer "what am I turning up to", and either can be missing.
+    ...(pack.format || eventStyleLabel(pack.event_style)
+      ? [{ icon: <InfoCircle className="w-4 h-4" />, text: [eventStyleLabel(pack.event_style), pack.format].filter(Boolean).join(' · ') }]
+      : []),
   ];
 }
 

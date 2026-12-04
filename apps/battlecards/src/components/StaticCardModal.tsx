@@ -36,6 +36,7 @@ import StaticCard, { cardFaceUrl, nativeCardHeight } from './StaticCard';
 import { supabase } from '@battleplans/ui';
 import type { CardTypeSizes, Json, StatField } from '../lib/database.types';
 import { printSizeFor } from '../lib/cardSizes';
+import { friendlyError } from '@battleplans/ui';
 
 export type StaticCardType = 'operative' | 'rule';
 
@@ -188,7 +189,7 @@ const StaticCardModal = ({
       }
     } catch (e) {
       console.error('[StaticCardModal] save failed:', e);
-      setError((e as { message?: string })?.message ?? 'Save failed. Please try again.');
+      setError(friendlyError(e, 'Save failed. Please try again.'));
     } finally {
       setSaving(false);
     }

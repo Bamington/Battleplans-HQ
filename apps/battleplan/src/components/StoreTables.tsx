@@ -5,6 +5,7 @@ import {
 } from '@battleplans/ui';
 import { formatBookingTime, formatDateLabel, findImpactedBookings } from '../hooks/useBookingData';
 import type { StoreTable, LocationTimeslot, ImpactedSlot } from '../hooks/useBookingData';
+import { friendlyError } from '@battleplans/ui';
 
 // ── Icons / helpers ───────────────────────────────────────────────────────────
 
@@ -302,25 +303,25 @@ export function TableFormModal({ open, onClose, locationId, timeslots, allTables
         // the deployed app, defaulted at the database — see 20260817010000.
         .update({ name: name.trim(), label: label.trim() || null, notes: notes.trim() || null, enabled })
         .eq('id', editing.id);
-      if (updErr) { setError(updErr.message); setSaving(false); return; }
+      if (updErr) { setError(friendlyError(updErr)); setSaving(false); return; }
       // Reconcile availability by replacing the whole set.
       const { error: delErr } = await supabase.from('store_table_timeslots')
         .delete().eq('table_id', editing.id);
-      if (delErr) { setError(delErr.message); setSaving(false); return; }
+      if (delErr) { setError(friendlyError(delErr)); setSaving(false); return; }
     } else {
       const { data, error: insErr } = await supabase.from('store_tables')
         // `size` omitted on purpose — the database defaults it, and it exists
         // only for the deployed app until it can be dropped.
         .insert({ location_id: locationId, name: name.trim(), label: label.trim() || null, notes: notes.trim() || null, enabled })
         .select('id').single();
-      if (insErr || !data) { setError(insErr?.message ?? 'Failed to create table.'); setSaving(false); return; }
+      if (insErr || !data) { setError(friendlyError(insErr, 'Failed to create table.')); setSaving(false); return; }
       tableId = data.id as string;
     }
 
     if (tableId && selectedIds.length > 0) {
       const rows = selectedIds.map(timeslot_id => ({ table_id: tableId!, timeslot_id }));
       const { error: linkErr } = await supabase.from('store_table_timeslots').insert(rows);
-      if (linkErr) { setError(linkErr.message); setSaving(false); return; }
+      if (linkErr) { setError(friendlyError(linkErr)); setSaving(false); return; }
     }
 
     setSaving(false);

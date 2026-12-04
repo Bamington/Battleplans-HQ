@@ -21,6 +21,7 @@
  */
 
 import { supabase } from './supabase'
+import { friendlyError } from './errors';
 
 /** 3–24 chars, lowercase alphanumeric plus _ and -, starting alphanumeric. */
 export const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{2,23}$/
@@ -65,7 +66,7 @@ export function validateHandle(handle: string): string | null {
 export function describeProfileSaveError(error: { code?: string; message: string }): string {
   if (error.code === '23505') return 'That username was just taken. Please choose another.'
   if (error.code === '23514') return 'That username isn’t valid. Use 3–24 letters, numbers, - or _.'
-  return error.message
+  return friendlyError(error)
 }
 
 /**

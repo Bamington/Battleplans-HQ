@@ -39,6 +39,7 @@ import { ArrowRight } from '@battleplans/ui';
 import { Magnifer } from '@battleplans/ui';
 import { UploadMinimalistic } from '@battleplans/ui';
 import { supabase } from '@battleplans/ui';
+import { friendlyError } from '@battleplans/ui';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -378,7 +379,7 @@ const UploadPhotoModal = ({
       onImageUploaded(publicUrl, portraitStyle);
       setStep('avatar');
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Upload failed');
+      setUploadError(friendlyError(err, 'Upload failed'));
     } finally {
       setUploading(false);
     }
@@ -416,7 +417,7 @@ const UploadPhotoModal = ({
       resetAll();
       onClose();
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Upload failed');
+      setUploadError(friendlyError(err, 'Upload failed'));
     } finally {
       setUploading(false);
     }

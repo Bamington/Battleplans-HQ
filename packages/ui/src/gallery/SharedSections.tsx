@@ -1335,6 +1335,12 @@ const DEMO_HOURS: LocationProfileSlot[] = (['Tuesday', 'Wednesday', 'Thursday', 
 /** A placeholder banner: a 2.4:1 gradient, so the gallery needs no network. */
 const DEMO_COVER = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4c1d95"/><stop offset="1" stop-color="#0f172a"/></linearGradient></defs><rect width="1200" height="500" fill="url(#g)"/></svg>')}`;
 
+/** YYYY-MM-DD, `days` from today — keeps the demo's running and upcoming events true on any day. */
+const demoDay = (days: number): string => {
+  const d = new Date(); d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 const DEMO_VENUE_PROFILE: LocationProfile = {
   location: { id: 'loc-1', slug: 'burrow-games', name: 'Burrow Games', kind: 'venue', icon: '🐇', address: '12 Warren Rd, Footscray VIC 3011', country: 'AU', is_test: false },
   viewer: { can_manage: false, is_member: false },
@@ -1371,8 +1377,8 @@ const DEMO_VENUE_PROFILE: LocationProfile = {
     { id: 'loc-9', slug: 'western-wargamers', name: 'Western Wargamers', icon: '⚔️', home: false },
   ],
   events: [
-    { id: 'e-1', name: 'Spring Crusade GT', slug: 'spring-crusade', starts_on: '2026-11-21', ends_on: '2026-11-22', hosted: false, game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, host: { name: 'Mini Myths', slug: 'mini-myths' } },
-    { id: 'e-2', name: 'Kill Team League Night', slug: 'kt-league', starts_on: '2026-12-04', ends_on: null, hosted: false, game: { name: 'Kill Team', slug: 'kill-team' } },
+    { id: 'e-1', name: 'Spring Crusade GT', slug: 'spring-crusade', starts_on: demoDay(14), ends_on: demoDay(15), hosted: false, format: '2000 points', event_style: 'competitive', game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, host: { name: 'Mini Myths', slug: 'mini-myths' } },
+    { id: 'e-2', name: 'Kill Team League Night', slug: 'kt-league', starts_on: demoDay(27), ends_on: null, hosted: false, event_style: 'casual', game: { name: 'Kill Team', slug: 'kill-team' } },
   ],
   past_events: [
     { id: 'p-1', name: 'Battle for the Amethyst City', slug: 'amethyst-city', starts_on: '2026-07-19', ends_on: null, hosted: false, game: { name: 'Age of Sigmar', slug: 'age-of-sigmar' }, host: { name: 'Mini Myths', slug: 'mini-myths' } },
@@ -1406,12 +1412,24 @@ const DEMO_CLUB_PROFILE: LocationProfile = {
     { id: 'loc-8', slug: null, name: 'Top Deck Arena', icon: null, address: '40 Main St, Sunshine VIC 3020', home: false },
   ],
   events: [
+    // Started three weeks ago, five to run: Happening Now, not Upcoming.
+    { id: 'e-0', name: 'Purple Palette 6', slug: 'purple-palette-6', starts_on: demoDay(-21), ends_on: demoDay(35), hosted: true, event_style: 'hobby', game: null, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
+    { id: 'e-1', name: 'Spring Crusade GT', slug: 'spring-crusade', starts_on: demoDay(14), ends_on: demoDay(15), hosted: true, format: '2000 points', event_style: 'competitive', game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
     { id: 'e-3', name: 'Mini Myths Open', slug: 'mm-open', starts_on: null, ends_on: null, hosted: true, game: null, venue: { name: 'Top Deck Arena', slug: null } },
-    { id: 'e-1', name: 'Spring Crusade GT', slug: 'spring-crusade', starts_on: '2026-11-21', ends_on: '2026-11-22', hosted: true, game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
   ],
-  past_events: ['Purple Palette 5', 'Battle for the Amethyst City', 'Time for Armageddon!', 'Duel of the Fates', 'Fumble Rumble', 'Friday Night Hobby', 'War for Werribee'].map((name, i) => ({
-    id: `cp-${i}`, name, slug: `past-${i}`, starts_on: `2026-0${8 - i}-1${i}`, ends_on: null, hosted: true,
-    game: i % 2 ? { name: 'Age of Sigmar', slug: 'age-of-sigmar' } : { name: 'Warhammer 40,000', slug: 'warhammer-40k' },
+  past_events: ([
+    ['Purple Palette 5', '2026-08-14', 'hobby', null, null],
+    ['Battle for the Amethyst City', '2026-07-19', 'casual', '1500 points', 'age-of-sigmar'],
+    ['Time for Armageddon!', '2026-07-12', 'learn_to_play', 'Incursion, 1000 points', 'warhammer-40k'],
+    ['Duel of the Fates 2026', '2026-06-20', 'competitive', null, 'star-wars-shatterpoint'],
+    ['Fumble Rumble 3', '2025-11-08', 'competitive', null, 'blood-bowl'],
+    ['Friday Night Hobby!', '2025-05-02', 'hobby', null, null],
+    ['War for Werribee', '2024-09-14', 'campaign', '2000 points', 'warhammer-40k'],
+    ['Winter is Coming', '2022-09-10', null, null, 'marvel-crisis-protocol'],
+  ] as const).map(([name, date, style, format, game], i) => ({
+    id: `cp-${i}`, name, slug: `past-${i}`, starts_on: date, ends_on: null, hosted: true,
+    event_style: style, format,
+    game: game ? { name: { 'age-of-sigmar': 'Age of Sigmar', 'warhammer-40k': 'Warhammer 40,000', 'star-wars-shatterpoint': 'Star Wars: Shatterpoint', 'blood-bowl': 'Blood Bowl', 'marvel-crisis-protocol': 'Marvel: Crisis Protocol' }[game], slug: game } : null,
     venue: { name: 'Burrow Games', slug: 'burrow-games' },
   })),
 };
@@ -2278,7 +2296,12 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           Conduct) come from the profile editor and hide when empty. With no booking to
           offer, the first link becomes the main button. Where We Play / Clubs That Play
           Here link clubs and stores both ways; events (upcoming and past, from BattlePack)
-          name whichever of venue and host club the page isn't. Clubs are private unless
+          name whichever of venue and host club the page isn't, and carry the pack's format
+          and its event style as a tag. An event that has started and not finished is
+          Happening Now. Past Events shows five; Show all opens the archive grouped by
+          year, with filters by game, year and style (on the real page it first loads the
+          whole archive, since the profile carries only the newest 20). Where We Play /
+          Clubs That Play Here come last. Clubs are private unless
           their admins switch the page public. Shown: a public venue with stats and clubs,
           a private test club seen by its admin, and a venue with nothing listed.
         </GalleryNote>

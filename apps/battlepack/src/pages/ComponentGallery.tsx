@@ -165,7 +165,7 @@ const CategoryListDemo = () => {
 const EventBasicsFormDemo = () => {
   const [pack, setPack] = useState<Pack>({
     id: 'demo', name: 'July RTT', game_id: 'g1', location_id: null, host_location_id: null,
-    starts_on: null, ends_on: null, starts_at: '10:00:00', format: null, description: null, owner_id: 'u1',
+    starts_on: null, ends_on: null, starts_at: '10:00:00', format: null, event_style: null, description: null, owner_id: 'u1',
     status: 'draft', slug: null, banner_path: null, banner_aspect: null,
     timeline: 'one-day',
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
@@ -305,7 +305,7 @@ const RoundsBreaksFormDemo = () => {
 
   const pack: Pack = {
     id: 'demo', name: 'July RTT', game_id: 'g1', location_id: null, host_location_id: null,
-    starts_on: null, ends_on: null, starts_at: '10:00:00', format: null, description: null, owner_id: 'u1',
+    starts_on: null, ends_on: null, starts_at: '10:00:00', format: null, event_style: null, description: null, owner_id: 'u1',
     status: 'draft', slug: null, banner_path: null, banner_aspect: null,
     timeline: 'one-day',
     schedule_shape: shape, recurrence: 'none', interval_weeks: 1,
@@ -584,7 +584,7 @@ const TeamsFormDemo = () => {
 
   const pack: Pack = {
     id: 'demo', name: 'Grand Alliance', game_id: 'g1', location_id: null, host_location_id: null,
-    starts_on: null, ends_on: null, starts_at: null, format: null, description: null, owner_id: 'u1',
+    starts_on: null, ends_on: null, starts_at: null, format: null, event_style: null, description: null, owner_id: 'u1',
     status: 'draft', slug: null, banner_path: null, banner_aspect: null,
     timeline: 'one-day',
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
@@ -736,7 +736,7 @@ const AddCategoryModalDemo = () => {
 const SectionFormDemo = () => {
   const pack: Pack = {
     id: 'demo', name: 'July RTT', game_id: 'g1', location_id: null, host_location_id: null,
-    starts_on: null, ends_on: null, starts_at: '10:00:00', format: null, description: null, owner_id: 'u1',
+    starts_on: null, ends_on: null, starts_at: '10:00:00', format: null, event_style: null, description: null, owner_id: 'u1',
     status: 'draft', slug: null, banner_path: null, banner_aspect: null,
     timeline: 'one-day',
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
@@ -832,7 +832,7 @@ const SectionFormDemo = () => {
 /** The stub every list-editor demo below writes against. */
 const DEMO_PACK: Pack = {
   id: 'demo', name: 'July RTT', game_id: 'g1', location_id: null, host_location_id: null,
-  starts_on: null, ends_on: null, starts_at: '10:00:00', format: null, description: null, owner_id: 'u1',
+  starts_on: null, ends_on: null, starts_at: '10:00:00', format: null, event_style: null, description: null, owner_id: 'u1',
   status: 'draft', slug: null, banner_path: null, banner_aspect: null,
   timeline: 'one-day',
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
@@ -1142,7 +1142,7 @@ const TitledListFormDemo = () => {
 /** A pack fixture with sensible defaults, so each demo states only what it is about. */
 const demoPack = (over: Partial<Pack>): Pack => ({
   id: 'demo', name: 'July RTT', game_id: 'g1', location_id: null, host_location_id: null,
-  starts_on: '2026-06-13', ends_on: null, starts_at: '10:00:00', format: null, description: null, owner_id: 'u1',
+  starts_on: '2026-06-13', ends_on: null, starts_at: '10:00:00', format: null, event_style: null, description: null, owner_id: 'u1',
   status: 'draft', slug: null, banner_path: null, banner_aspect: null,
   timeline: 'one-day',
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
@@ -1686,7 +1686,7 @@ const PublishPanelDemo = () => {
 
   const [pack, setPack] = useState<Pack>({
     id: 'demo', name: 'July RTT', game_id: 'g1', location_id: 'v1', host_location_id: null,
-    starts_on: '2026-06-13', ends_on: null, starts_at: '10:00:00', format: null, description: null, owner_id: 'u1',
+    starts_on: '2026-06-13', ends_on: null, starts_at: '10:00:00', format: null, event_style: null, description: null, owner_id: 'u1',
     status: 'draft', slug: null, banner_path: null, banner_aspect: null,
     timeline: 'one-day',
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
@@ -1764,7 +1764,7 @@ const AddToCalendarDemo = () => {
   const basePack: Pack = {
     id: 'demo-pack', name: 'July RTT', game_id: 'g1', location_id: 'v1', host_location_id: null,
     starts_on: '2026-07-11', ends_on: null, starts_at: '10:00:00',
-    format: '2000 Points, Matched Play', description: null, owner_id: 'u1',
+    format: '2000 Points, Matched Play', event_style: 'competitive', description: null, owner_id: 'u1',
     status: 'published', slug: 'july-rtt', banner_path: null, banner_aspect: null,
     timeline: 'one-day',
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,

@@ -24,6 +24,7 @@ import {
   type Friend,
   type FriendRequest,
 } from '../lib/friends'
+import { friendlyError } from '../lib/errors';
 
 export interface UseFriends {
   friends: Friend[]
@@ -78,7 +79,7 @@ export function useFriends(): UseFriends {
       setRequests(r)
     } catch (err) {
       if (!aliveRef.current || loadId !== loadIdRef.current) return
-      setError(err instanceof Error ? err.message : 'Could not load your friends.')
+      setError(friendlyError(err, 'Could not load your friends.'))
     } finally {
       if (aliveRef.current && loadId === loadIdRef.current) setLoading(false)
     }
@@ -96,7 +97,7 @@ export function useFriends(): UseFriends {
       return true
     } catch (err) {
       if (aliveRef.current) {
-        setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
+        setError(friendlyError(err, 'Something went wrong. Please try again.'))
       }
       return false
     } finally {

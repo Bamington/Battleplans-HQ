@@ -12,6 +12,7 @@ import AddToPackModal from './AddToPackModal';
 import UploadPhotoModal from './UploadPhotoModal';
 import { AddCircle } from '@battleplans/ui';
 import { AltArrowRight } from '@battleplans/ui';
+import { friendlyError } from '@battleplans/ui';
 
 export interface BloodBowlCardFormProps {
   packId: string;
@@ -112,7 +113,7 @@ export default function BloodBowlCardForm({
         setPhase({ type: 'content', cardId: (data as { id: string }).id });
       }
     } catch (e) {
-      setError((e as { message?: string })?.message ?? 'Failed to save card');
+      setError(friendlyError(e, 'Failed to save card'));
     } finally {
       setSaving(false);
     }

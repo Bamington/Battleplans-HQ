@@ -26,8 +26,9 @@
 import { useEffect, useState } from 'react';
 import {
   BannerPicker, GAME_ICONS, PanelSection, PickerTile, Input, RichTextEditor, Select, Notebook, UserRounded, Callout,
+  EVENT_STYLES,
 } from '@battleplans/ui';
-import type { PendingBanner } from '@battleplans/ui';
+import type { PendingBanner, EventStyle } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import { useDebouncedSave } from '../../hooks/useDebouncedSave';
 import { useVenueHours, startTimeWarning } from '../../hooks/useVenueHours';
@@ -40,6 +41,7 @@ import {
 import type { RecurrenceRule } from '../../lib/recurrence';
 import { BANNER_MIN_ASPECT } from '../PackDocument';
 import { formatDate } from '../packBody';
+import { friendlyError } from '@battleplans/ui';
 
 /**
  * The three shapes, in the create flow's own words.
@@ -89,13 +91,13 @@ const EventBasicsForm = ({
    * multi-day is how many segments there are. Storing a fourth copy of that
    * would be a fourth thing to keep in step with the other three.
    */
-  const eventType: PackTimeline =
+  const eventStyle: PackTimeline =
     pack.schedule_shape === 'periods' ? 'league'
     : segments.length > 1 ? 'multi-day'
     : 'one-day';
 
-  const league   = eventType === 'league';
-  const multiDay = eventType === 'multi-day';
+  const league   = eventStyle === 'league';
+  const multiDay = eventStyle === 'multi-day';
   // Local copy so typing is not fighting a round trip on every keystroke.
   // Re-synced whenever the row changes underneath — a rename from the left
   // panel's inline editor has to show up here too.
@@ -158,7 +160,7 @@ const EventBasicsForm = ({
       // Only once the new one is up and the row has been pointed at it.
       await deleteBannerObject(previous);
     } catch (e) {
-      setBannerError(e instanceof Error ? e.message : 'Could not upload that banner.');
+      setBannerError(friendlyError(e, 'Could not upload that banner.'));
     } finally {
       setBannerBusy(false);
     }
@@ -300,7 +302,7 @@ const EventBasicsForm = ({
               key={t.id}
               title={t.title}
               description={t.description}
-              selected={eventType === t.id}
+              selected={eventStyle === t.id}
               onSelect={() => onTypeChange(t.id)}
             />
           ))}
@@ -387,7 +389,7 @@ const EventBasicsForm = ({
           question (which day of the weekend anchors the series, what a change
           to day two means for the copies) and none of them has been answered.
           A league never repeats at all; its rounds ARE its schedule. */}
-      {eventType === 'one-day' && (
+      {eventStyle === 'one-day' && (
         <div className="flex flex-col gap-1.5">
           <Select
             label="Repeats"
@@ -507,6 +509,16 @@ const EventBasicsForm = ({
         value={format}
         onChange={e => setFormat(e.target.value)}
         onBlur={commitFormat}
+      />
+
+      {/* Who the event is for, as a tag on listings and club pages. A choice,
+          so it saves the moment it changes — nothing to commit on blur. */}
+      <Select
+        label="Event style"
+        value={pack.event_style ?? ''}
+        onChange={e => onChange({ event_style: (e.target.value || null) as EventStyle | null })}
+        options={[{ value: '', label: 'Not specified' }, ...EVENT_STYLES]}
+        helperText="Shown as a tag wherever the event is listed."
       />
 
       {/* The host and the venue are their own category now — Host & Location,

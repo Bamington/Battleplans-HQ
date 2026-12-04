@@ -4,6 +4,7 @@ import {
   TrashBinMinimalistic, ArrowRight, UserRounded,
 } from '@battleplans/ui';
 import type { StaffMember, VenueStaffRole } from '../hooks/useBookingData';
+import { friendlyError } from '@battleplans/ui';
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -59,7 +60,7 @@ export function StaffItem({ member, locationId, locationName, onChanged }: {
       .eq('location_id', locationId)
       .eq('user_id', member.userId);
     setRemoving(false);
-    if (delErr) { setError(delErr.message); return; }
+    if (delErr) { setError(friendlyError(delErr)); return; }
     setConfirmOpen(false);
     onChanged();
   };
@@ -193,7 +194,7 @@ export function AddStaffModal({
 
     setSearching(false);
     setSearched(true);
-    if (rpcErr) { setError(rpcErr.message); return; }
+    if (rpcErr) { setError(friendlyError(rpcErr)); return; }
     setFound(((data as FoundUser[] | null) ?? [])[0] ?? null);
   };
 
@@ -220,7 +221,7 @@ export function AddStaffModal({
     if (insErr) {
       setError(insErr.code === '23505'
         ? 'They’re already on your staff list.'
-        : insErr.message);
+        : friendlyError(insErr));
       return;
     }
     onSaved();

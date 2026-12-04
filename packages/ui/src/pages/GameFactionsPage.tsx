@@ -38,6 +38,7 @@ import EditableListItem from '../components/EditableListItem';
 import Input from '../components/Input';
 import Navbar from '../components/Navbar';
 import type { Breadcrumb } from '../components/Navbar';
+import { friendlyError } from '../lib/errors';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -90,8 +91,8 @@ export default function GameFactionsPage({ logo, breadcrumbs = DEFAULT_CRUMBS }:
       supabase.from('game_catalogue').select('id, name, slug, icon, image').eq('supported', true).order('name'),
       supabase.from('game_factions').select('game_id'),
     ]);
-    if (supported.error) { setError(supported.error.message); setLoading(false); return; }
-    if (factions.error)  { setError(factions.error.message);  setLoading(false); return; }
+    if (supported.error) { setError(friendlyError(supported.error)); setLoading(false); return; }
+    if (factions.error)  { setError(friendlyError(factions.error));  setLoading(false); return; }
     const rows = (supported.data ?? []) as GameRow[];
     registerGameArt(rows);
     const tally: Record<string, number> = {};
@@ -233,7 +234,7 @@ function FactionEditor({ game, onBack }: { game: GameRow; onBack: () => void }) 
       .eq('game_id', game.id)
       .order('sort_order')
       .order('name');
-    if (e) { setError(e.message); return; }
+    if (e) { setError(friendlyError(e)); return; }
     setRows((data ?? []) as FactionRow[]);
   }
 
@@ -250,7 +251,7 @@ function FactionEditor({ game, onBack }: { game: GameRow; onBack: () => void }) 
       await work();
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the list.');
+      setError(friendlyError(e, 'Could not save the list.'));
     } finally {
       setBusy(false);
     }
@@ -273,7 +274,7 @@ function FactionEditor({ game, onBack }: { game: GameRow; onBack: () => void }) 
   const rename = (row: FactionRow, name: string) =>
     run(async () => {
       const { error: e } = await supabase.from('game_factions').update({ name }).eq('id', row.id);
-      if (e) throw new Error(e.code === '23505' ? `“${name}” is already on the list.` : e.message);
+      if (e) throw new Error(e.code === '23505' ? `“${name}” is already on the list.` : friendlyError(e));
     });
 
   const remove = (row: FactionRow) =>

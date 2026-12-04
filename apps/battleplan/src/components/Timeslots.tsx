@@ -5,6 +5,7 @@ import {
 } from '@battleplans/ui';
 import { formatBookingTime } from '../hooks/useBookingData';
 import type { LocationTimeslot, TimeslotAudience } from '../hooks/useBookingData';
+import { friendlyError } from '@battleplans/ui';
 
 // ── Icons / day helpers ───────────────────────────────────────────────────────
 
@@ -86,7 +87,7 @@ export function TimeslotItem({ timeslot, onEdit, onChanged }: {
     setError(null);
     const { error: delErr } = await supabase.from('timeslots').delete().eq('id', timeslot.id);
     setDeleting(false);
-    if (delErr) { setError(delErr.message); return; }
+    if (delErr) { setError(friendlyError(delErr)); return; }
     setConfirmOpen(false);
     onChanged();
   };
@@ -273,7 +274,7 @@ export function TimeslotFormModal({ open, onClose, locationId, editing, onSaved,
       : await supabase.from('timeslots').insert({ ...payload, location_id: locationId });
 
     setSaving(false);
-    if (saveErr) { setError(saveErr.message); return; }
+    if (saveErr) { setError(friendlyError(saveErr)); return; }
     onSaved();
   };
 

@@ -38,6 +38,7 @@ import Input from '../components/Input';
 import Navbar from '../components/Navbar';
 import Select from '../components/Select';
 import type { Breadcrumb } from '../components/Navbar';
+import { friendlyError } from '../lib/errors';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -116,8 +117,8 @@ export default function GameScoringPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
       supabase.from('game_catalogue').select('id, name, slug, icon, image, default_ruleset_id').eq('supported', true).order('name'),
       supabase.from('scoring_rulesets').select('id, slug, name, summary, scheme, sort_order').order('sort_order').order('name'),
     ]);
-    if (supported.error) { setError(supported.error.message); setLoading(false); return; }
-    if (rules.error)     { setError(rules.error.message);     setLoading(false); return; }
+    if (supported.error) { setError(friendlyError(supported.error)); setLoading(false); return; }
+    if (rules.error)     { setError(friendlyError(rules.error));     setLoading(false); return; }
     const rows = (supported.data ?? []) as GameRow[];
     registerGameArt(rows);
     setGames(rows);
@@ -157,7 +158,7 @@ export default function GameScoringPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
     setGames(gs => gs.map(g => (g.id === game.id ? { ...g, default_ruleset_id: next } : g)));
     const { error: e } = await supabase.rpc('set_game_default_ruleset', { game: game.id, ruleset: next });
     if (e) {
-      setError(e.message);
+      setError(friendlyError(e));
       await load();
     }
     setBusy(null);

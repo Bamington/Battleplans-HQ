@@ -28,9 +28,10 @@ import {
   supabase, Modal, Button, Input, AvatarPicker, BannerPicker, Checkbox, Tabs,
   RichTextEditor, SearchSelect, EditableListItem, Badge,
   normaliseHandle, validateHandle, isHandleAvailable, HANDLE_MAX_LENGTH,
-  COVER_MIN_ASPECT, COVER_MAX_HEIGHT, ABOUT_MAX_WORDS, countWords,
+  COVER_MIN_ASPECT, COVER_MAX_HEIGHT, ABOUT_MAX_WORDS, RULES_MAX_WORDS, countWords,
   type PendingBanner,
 } from '@battleplans/ui';
+import { friendlyError } from '@battleplans/ui';
 
 export interface EditableLocationProfile {
   id:    string;
@@ -192,6 +193,7 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
   }, [open]);
 
   const aboutWords  = countWords(form.about);
+  const rulesWords  = countWords(form.rules);
   const slugProblem = slug ? validateHandle(slug)?.replace(/Usernames?/g, 'Profile names') ?? null : null;
   // AvatarPicker shows images only; an emoji icon reads as "no picture".
   const currentLogoUrl = location.icon?.startsWith('http') ? location.icon : null;
@@ -219,6 +221,9 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
     if (!trimmed) { setError(`Please enter the ${noun.toLowerCase()}'s name.`); return; }
     if (!slug) { setError('Please choose a profile name.'); return; }
     if (slugProblem) { setError(slugProblem); return; }
+    if (rulesWords > RULES_MAX_WORDS) {
+      setError(`The ${isClub ? 'Code of Conduct' : 'House Rules'} is ${rulesWords.toLocaleString()} words. Please trim it to ${RULES_MAX_WORDS.toLocaleString()} or fewer, or link to the full version instead.`); return;
+    }
     if (aboutWords > ABOUT_MAX_WORDS) {
       setError(`About is ${aboutWords} words. Please trim it to ${ABOUT_MAX_WORDS} or fewer.`); return;
     }
@@ -274,8 +279,7 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
       if (rpcError) {
         setError(
           rpcError.code === '23505' ? `@${slug} was just taken. Please choose another.`
-          : rpcError.code === '23514' ? rpcError.message
-          : rpcError.message,
+          : friendlyError(rpcError, 'Couldn’t save the profile. Please try again.'),
         );
         return;
       }
@@ -283,7 +287,7 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
       onSaved?.({ ...location, name: trimmed, icon: icon || null, slug });
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong saving the profile.');
+      setError(friendlyError(e, 'Something went wrong saving the profile.'));
     } finally {
       setSaving(false);
     }
@@ -446,6 +450,9 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
           </p>
         </div>
         <RichTextEditor value={form.rules} onChange={rules => patch({ rules })} placeholder="Be kind. Roll dice where everyone can see them…" />
+        <p className={`font-body text-xs self-end ${rulesWords > RULES_MAX_WORDS ? 'text-red-400' : 'text-gray-400'}`}>
+          {rulesWords.toLocaleString()}/{RULES_MAX_WORDS.toLocaleString()} words
+        </p>
       </div>
       <Input
         label="Link to the full version"
@@ -546,7 +553,7 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
             >
               Cancel
             </Button>
-            <Button type="submit" className="flex-1" disabled={busy || !!slugProblem || aboutWords > ABOUT_MAX_WORDS}>
+            <Button type="submit" className="flex-1" disabled={busy || !!slugProblem || aboutWords > ABOUT_MAX_WORDS || rulesWords > RULES_MAX_WORDS}>
               {saving ? 'Saving…' : 'Save'}
             </Button>
           </div>

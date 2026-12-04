@@ -23,8 +23,9 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Modal, Input, SearchSelect, Select, Button, Callout, StepProgress, PickerTile, RichTextEditor,
   BannerPicker, ArrowRight, ArrowLeft, Calendar, CloseCircle,
+  EVENT_STYLES,
 } from '@battleplans/ui';
-import type { PendingBanner } from '@battleplans/ui';
+import type { PendingBanner, EventStyle } from '@battleplans/ui';
 import {
   addGame, buildSchedule, createPack, listGames, listPacks, listMyClubs,
   recentIdsFrom, minutesToTime, savePackBanner,
@@ -36,6 +37,7 @@ import { gameOptionsWithAny, venueOptions } from '../lib/pickerOptions';
 import type {
   GameOption, LocationOption, PackRecurrence, PackTimeline, RecurrenceFields, RegistrationMode,
 } from '../lib/packs';
+import { friendlyError } from '@battleplans/ui';
 
 const REGISTRATION_MODES: { id: RegistrationMode; title: string; description: string }[] = [
   { id: 'none',       title: 'No registration', description: 'Turn up on the day.' },
@@ -112,6 +114,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
   // asked for a second one mid-flight.
   const [addingGame,  setAddingGame]  = useState(false);
   const [format,      setFormat]      = useState('');
+  const [eventStyle,   setEventStyle]   = useState<EventStyle | ''>('');
   const [description, setDescription] = useState('');
   // undefined until the organiser crops one. Held rather than uploaded — see
   // the note at the picker.
@@ -180,7 +183,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
 
     Promise.all([listGames(), listPacks()])
       .then(([g, packs]) => { setGames(g); setRecent(recentIdsFrom(packs)); })
-      .catch(e => setError(e instanceof Error ? e.message : 'Could not load games.'));
+      .catch(e => setError(friendlyError(e, 'Could not load games.')));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -202,7 +205,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
       setGames(await listGames());
       setGameId(id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not add that game.');
+      setError(friendlyError(e, 'Could not add that game.'));
     } finally {
       setAddingGame(false);
     }
@@ -307,6 +310,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
       // own date columns are a cache the database recomputes from the days.
       const pack = await createPack({
         name, gameId, description, format, timeline,
+        eventStyle: eventStyle || null,
         // Only what the chosen shape means. Carrying a stale id from a shape
         // they moved away from would quietly make it a different kind of pack.
         locationId:     runBy === 'self' ? null : locationId || null,
@@ -336,7 +340,7 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
 
       onCreated(pack.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create the pack.');
+      setError(friendlyError(e, 'Could not create the pack.'));
       setSaving(false);
     }
   }
@@ -473,6 +477,14 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
               helperText="Shown beside the game, and in Key Info."
               value={format}
               onChange={e => setFormat(e.target.value)}
+            />
+
+            <Select
+              label="Event style"
+              value={eventStyle}
+              onChange={e => setEventStyle(e.target.value as EventStyle | '')}
+              options={[{ value: '', label: 'Not specified' }, ...EVENT_STYLES]}
+              helperText="Competitive, casual, learn to play… shown as a tag wherever the event is listed."
             />
 
             {/* The same field as Event Basics, so it is the same editor and the

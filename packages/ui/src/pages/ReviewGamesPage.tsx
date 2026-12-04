@@ -43,6 +43,7 @@ import Input from '../components/Input';
 import Modal from '../components/Modal';
 import Navbar from '../components/Navbar';
 import type { Breadcrumb } from '../components/Navbar';
+import { friendlyError } from '../lib/errors';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -177,8 +178,8 @@ export default function ReviewGamesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
       supabase.rpc('games_awaiting_review'),
       supabase.from('game_catalogue').select('id, name, slug, icon, image').eq('supported', true).order('name'),
     ]);
-    if (review.error)    { setError(review.error.message); setLoading(false); return; }
-    if (supported.error) { setError(supported.error.message); setLoading(false); return; }
+    if (review.error)    { setError(friendlyError(review.error)); setLoading(false); return; }
+    if (supported.error) { setError(friendlyError(supported.error)); setLoading(false); return; }
     const cat = (supported.data ?? []) as CatalogueRow[];
     // Uploaded art for already-reviewed games, so merge targets show their icon.
     registerGameArt(cat);
@@ -253,7 +254,7 @@ export default function ReviewGamesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
       // upload, named exactly; nothing else is touched.
       await removeArt(previous).catch(() => {});
     } catch (e) {
-      setFormErr(e instanceof Error ? e.message : `Could not save the ${kind}.`);
+      setFormErr(friendlyError(e, `Could not save the ${kind}.`));
     } finally {
       setBusy('');
     }
@@ -276,7 +277,7 @@ export default function ReviewGamesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
       game: target.id, new_name: name.trim(), playable_at_tables: tables,
     });
     setBusy('');
-    if (error) { setFormErr(error.message); return; }
+    if (error) { setFormErr(friendlyError(error)); return; }
     setDone(`${name.trim()} is now a supported game.`);
     setTarget(null);
     void load();
@@ -287,7 +288,7 @@ export default function ReviewGamesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
     setBusy('merge');
     setFormErr(null);
     const { data, error } = await supabase.rpc('merge_game', { duplicate: target.id, keep: mergeInto.id });
-    if (error) { setBusy(''); setFormErr(error.message); return; }
+    if (error) { setBusy(''); setFormErr(friendlyError(error)); return; }
     // The row is gone; its art is ours to remove, by name.
     await Promise.all([removeArt(target.icon), removeArt(target.image)]).catch(() => {});
     const moved = Object.entries((data ?? {}) as Record<string, number>)

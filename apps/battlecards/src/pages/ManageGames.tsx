@@ -17,6 +17,7 @@ import { Input } from '@battleplans/ui';
 import { Magnifer } from '@battleplans/ui';
 import { GAME_PAGES } from './DeckPage';
 import type { Game, AccessLevel } from '../lib/database.types';
+import { friendlyError } from '@battleplans/ui';
 
 // Each game has two capabilities, each with its own access level.
 //   Simple cards   — static card faces from packs (ListBuilder)
@@ -79,7 +80,7 @@ export default function ManageGames() {
       .from('games')
       .select('*')
       .order('name');
-    if (error) { setError(error.message); }
+    if (error) { setError(friendlyError(error)); }
     else        { setGames(data ?? []); }
     setLoading(false);
   }
@@ -105,7 +106,7 @@ export default function ManageGames() {
       .select('id');
 
     if (error) {
-      setEditError(error.message);
+      setEditError(friendlyError(error));
       setSaving(false);
       return;
     }
@@ -141,7 +142,7 @@ export default function ManageGames() {
       .eq('id', deleteTarget.id);
 
     if (error) {
-      setDeleteError(error.message);
+      setDeleteError(friendlyError(error));
       setDeleting(false);
       return;
     }

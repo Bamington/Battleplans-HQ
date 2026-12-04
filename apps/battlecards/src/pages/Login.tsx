@@ -17,6 +17,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, authRedirectTo, useAuthDestination } from '@battleplans/ui';
 import { Input } from '@battleplans/ui';
 import { Button } from '@battleplans/ui';
+import { friendlyError } from '@battleplans/ui';
 
 // ── Inline icons ──────────────────────────────────────────────────────────────
 
@@ -109,7 +110,7 @@ export default function Login() {
     if (mode === 'signin') {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
-        setError(error.message);
+        setError(friendlyError(error));
         setLoading(false);
       } else {
         navigate(next);
@@ -129,7 +130,7 @@ export default function Login() {
       });
       setLoading(false);
       if (error) {
-        setError(error.message);
+        setError(friendlyError(error));
       } else {
         setSuccess('Account created! Check your email to confirm before signing in.');
       }
@@ -151,7 +152,7 @@ export default function Login() {
     });
     // signInWithOAuth triggers a browser redirect — if we reach this point it failed.
     if (error) {
-      setError(error.message);
+      setError(friendlyError(error));
       setLoading(false);
     }
   }
@@ -171,7 +172,7 @@ export default function Login() {
 
     setLoading(false);
     if (error) {
-      setError(error.message);
+      setError(friendlyError(error));
     } else {
       setError('Password reset email sent — check your inbox.');
     }

@@ -7,6 +7,7 @@ import { painterValueOf, type PainterColumns, type PainterPerson, type PainterVa
 // so other apps can show a model read-only. They're re-exported from here.
 import { modelImageUrl, modelCarouselImages, DESK_STEPS } from '@battleplans/ui';
 import type { ModelStatus, CollectionGame, CollectionModel, CollectionBox, ModelImageRow, PaintRef, ModelRecipeGroup } from '@battleplans/ui';
+import { friendlyError } from '@battleplans/ui';
 export { modelImageUrl, modelCarouselImages, DESK_STEPS };
 export type { ModelStatus, CollectionGame, CollectionModel, CollectionBox, ModelImageRow, PaintRef, ModelRecipeGroup };
 
@@ -917,7 +918,7 @@ export async function createModel(userId: string, fields: NewModelFields): Promi
   const { data, error } = await supabase.from('models')
     .insert({ ...withPaintedRule(fields), user_id: userId })
     .select('id').single();
-  return { id: (data as { id: string } | null)?.id ?? null, error: error?.message ?? null };
+  return { id: (data as { id: string } | null)?.id ?? null, error: (error ? friendlyError(error) : null) };
 }
 
 /** Add several models in one insert (e.g. a box's suggested contents). Returns
@@ -927,7 +928,7 @@ export async function createModels(userId: string, rows: NewModelFields[]): Prom
   const { data, error } = await supabase.from('models')
     .insert(rows.map(fields => ({ ...withPaintedRule(fields), user_id: userId })))
     .select('id');
-  return { ids: ((data as { id: string }[] | null) ?? []).map(r => r.id), error: error?.message ?? null };
+  return { ids: ((data as { id: string }[] | null) ?? []).map(r => r.id), error: (error ? friendlyError(error) : null) };
 }
 
 export interface BoxOption {
@@ -1001,7 +1002,7 @@ export async function addModelsToBox(boxId: string, modelIds: string[]): Promise
   const rows = modelIds.map(id => ({ model_id: id, box_id: boxId }));
   const { error } = await supabase.from('model_boxes')
     .upsert(rows, { onConflict: 'model_id,box_id', ignoreDuplicates: true });
-  return { error: error?.message ?? null };
+  return { error: (error ? friendlyError(error) : null) };
 }
 
 // ── Create a collection ───────────────────────────────────────────────────────
@@ -1019,7 +1020,7 @@ export async function createBox(userId: string, fields: NewBoxFields): Promise<{
   const { data, error } = await supabase.from('boxes')
     .insert({ ...fields, user_id: userId })
     .select('id').single();
-  return { id: (data as { id: string } | null)?.id ?? null, error: error?.message ?? null };
+  return { id: (data as { id: string } | null)?.id ?? null, error: (error ? friendlyError(error) : null) };
 }
 
 // ── Photo management (model_images / box_images) ───────────────────────────────
@@ -1079,11 +1080,11 @@ export async function uploadModelImage(
   const path = newImagePath(userId, file.name);
   const { error: upErr } = await supabase.storage.from('model-images')
     .upload(path, file, { contentType: file.type || undefined, upsert: false });
-  if (upErr) return { error: upErr.message };
+  if (upErr) return { error: friendlyError(upErr) };
   const { data, error: insErr } = await supabase.from('model_images')
     .insert({ model_id: modelId, image_path: path, user_id: userId, is_primary: isPrimary && !isProgress, source, is_progress: isProgress })
     .select('id').single();
-  return { error: insErr?.message ?? null, id: (data as { id: string } | null)?.id };
+  return { error: (insErr ? friendlyError(insErr) : null), id: (data as { id: string } | null)?.id };
 }
 
 /** Upload a photo object then link it to a collection. */
@@ -1091,10 +1092,10 @@ export async function uploadBoxImage(boxId: string, userId: string, file: File, 
   const path = newImagePath(userId, file.name);
   const { error: upErr } = await supabase.storage.from('model-images')
     .upload(path, file, { contentType: file.type || undefined, upsert: false });
-  if (upErr) return { error: upErr.message };
+  if (upErr) return { error: friendlyError(upErr) };
   const { error: insErr } = await supabase.from('box_images')
     .insert({ box_id: boxId, image_path: path, user_id: userId, is_primary: isPrimary, source });
-  return { error: insErr?.message ?? null };
+  return { error: (insErr ? friendlyError(insErr) : null) };
 }
 
 // Removing a photo deletes only its DB row; the storage object is left in place
@@ -1399,10 +1400,10 @@ export async function uploadRecipeImage(recipeId: string, userId: string, file: 
   const path = newImagePath(userId, file.name);
   const { error: upErr } = await supabase.storage.from('model-images')
     .upload(path, file, { contentType: file.type || undefined, upsert: false });
-  if (upErr) return { error: upErr.message };
+  if (upErr) return { error: friendlyError(upErr) };
   const { error: insErr } = await supabase.from('recipe_images')
     .insert({ recipe_id: recipeId, image_path: path, user_id: userId, is_primary: isPrimary });
-  return { error: insErr?.message ?? null };
+  return { error: (insErr ? friendlyError(insErr) : null) };
 }
 
 /** Row only — the storage object stays, as with model and collection photos. */
@@ -1469,11 +1470,11 @@ export function useDeskModels(userId: string | null) {
 export async function addModelsToDesk(modelIds: string[]): Promise<{ error: string | null }> {
   if (!modelIds.length) return { error: null };
   const { error } = await supabase.from('models').update({ on_desk: true }).in('id', modelIds);
-  if (error) return { error: error.message };
+  if (error) return { error: friendlyError(error) };
   const { error: dateErr } = await supabase.from('models')
     .update({ started_painting_date: todayISO() })
     .in('id', modelIds).is('started_painting_date', null);
-  return { error: dateErr?.message ?? null };
+  return { error: (dateErr ? friendlyError(dateErr) : null) };
 }
 
 /** Take a model off the desk without marking it painted (shelved, abandoned). */
@@ -1495,7 +1496,7 @@ export async function markDeskModelPainted(
     if (id) await setModelPrimaryImage(modelId, id);
   }
   const { error } = await updateModel(modelId, { status: 'Painted', painted_date: paintedDate, ...painter });
-  return { error: error?.message ?? null };
+  return { error: (error ? friendlyError(error) : null) };
 }
 
 /** A model that can go on the desk: not Painted, not already there. */

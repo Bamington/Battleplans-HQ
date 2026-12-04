@@ -18,6 +18,7 @@ import {
   type IncomingBookingShare,
   type OutgoingBookingShare,
 } from '../lib/bookingShares'
+import { friendlyError } from '../lib/errors';
 
 export interface UseBookingShares {
   /** Bookings shared WITH me (pending + accepted). */
@@ -63,7 +64,7 @@ export function useBookingShares(): UseBookingShares {
       setOutgoing(out)
     } catch (err) {
       if (!aliveRef.current || loadId !== loadIdRef.current) return
-      setError(err instanceof Error ? err.message : 'Could not load your invitations.')
+      setError(friendlyError(err, 'Could not load your invitations.'))
     } finally {
       if (aliveRef.current && loadId === loadIdRef.current) setLoading(false)
     }
@@ -80,7 +81,7 @@ export function useBookingShares(): UseBookingShares {
       return true
     } catch (err) {
       if (aliveRef.current) {
-        setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
+        setError(friendlyError(err, 'Something went wrong. Please try again.'))
       }
       return false
     } finally {

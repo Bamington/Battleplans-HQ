@@ -5,6 +5,7 @@ import {
 } from '@battleplans/ui';
 import { formatBookingTime, formatFeeAmount } from '../hooks/useBookingData';
 import type { BookingFee, FeeScope, LocationTimeslot, StoreTable } from '../hooks/useBookingData';
+import { friendlyError } from '@battleplans/ui';
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -128,7 +129,7 @@ export function BookingFeeItem({ fee, timeslots, hasDefault, onEdit, onChanged }
     setError(null);
     const { error: delErr } = await supabase.from('location_booking_fees').delete().eq('id', fee.id);
     setDeleting(false);
-    if (delErr) { setError(delErr.message); return; }
+    if (delErr) { setError(friendlyError(delErr)); return; }
     setConfirmOpen(false);
     onChanged();
   };
@@ -327,7 +328,7 @@ export function BookingFeeFormModal({
       // between opening the form and saving it.
       setError(saveErr.code === '23505'
         ? 'There is already a fee for that. Edit the existing one instead.'
-        : saveErr.message);
+        : friendlyError(saveErr));
       return;
     }
     onSaved();

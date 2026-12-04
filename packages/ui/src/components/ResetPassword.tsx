@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import Input from './Input';
 import Button from './Button';
+import { friendlyError } from '../lib/errors';
 
 /**
  * ResetPassword.tsx — the page a password-reset email actually lands on.
@@ -86,7 +87,7 @@ export default function ResetPassword({ className = 'bg-gray-950', redirectTo = 
     setLoading(false);
 
     if (error) {
-      setError(error.message);
+      setError(friendlyError(error));
     } else {
       navigate(redirectTo, { replace: true });
     }

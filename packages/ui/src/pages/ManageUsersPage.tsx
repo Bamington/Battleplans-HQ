@@ -17,6 +17,7 @@ import Modal from '../components/Modal';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Navbar from '../components/Navbar';
 import type { Breadcrumb } from '../components/Navbar';
+import { friendlyError } from '../lib/errors';
 
 type UserRow = {
   id:         string;
@@ -99,7 +100,7 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
   async function fetchUsers() {
     setLoading(true);
     const { data, error } = await supabase.rpc('admin_list_users');
-    if (error) setError(error.message);
+    if (error) setError(friendlyError(error));
     else setUsers((data ?? []) as UserRow[]);
     setLoading(false);
   }
@@ -158,7 +159,7 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
         new_role: newRole,
       });
       if (roleError) {
-        setEditError(roleError.message);
+        setEditError(friendlyError(roleError));
         setSaving(false);
         return;
       }
@@ -173,7 +174,7 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
       if (!loc) continue;
       const next = [...new Set([...(loc.admins ?? []), editTarget.id])];
       const { error } = await supabase.from('locations').update({ admins: next }).eq('id', locId);
-      if (error) { setEditError(error.message); setSaving(false); return; }
+      if (error) { setEditError(friendlyError(error)); setSaving(false); return; }
       setLocations(prev => prev.map(l => l.id === locId ? { ...l, admins: next } : l));
     }
 
@@ -182,7 +183,7 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
       if (!loc) continue;
       const next = (loc.admins ?? []).filter(id => id !== editTarget.id);
       const { error } = await supabase.from('locations').update({ admins: next }).eq('id', locId);
-      if (error) { setEditError(error.message); setSaving(false); return; }
+      if (error) { setEditError(friendlyError(error)); setSaving(false); return; }
       setLocations(prev => prev.map(l => l.id === locId ? { ...l, admins: next } : l));
     }
 
@@ -206,7 +207,7 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
       target_user_id: deleteTarget.id,
     });
     if (error) {
-      setDeleteError(error.message);
+      setDeleteError(friendlyError(error));
       setDeleting(false);
       return;
     }

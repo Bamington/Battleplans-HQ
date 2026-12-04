@@ -22,6 +22,7 @@ import { Modal, Badge, Button, Callout, CloseCircle } from '@battleplans/ui';
 import { addableCategories } from '../registry/categories';
 import type { CategoryDefinition } from '../registry/categories';
 import type { PackCategoryRow } from '../lib/packs';
+import { friendlyError } from '@battleplans/ui';
 
 export interface AddCategoryModalProps {
   open: boolean;
@@ -52,7 +53,7 @@ const AddCategoryModal = ({ open, onClose, gameId, rows, onAdd }: AddCategoryMod
       await onAdd(key);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not add that category.');
+      setError(friendlyError(e, 'Could not add that category.'));
     } finally {
       setBusy(null);
     }

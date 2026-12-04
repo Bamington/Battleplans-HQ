@@ -29,6 +29,7 @@ import {
 import type { CategoryFormProps } from '../../registry/categories';
 import type { Team, TeamMode } from '../../lib/packs';
 import { addTeam, deleteTeam, reorderTeams, updateTeam } from '../../lib/packs';
+import { friendlyError } from '@battleplans/ui';
 
 /** The four writes this form makes, injectable so the gallery can drive it from memory. */
 export interface TeamOps {
@@ -60,7 +61,7 @@ export default function TeamsForm({
       await work();
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the teams.');
+      setError(friendlyError(e, 'Could not save the teams.'));
     } finally {
       setBusy(false);
     }

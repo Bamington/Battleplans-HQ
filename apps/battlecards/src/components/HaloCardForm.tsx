@@ -13,6 +13,7 @@ import UploadPhotoModal from './UploadPhotoModal';
 import { haloWeaponSubtitle } from '../lib/addonSubtitles';
 import { AddCircle } from '@battleplans/ui';
 import { AltArrowRight } from '@battleplans/ui';
+import { friendlyError } from '@battleplans/ui';
 
 export interface HaloCardFormProps {
   packId: string;
@@ -143,7 +144,7 @@ export default function HaloCardForm({
         setPhase({ type: 'content', cardId: (data as { id: string }).id });
       }
     } catch (e) {
-      setError((e as { message?: string })?.message ?? 'Failed to save card');
+      setError(friendlyError(e, 'Failed to save card'));
     } finally {
       setSaving(false);
     }

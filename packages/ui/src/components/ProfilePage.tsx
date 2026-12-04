@@ -24,7 +24,7 @@ import { avatarUrl as toAvatarUrl } from '../lib/avatars';
 import { useFriends } from '../hooks/useFriends';
 import { useCurrentApp } from '../lib/currentApp';
 import { ProfileView, profilePath, type FriendProfileState } from './FriendProfileModal';
-import LocationProfileView, { type LocationProfile } from './LocationProfileView';
+import LocationProfileView, { type LocationProfile, type LocationProfileEvent } from './LocationProfileView';
 import ProfileSections from '../bench/ProfileSections';
 import Button from './Button';
 
@@ -164,6 +164,11 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
             profile={place}
             eventHref={eventHref}
             placeHref={slug => `/@${slug}`}
+            loadPastEvents={async () => {
+              const { data, error } = await supabase.rpc('get_location_past_events', { p_handle: place.location.slug });
+              if (error) throw error;
+              return (data as LocationProfileEvent[] | null) ?? [];
+            }}
             onBook={() => openInBattleplan(`/app?book=${place.location.id}`)}
             onBookDate={myId ? date => openInBattleplan(`/app?book=${place.location.id}&date=${date}`) : undefined}
             onManage={() => openInBattleplan(`/app/manage-store?venue=${place.location.id}`)}
