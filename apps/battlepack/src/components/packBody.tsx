@@ -26,9 +26,11 @@ import { readChecklist } from './forms/ChecklistSectionForm';
 import { readFaq } from './forms/FaqSectionForm';
 import { readScheduleNotes } from './forms/RoundsBreaksForm';
 import { readTitledList } from './forms/TitledListForm';
-import { groupBySegment, outcomeLabel, scoringRounds, standings, teamStandings, timeSchedule } from '../lib/packs';
+import {
+  groupBySegment, outcomeLabel, schemeTiebreakers, scoringRounds, standings, teamStandings, TIEBREAKERS, tiebreakValue, timeSchedule,
+} from '../lib/packs';
 import type {
-  LocationOption, MatchLike, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment, ScoreStatus, Team,
+  LocationOption, MatchLike, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment, ScoreStatus, Team, Tiebreaker,
 } from '../lib/packs';
 import type { CategoryDefinition } from '../registry/categories';
 
@@ -466,11 +468,14 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
     const rounds  = scoringRounds(pack, args.segments, args.schedule);
     const scheme  = pack.scoring_scheme;
     const matches = scheme ? (args.matches ?? []) : undefined;
-    const rows    = standings(args.scores ?? [], matches);
+    const rows    = standings(args.scores ?? [], matches, scheme);
     const teams   = pack.team_mode !== 'none' ? (args.teams ?? []) : [];
     const editor  = !!args.editing;
     const vp      = scheme?.game_points === 'vp';
     const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/.?0+$/, ''));
+    /** The tiebreaker columns, in the order they break ties. Strength of schedule is a mean and keeps its decimals. */
+    const tiebreaks = scheme ? schemeTiebreakers(scheme).map(k => TIEBREAKERS.find(x => x.key === k)!) : [];
+    const tbFmt = (k: Tiebreaker, v: number) => (k === 'sos' ? v.toFixed(2) : fmt(v));
     const teamName = (id: string | null) => (id ? teams.find(t => t.id === id)?.name ?? null : null);
     /** "2–0–1" in the scheme's own order, for a Record column. */
     const record = (rec: Record<string, number> | undefined) =>
@@ -545,12 +550,9 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                 <th key={r.id} scope="col" className="text-right py-1.5 px-2 font-medium whitespace-nowrap">{r.label}</th>
               ))}
               <th scope="col" className="text-right py-1.5 pl-2 font-medium">Total</th>
-              {scheme && (
-                <th scope="col" className="text-right py-1.5 pl-2 font-medium" title="Strength of schedule: the mean of each opponent's points per round played">SoS</th>
-              )}
-              {scheme && vp && (
-                <th scope="col" className="text-right py-1.5 pl-2 font-medium" title="Game points scored">GP</th>
-              )}
+              {tiebreaks.map(tb => (
+                <th key={tb.key} scope="col" className="text-right py-1.5 pl-2 font-medium" title={`${tb.label}: ${tb.hint}`}>{tb.short}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -580,12 +582,9 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                     );
                   })}
                   <td className="text-right py-1.5 pl-2 text-white font-medium">{fmt(row.total)}</td>
-                  {scheme && (
-                    <td className="text-right py-1.5 pl-2 text-gray-400">{(row.sos ?? 0).toFixed(2)}</td>
-                  )}
-                  {scheme && vp && (
-                    <td className="text-right py-1.5 pl-2 text-gray-400">{fmt(row.game_points ?? 0)}</td>
-                  )}
+                  {tiebreaks.map(tb => (
+                    <td key={tb.key} className="text-right py-1.5 pl-2 text-gray-400">{tbFmt(tb.key, tiebreakValue(row, tb.key))}</td>
+                  ))}
                 </tr>
               );
             })}

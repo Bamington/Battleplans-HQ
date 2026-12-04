@@ -117,6 +117,8 @@ export default function PublicPack() {
    */
   const [myMatches, setMyMatches] = useState<Match[]>([]);
   const [handles, setHandles] = useState<Record<string, string>>({});
+  /** The signed-in reader's id, so a match can be read from their side. */
+  const [myId, setMyId] = useState<string | null>(null);
   const [matchDrafts, setMatchDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -145,6 +147,7 @@ export default function PublicPack() {
     const all = await listMatches(id);
     const { data: { user } } = await supabase.auth.getUser();
     const me = user?.id;
+    setMyId(me ?? null);
     const own = me ? all.filter(m => m.player_a === me || m.player_b === me) : [];
     setMyMatches(own);
     const ids = [...new Set(own.flatMap(m => [m.player_a, m.player_b]).filter((x): x is string => !!x))];
@@ -445,9 +448,8 @@ export default function PublicPack() {
       ) : (
         <ul className="flex flex-col gap-2">
           {rounds.flatMap(r => myMatches.filter(m => (m.segment_id ?? m.item_id) === r.id).map(m => {
-            // Which seat is the reader's? Both seats are ids; the reader is
-            // the one whose looked-up handle is their own.
-            const amA = handles[m.player_a] === mine.handle;
+            // Which seat is the reader's? Seats are ids, and so is the reader.
+            const amA = m.player_a === myId;
             const opp = amA ? m.player_b : m.player_a;
             const myOutcome = amA ? m.outcome_a : m.outcome_b;
             const myGp = amA ? m.game_points_a : m.game_points_b;

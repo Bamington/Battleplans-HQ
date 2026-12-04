@@ -1,0 +1,227 @@
+/**
+ * pairings.ts — the Swiss generator. PURE: no imports, no I/O, no clock.
+ *
+ * Phase two of docs/pairings-plan.md. Given who is going, where they stand
+ * and who has already played whom, produce the next round's pairings the way
+ * the packs we read describe it (the MCP Challenger packet, GW's tournament
+ * packs, FIDE's Swiss rules for the idea):
+ *
+ *   - Round 1 is random, the bye included.
+ *   - Later rounds pair WITHIN score groups (equal tournament points), at
+ *     random within the group. An odd group floats its lowest-ranked player
+ *     down to the next group.
+ *   - Nobody plays the same opponent twice. When a group cannot be paired
+ *     without a rematch the search widens to the next group, and only when
+ *     the whole field cannot be paired without one is a rematch allowed —
+ *     and counted, so the form can say so.
+ *   - An odd field gives one bye: random in round 1, afterwards the
+ *     lowest-ranked player who has not had one.
+ *   - Tables run from the top pairing down, named after the venue's tables
+ *     when it has them and numbered otherwise.
+ *
+ * Randomness comes from a seeded generator, so the same seed always gives the
+ * same pairings: that is what makes the tests possible and a "Re-pair" that
+ * the organiser did not like reproducible. The caller picks the seed.
+ *
+ * Writing the result is one RPC, `battlepack_set_pairings`, which the form
+ * calls with what this returns. Nothing here knows about the database, the
+ * roster or handles — ids in, ids out.
+ */
+
+/** One player as the generator sees them. */
+export interface Entrant {
+  id: string;
+  /** Tournament points so far. Equal points is the same score group. */
+  points: number;
+  /**
+   * Position in the standings after every tiebreaker, 0 at the top. Decides
+   * who floats out of an odd group and who gets a later bye. Ties are fine;
+   * they are broken at random.
+   */
+  rank: number;
+}
+
+/** A pairing already on the event, any round, any status. `b` null is a bye. */
+export interface PriorMatch {
+  a: string;
+  b: string | null;
+}
+
+/** One pairing to write. `b` null is a bye, which has no table. */
+export interface Pairing {
+  a: string;
+  b: string | null;
+  table: string | null;
+}
+
+export interface PairRoundOptions {
+  /** Any integer. The same seed over the same inputs gives the same pairings. */
+  seed: number;
+  /** The venue's table names, top table first. Past the end, tables are numbered. */
+  tables?: string[];
+}
+
+export interface PairRoundResult {
+  /** Top table first; the bye, if any, last. */
+  pairings: Pairing[];
+  /** Who sat out. */
+  bye: string | null;
+  /** Players paired below their own score group, top first. */
+  floats: string[];
+  /** Pairings that repeat an earlier one, allowed only because nothing else was possible. */
+  rematches: number;
+}
+
+/**
+ * mulberry32: a small, well-distributed 32-bit generator. Returns numbers in
+ * [0, 1). Chosen over Math.random for one reason — it takes a seed.
+ */
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A copy of the list in random order (Fisher–Yates). */
+function shuffle<T>(list: T[], rng: () => number): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+const pick = <T>(list: T[], rng: () => number): T => list[Math.floor(rng() * list.length)];
+
+/** One key for a pair whichever way round it is written. */
+const pairKey = (x: string, y: string) => (x < y ? `${x}|${y}` : `${y}|${x}`);
+
+/** How many recursive steps the no-rematch search may take before giving up. */
+const SEARCH_BUDGET = 50_000;
+
+/**
+ * Pair the next round.
+ *
+ * `history` is EVERY match already on the event except the round being
+ * paired — a rematch is a rematch whether or not the first game has been
+ * confirmed, and a round being re-paired must not count against itself.
+ */
+export function pairRound(entrants: Entrant[], history: PriorMatch[], options: PairRoundOptions): PairRoundResult {
+  const rng = mulberry32(options.seed);
+  const firstRound = history.length === 0;
+
+  const played = new Set<string>();
+  const hadBye = new Set<string>();
+  for (const m of history) {
+    if (m.b == null) hadBye.add(m.a);
+    else played.add(pairKey(m.a, m.b));
+  }
+  const rematch = (x: string, y: string) => played.has(pairKey(x, y));
+
+  // ── The bye ───────────────────────────────────────────────────────────────
+  let pool = [...entrants];
+  let bye: string | null = null;
+  if (pool.length % 2 === 1) {
+    if (firstRound) {
+      bye = pick(pool, rng).id;
+    } else {
+      // The lowest-ranked player who has not had one: lowest score group
+      // first, then the worst rank within it, then chance.
+      let cands = pool.filter(e => !hadBye.has(e.id));
+      if (cands.length === 0) cands = pool;
+      const low = Math.min(...cands.map(e => e.points));
+      cands = cands.filter(e => e.points === low);
+      const worst = Math.max(...cands.map(e => e.rank));
+      cands = cands.filter(e => e.rank === worst);
+      bye = pick(cands, rng).id;
+    }
+    pool = pool.filter(e => e.id !== bye);
+  }
+
+  // ── The order ─────────────────────────────────────────────────────────────
+  //
+  // Score groups from the top down, random within each. After round 1 the
+  // lowest-ranked player of a group goes last, so that when the group is odd
+  // they are the one left over to float down.
+  const groups = new Map<number, Entrant[]>();
+  for (const e of pool) groups.set(e.points, [...(groups.get(e.points) ?? []), e]);
+  const order: Entrant[] = [];
+  for (const pts of [...groups.keys()].sort((x, y) => y - x)) {
+    const g = shuffle(groups.get(pts)!, rng);
+    if (!firstRound && g.length > 1) {
+      const worst = Math.max(...g.map(e => e.rank));
+      const i = g.findIndex(e => e.rank === worst);
+      g.push(...g.splice(i, 1));
+    }
+    order.push(...g);
+  }
+  const ids = order.map(e => e.id);
+  const pointsOf = new Map(entrants.map(e => [e.id, e.points]));
+
+  // ── The matching ──────────────────────────────────────────────────────────
+  //
+  // Take the first player still unpaired and try each later player in order
+  // — the rest of their group first, then the group below — backtracking
+  // when the remainder cannot be finished without a rematch. Fields of a
+  // hundred with a few forbidden pairs finish in a handful of steps; the
+  // budget is for the pathological end of an event where almost everyone
+  // has played almost everyone.
+  let steps = 0;
+  const search = (rest: string[]): [string, string][] | null => {
+    if (rest.length === 0) return [];
+    if (++steps > SEARCH_BUDGET) return null;
+    const [p, ...others] = rest;
+    for (let i = 0; i < others.length; i += 1) {
+      const q = others[i];
+      if (rematch(p, q)) continue;
+      const sub = search([...others.slice(0, i), ...others.slice(i + 1)]);
+      if (sub) return [[p, q], ...sub];
+    }
+    return null;
+  };
+
+  let pairs = search(ids);
+  let rematches = 0;
+  if (!pairs) {
+    // Rematches it is. Each player takes the first fresh opponent below
+    // them, and the nearest opponent when there is none.
+    pairs = [];
+    const rest = [...ids];
+    while (rest.length > 0) {
+      const p = rest.shift()!;
+      let i = rest.findIndex(q => !rematch(p, q));
+      if (i < 0) { i = 0; rematches += 1; }
+      pairs.push([p, rest.splice(i, 1)[0]]);
+    }
+  }
+
+  const floats = pairs
+    .filter(([a, b]) => pointsOf.get(a) !== pointsOf.get(b))
+    .map(([a, b]) => ((pointsOf.get(a) ?? 0) >= (pointsOf.get(b) ?? 0) ? a : b));
+
+  const pairings: Pairing[] = pairs.map(([a, b], i) => ({ a, b, table: options.tables?.[i] ?? String(i + 1) }));
+  if (bye) pairings.push({ a: bye, b: null, table: null });
+
+  return { pairings, bye, floats, rematches };
+}
+
+/**
+ * How many Swiss rounds a field of this size wants, from the MCP Challenger
+ * packet's table (4–16 players: 4 rounds; to 32: 5; to 64: 6; to 128: 7;
+ * beyond: 8), capped at the round robin — a field of three has three rounds
+ * in it and no more without a rematch.
+ */
+export function suggestedRounds(players: number): number {
+  if (players < 2) return 0;
+  const swiss = players <= 16 ? 4 : players <= 32 ? 5 : players <= 64 ? 6 : players <= 128 ? 7 : 8;
+  return Math.min(players - 1, swiss);
+}
+
+/** "Table 2" before "Table 10": the order a venue means when it numbers its tables. */
+export const naturalOrder = (x: string, y: string) => x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });

@@ -14,23 +14,36 @@
  *
  *   Pairings  one round at a time, as the Scoring form does: who plays whom
  *             at which table, the result from player A's side, the game
- *             points. BY HAND in this phase — pick two people, Add. Clicking
- *             an outcome confirms the match and writes its scores; a player's
+ *             points. "Pair this round" runs the Swiss generator
+ *             (lib/pairings.ts — round one random, then by standing, nobody
+ *             twice, the lowest-ranked bye) and writes the whole round in one
+ *             RPC; "Re-pair" rolls again while nothing has been played. A
+ *             match can still be added or removed by hand. Clicking an
+ *             outcome confirms the match and writes its scores; a player's
  *             report sits in amber with Confirm until the organiser does.
  *
- * Writes go through `battlepack_set_match` / `battlepack_delete_match`, then
- * `reload` so the document's standings catch up.
+ * Writes go through `battlepack_set_match` / `battlepack_delete_match` /
+ * `battlepack_set_pairings`, then `reload` so the document's standings
+ * catch up. The tiebreaker list under the scheme is the order `standings()`
+ * sorts by and the columns the document shows.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Avatar, Button, Callout, Checkbox, Input, PanelSection, Select, TrashBinMinimalistic, avatarUrl,
+  AltArrowDown, AltArrowUp, Avatar, Button, Callout, Checkbox, Input, PanelSection, Select, TrashBinMinimalistic,
+  avatarUrl,
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import {
-  SCHEME_PRESETS, deleteMatch, listMatches, listParticipants, outcomeLabel, scoringRounds, setMatch,
+  SCHEME_PRESETS, TIEBREAKERS, deleteMatch, listMatches, listParticipants, outcomeLabel, schemeOutcome,
+  schemeTiebreakers, scoringRounds, setMatch, setPairings, standings,
 } from '../../lib/packs';
-import type { Match, MatchInput, Participant, Scheme, SchemeOutcome, ScoringRound } from '../../lib/packs';
+import type {
+  Match, MatchInput, MatchLike, Participant, Scheme, SchemeOutcome, ScoringRound, Tiebreaker,
+} from '../../lib/packs';
+import { naturalOrder, pairRound, suggestedRounds } from '../../lib/pairings';
+import type { Entrant, Pairing, PriorMatch } from '../../lib/pairings';
+import { listStoreTables } from '../../lib/tableBlocks';
 
 /** The reads and writes, injectable so the gallery can drive it from memory. */
 export interface MatchOps {
@@ -38,10 +51,15 @@ export interface MatchOps {
   matches: (packId: string) => Promise<Match[]>;
   set:     (packId: string, input: MatchInput) => Promise<string>;
   remove:  (packId: string, matchId: string) => Promise<void>;
+  /** Write a round's pairings at once, replacing what it had. */
+  pair:    (packId: string, roundId: string, pairs: Pairing[]) => Promise<number>;
+  /** The venue's table names, top table first; none when there is no venue. */
+  tables:  (locationId: string | null) => Promise<string[]>;
 }
 
 export const LIVE_MATCH_OPS: MatchOps = {
-  roster: listParticipants, matches: listMatches, set: setMatch, remove: deleteMatch,
+  roster: listParticipants, matches: listMatches, set: setMatch, remove: deleteMatch, pair: setPairings,
+  tables: async locationId => (await listStoreTables(locationId)).map(x => x.name).sort(naturalOrder),
 };
 
 /** Which round a match is in, whichever table it points at. */
@@ -119,6 +137,10 @@ export default function PairingsForm({
 
   const [roster,  setRoster]  = useState<Participant[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
+  /** The venue's table names, for the generator to label tables with. */
+  const [tables,  setTables]  = useState<string[]>([]);
+  /** What the last roll had to do: rematches it could not avoid, floats. */
+  const [rollNote, setRollNote] = useState<string | null>(null);
   const [roundId, setRoundId] = useState<string | null>(null);
   const [busy,    setBusy]    = useState(false);
   const [error,   setError]   = useState<string | null>(null);
@@ -143,6 +165,10 @@ export default function PairingsForm({
     if (!roundId || !rounds.some(r => r.id === roundId)) setRoundId(rounds[0].id);
   }, [rounds, roundId]);
 
+  useEffect(() => {
+    void ops.tables(pack.location_id).then(setTables).catch(() => setTables([]));
+  }, [ops, pack.location_id]);
+
   const going = useMemo(
     () => roster.filter(p => !p.waitlisted).sort((a, b) => a.handle.localeCompare(b.handle)),
     [roster],
@@ -155,6 +181,20 @@ export default function PairingsForm({
   const reportedHere = here.filter(m => m.status === 'reported');
   const seated   = new Set(here.flatMap(m => [m.player_a, m.player_b].filter((x): x is string => !!x)));
   const free     = going.filter(p => !seated.has(p.user_id));
+  /**
+   * Results on the board this round — anything reported or confirmed between
+   * two people. A bye is confirmed the moment it is made (the scheme says
+   * what it scores), so it is not a result and does not pin the round.
+   */
+  const decidedHere = here.filter(m => m.status !== 'pending' && m.player_b != null);
+  const priorRounds = matches.some(m => roundOfMatch(m) !== roundId);
+
+  const want = suggestedRounds(going.length);
+  const fieldHint = going.length < 2 ? null : [
+    `${going.length} players`,
+    want > 0 ? `packs suggest ${want} round${want === 1 ? '' : 's'}, the schedule has ${rounds.length}` : null,
+    going.length % 2 === 1 ? 'one bye a round' : null,
+  ].filter(Boolean).join(' · ');
 
   const dropDraft = (key: string) => setDrafts(d => { const { [key]: _, ...rest } = d; return rest; });
 
@@ -234,6 +274,17 @@ export default function PairingsForm({
     putScheme({ ...scheme, bye: { ...scheme.bye, game_points: n } });
   };
 
+  /** The list as shown: the scheme's own or the default, less game-point ones when none are recorded. */
+  const tiebreakers = schemeTiebreakers(scheme);
+  const setTiebreakers = (list: Tiebreaker[]) => { if (scheme) putScheme({ ...scheme, tiebreakers: list }); };
+  const moveTiebreaker = (i: number, by: -1 | 1) => {
+    const next = [...tiebreakers];
+    const j = i + by;
+    if (j < 0 || j >= next.length) return;
+    [next[i], next[j]] = [next[j], next[i]];
+    setTiebreakers(next);
+  };
+
   // ── Match edits ────────────────────────────────────────────────────────────
 
   const inputFor = (m: Match, over: Partial<MatchInput>): MatchInput => ({
@@ -297,6 +348,59 @@ export default function PairingsForm({
     });
   };
 
+  /**
+   * The field as the generator sees it: everyone going, with points and a
+   * rank from confirmed matches, ranked exactly as the document's table ranks
+   * them (same `standings()`, same scheme, same tiebreakers). Points come
+   * from the matches rather than the score rows because the matches are
+   * where the rows came from, and this form holds the matches.
+   */
+  const entrants = (s: Scheme): Entrant[] => {
+    const handleOf = (id: string) => byUser.get(id)?.handle ?? id;
+    const scores = matches.flatMap(m => {
+      if (m.status !== 'confirmed' || !m.outcome_a) return [];
+      const rows = [{
+        handle: handleOf(m.player_a), team_id: null, round_id: roundOfMatch(m),
+        points: schemeOutcome(s, m.outcome_a)?.points ?? 0, status: 'confirmed' as const,
+      }];
+      if (m.player_b && m.outcome_b) {
+        rows.push({
+          handle: handleOf(m.player_b), team_id: null, round_id: roundOfMatch(m),
+          points: schemeOutcome(s, m.outcome_b)?.points ?? 0, status: 'confirmed' as const,
+        });
+      }
+      return rows;
+    });
+    const likes: MatchLike[] = matches.map(m => ({
+      round_id: roundOfMatch(m), a: handleOf(m.player_a), b: m.player_b ? handleOf(m.player_b) : null,
+      outcome_a: m.outcome_a, outcome_b: m.outcome_b, game_points_a: m.game_points_a, game_points_b: m.game_points_b,
+      status: m.status,
+    }));
+    const ranked = standings(scores, likes, s);
+    const rank = new Map(ranked.map((r, i) => [r.handle, i]));
+    return going.map(g => ({
+      id: g.user_id,
+      points: ranked.find(r => r.handle === g.handle)?.total ?? 0,
+      rank: rank.get(g.handle) ?? ranked.length,
+    }));
+  };
+
+  /** Pair (or re-pair) the selected round. Every other round is the history; this one is being replaced. */
+  const pair = () => {
+    if (!scheme || !roundId) return;
+    const history: PriorMatch[] = matches
+      .filter(m => roundOfMatch(m) !== roundId)
+      .map(m => ({ a: m.player_a, b: m.player_b }));
+    const result = pairRound(entrants(scheme), history, { seed: Math.floor(Math.random() * 2 ** 32), tables });
+    const notes: string[] = [];
+    if (result.rematches > 0) notes.push(result.rematches === 1 ? 'One rematch could not be avoided.' : `${result.rematches} rematches could not be avoided.`);
+    if (result.floats.length > 0) notes.push(result.floats.length === 1 ? `@${handle(result.floats[0])} plays down a group.` : `${result.floats.length} players play down a group.`);
+    void run(async () => {
+      await ops.pair(pack.id, roundId, result.pairings);
+      setRollNote(notes.length > 0 ? notes.join(' ') : null);
+    });
+  };
+
   if (!scheme) return null;
   const vp = scheme.game_points === 'vp';
 
@@ -349,17 +453,18 @@ export default function PairingsForm({
                     onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                   />
                 </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  color="danger"
-                  aria-label={`Remove ${o.label}`}
-                  disabled={scheme.outcomes.length <= 2 || referenced(o)}
-                  title={referenced(o) ? 'Another outcome names this as what the other player gets.' : undefined}
-                  onClick={() => removeOutcome(o)}
-                >
-                  <TrashBinMinimalistic className="w-4 h-4" />
-                </Button>
+                <span title={referenced(o) ? 'Another outcome names this as what the other player gets.' : undefined}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    color="danger"
+                    aria-label={`Remove ${o.label}`}
+                    disabled={scheme.outcomes.length <= 2 || referenced(o)}
+                    onClick={() => removeOutcome(o)}
+                  >
+                    <TrashBinMinimalistic className="w-4 h-4" />
+                  </Button>
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="font-body text-xs text-gray-500 shrink-0">Other player gets</span>
@@ -412,10 +517,54 @@ export default function PairingsForm({
 
         <Checkbox
           label="Record game points with each result"
-          helperText="Victory points, goals, kills — the game's own score. Breaks ties after strength of schedule."
+          helperText="Victory points, goals, kills — the game's own score. The game-point tiebreakers need it."
           checked={vp}
           onChange={e => putScheme({ ...scheme, game_points: e.target.checked ? 'vp' : 'none' })}
         />
+
+        {/* Equal points, then what? The order here is the order standings()
+            sorts in and the columns the document shows, so moving one moves
+            the table. */}
+        <div className="flex flex-col gap-1.5">
+          <span className="block font-body text-sm font-medium text-white">Ties are broken by</span>
+          {tiebreakers.length > 0 && (
+            <ol className="flex flex-col gap-1">
+              {tiebreakers.map((k, i) => {
+                const def = TIEBREAKERS.find(x => x.key === k)!;
+                return (
+                  <li key={k} title={def.hint} className="bg-gray-800 border border-gray-700 rounded-lg pl-3 pr-1 py-0.5 flex items-center gap-1">
+                    <span className="font-body text-xs text-gray-500 w-4 shrink-0">{i + 1}.</span>
+                    <span className="flex-1 min-w-0 font-body text-sm text-gray-200 truncate">{def.label}</span>
+                    <Button size="sm" variant="ghost" aria-label={`Move ${def.label} up`} disabled={i === 0} onClick={() => moveTiebreaker(i, -1)}>
+                      <AltArrowUp className="w-4 h-4" />
+                    </Button>
+                    <Button size="sm" variant="ghost" aria-label={`Move ${def.label} down`} disabled={i === tiebreakers.length - 1} onClick={() => moveTiebreaker(i, 1)}>
+                      <AltArrowDown className="w-4 h-4" />
+                    </Button>
+                    <Button size="sm" variant="ghost" color="danger" aria-label={`Remove ${def.label}`} onClick={() => setTiebreakers(tiebreakers.filter(x => x !== k))}>
+                      <TrashBinMinimalistic className="w-4 h-4" />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {TIEBREAKERS.some(x => !tiebreakers.includes(x.key) && (vp || !x.needsVp)) && (
+            <Select
+              size="sm"
+              aria-label="Add a tiebreaker"
+              value=""
+              onChange={e => { if (e.target.value) setTiebreakers([...tiebreakers, e.target.value as Tiebreaker]); }}
+              options={[
+                { value: '', label: 'Add a tiebreaker…' },
+                ...TIEBREAKERS.filter(x => !tiebreakers.includes(x.key) && (vp || !x.needsVp)).map(x => ({ value: x.key, label: x.label })),
+              ]}
+            />
+          )}
+          <p className="font-body text-xs text-gray-400">
+            {tiebreakers.length === 0 ? 'Equal points stay level.' : TIEBREAKERS.find(x => x.key === tiebreakers[0])?.hint}
+          </p>
+        </div>
       </PanelSection>
 
       <PanelSection title="Pairings" action={busy ? 'Saving…' : ''}>
@@ -434,6 +583,32 @@ export default function PairingsForm({
               pending={id => reported.filter(m => roundOfMatch(m) === id).length}
               onPick={setRoundId}
             />
+
+            {/* The generator. Round one is random; after that it pairs by
+                standing, nobody twice, the lowest-ranked bye. It replaces
+                the round, so it is offered only while nothing has been
+                played here. */}
+            {going.length > 1 && (
+              <div className="flex flex-col gap-1.5">
+                {decidedHere.length === 0 ? (
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant={here.length === 0 ? 'filled' : 'outline'} disabled={busy} onClick={pair}>
+                      {here.length === 0 ? 'Pair this round' : 'Re-pair'}
+                    </Button>
+                    <span className="font-body text-xs text-gray-500">
+                      {here.length > 0 ? 'A fresh roll. Nothing here has been played.'
+                        : priorRounds ? 'Swiss: by standing, nobody twice.' : 'Round one is random.'}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="font-body text-xs text-gray-500">Results are on the board, so this round keeps its pairings.</p>
+                )}
+                {fieldHint && <p className="font-body text-xs text-gray-500">{fieldHint}</p>}
+                {rollNote && (
+                  <Callout flavour="warning" leadingIcon={false} onDismiss={() => setRollNote(null)}>{rollNote}</Callout>
+                )}
+              </div>
+            )}
 
             {reportedHere.length > 0 && (
               <Callout flavour="warning" leadingIcon={false}>
