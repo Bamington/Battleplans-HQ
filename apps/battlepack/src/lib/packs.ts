@@ -11,7 +11,7 @@
  */
 
 import { supabase } from '@battleplans/ui';
-import { addDays, daysBetween, layOutLeague, withLeagueDates } from './leagues';
+import { addDays, daysBetween, layOutLeague, leagueLabels, withLeagueDates } from './leagues';
 import type { PendingBanner } from '@battleplans/ui';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -161,6 +161,12 @@ export interface Pack {
    * own adds ignore it. See 20261205010000.
    */
   player_cap: number | null;
+  /**
+   * Readers see the standings. Off by default, like `teams_public` and for
+   * the same reason: a page that ranks real people by name is a thing the
+   * organiser chose. The editor always shows them. See 20261205030000.
+   */
+  scores_public: boolean;
   owner_id: string;
   status: PackStatus;
   slug: string | null;
@@ -699,6 +705,176 @@ export interface Team {
   members?: { handle: string; faction: string | null }[] | null;
 }
 
+// ── Scoring ──────────────────────────────────────────────────────────────────
+//
+// ONE NUMBER FOR ONE PARTICIPANT IN ONE ROUND. That is the whole unit — see
+// 20261205030000 for why it is the smallest one, and why pairings and a
+// scoring scheme are a later layer that writes INTO it.
+
+export type ScoreStatus = 'reported' | 'confirmed';
+
+/** A score as the editor and the player read it, straight off the table. */
+export interface Score {
+  id: string;
+  pack_id: string;
+  user_id: string;
+  /** Exactly one of these is set. Which one depends on the event's shape. */
+  segment_id: string | null;
+  item_id: string | null;
+  points: number;
+  /** `reported` by the player and counting for nothing; `confirmed` by an organiser. */
+  status: ScoreStatus;
+  confirmed_at: string | null;
+}
+
+/** A score as a READER gets it: a handle, never an id, and always confirmed. */
+export interface PublicScore {
+  handle: string;
+  team_id: string | null;
+  round_id: string;
+  points: number;
+  status: ScoreStatus;
+}
+
+/**
+ * One thing that can be scored, whichever table it came from.
+ *
+ * A league's rounds are its SEGMENTS; a tournament's are its timetable ITEMS.
+ * Both are called "Round n" to the people in the room, so the client works on
+ * one list and sends the id without saying which table it meant —
+ * `battlepack_resolve_round` works that out.
+ */
+export interface ScoringRound {
+  id: string;
+  label: string;
+}
+
+/**
+ * The rounds this event can score, in play order.
+ *
+ * A league: every segment of kind `round`, numbered among themselves (an Event
+ * between rounds two and three does not make the next one Round 4). A
+ * tournament: every timetable item of kind `round`, day by day. On a
+ * multi-day event the day is part of the name, because "Round 1" is on both
+ * days.
+ */
+export function scoringRounds(pack: Pack, segments: ScheduleSegment[], schedule: ScheduleItem[]): ScoringRound[] {
+  const ordered = [...segments].sort((a, b) => a.ordinal - b.ordinal);
+  if (pack.schedule_shape === 'periods') {
+    const labels = leagueLabels(ordered);
+    return ordered.filter(s => s.kind === 'round').map(s => ({ id: s.id, label: labels.get(s.id) ?? 'Round' }));
+  }
+  const many = ordered.length > 1;
+  const out: ScoringRound[] = [];
+  ordered.forEach((seg, dayIndex) => {
+    const items = schedule.filter(i => i.segment_id === seg.id).sort((a, b) => a.ordinal - b.ordinal);
+    let n = 0;
+    for (const item of items) {
+      if (item.kind !== 'round') continue;
+      n += 1;
+      const name = item.label?.trim() || `Round ${n}`;
+      const day  = seg.label?.trim() || `Day ${dayIndex + 1}`;
+      out.push({ id: item.id, label: many ? `${day} · ${name}` : name });
+    }
+  });
+  return out;
+}
+
+/** One row of a standings table: a player, their points per round, the sum. */
+export interface Standing {
+  handle: string;
+  team_id: string | null;
+  /** Round id → points. A round with no confirmed score is simply absent. */
+  points: Record<string, number>;
+  total: number;
+  /**
+   * Round id → points the PLAYER reported and nobody has confirmed. Counts
+   * for nothing; the editor shows it so the organiser can see what to
+   * confirm. A reader's rows never carry one.
+   */
+  reported: Record<string, number>;
+}
+
+/** A team's total, from its members' confirmed scores. */
+export interface TeamStanding {
+  team_id: string;
+  total: number;
+}
+
+/**
+ * The standings, from whatever scores the caller has.
+ *
+ * ONE FUNCTION FOR BOTH READERS: the editor hands it every row on the pack
+ * with the roster for handles; the public page hands it the confirmed rows
+ * `battlepack_by_slug` chose to send. Only CONFIRMED points count — a
+ * reported score is listed as pending and adds nothing — so a table and a
+ * team total can never disagree about what a number means.
+ *
+ * Sorted by total, highest first, then by handle so ties are stable.
+ */
+export function standings(
+  scores: { handle: string; team_id: string | null; round_id: string; points: number; status: ScoreStatus }[],
+): Standing[] {
+  const byHandle = new Map<string, Standing>();
+  for (const s of scores) {
+    let row = byHandle.get(s.handle);
+    if (!row) {
+      row = { handle: s.handle, team_id: s.team_id, points: {}, total: 0, reported: {} };
+      byHandle.set(s.handle, row);
+    }
+    if (s.status === 'confirmed') {
+      row.points[s.round_id] = s.points;
+      row.total += s.points;
+    } else {
+      row.reported[s.round_id] = s.points;
+    }
+  }
+  return [...byHandle.values()].sort((a, b) => b.total - a.total || a.handle.localeCompare(b.handle));
+}
+
+/** Team totals from the standings, highest first. Teams nobody has scored for get zero. */
+export function teamStandings(rows: Standing[], teams: Team[]): TeamStanding[] {
+  const totals = new Map<string, number>(teams.map(t => [t.id, 0]));
+  for (const r of rows) {
+    if (r.team_id && totals.has(r.team_id)) totals.set(r.team_id, (totals.get(r.team_id) ?? 0) + r.total);
+  }
+  return [...totals.entries()].map(([team_id, total]) => ({ team_id, total })).sort((a, b) => b.total - a.total);
+}
+
+/** Every score on a pack, for an editor; a participant gets only their own. */
+export async function listScores(packId: string): Promise<Score[]> {
+  const { data, error } = await supabase
+    .from('battlepack_scores')
+    .select('id, pack_id, user_id, segment_id, item_id, points, status, confirmed_at')
+    .eq('pack_id', packId);
+  if (error) throw error;
+  return (data ?? []).map(s => ({ ...s, points: Number(s.points) })) as Score[];
+}
+
+/**
+ * Set a score as the organiser. Confirmed on the spot; null deletes it.
+ * Confirming a player's report is this with the reported number.
+ */
+export async function setScore(packId: string, userId: string, roundId: string, points: number | null): Promise<void> {
+  const { error } = await supabase.rpc('battlepack_set_score', {
+    pack: packId, target: userId, round: roundId, pts: points,
+  });
+  if (error) throw error;
+}
+
+/**
+ * Report your own score from the public page. Sits as `reported` until an
+ * organiser confirms it; null withdraws it. A confirmed score RAISES with a
+ * message written to be shown. Returns false when signed out.
+ */
+export async function reportScore(slug: string, roundId: string, points: number | null): Promise<boolean> {
+  const { data, error } = await supabase.rpc('battlepack_report_score', {
+    lookup: slug, round: roundId, pts: points,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
 /**
  * Say you are coming, from the public page — and what you are bringing and
  * which side you are on, when there is something to say.
@@ -1120,6 +1296,12 @@ export interface PublicPack {
   teams?: Team[];
   /** What a player may say they are bringing. Empty for an "Any game" pack. */
   factions?: Faction[];
+  /**
+   * CONFIRMED scores, by handle, and only once the organiser has switched the
+   * standings on. Empty otherwise. The standings are worked out from these by
+   * `standings()`, the same function the editor uses on its own rows.
+   */
+  scores?: PublicScore[];
 }
 
 /**

@@ -42,7 +42,7 @@ import {
   getPack, getCategoryRows, getSchedule, getSegments, updatePack, hideCategory, showCategory,
   listGames, listMyLocations, publishPack, unpublishPack, bannerUrl,
   listMyClubs, calendarAudienceSize, pendingNotifyCount, updateSegment, addSegment, deleteSegment,
-  syncLeagueDates, moveSegment, listTeams, listFactions, listParticipants,
+  syncLeagueDates, moveSegment, listTeams, listFactions, listParticipants, listScores,
 } from '../lib/packs';
 import AddCategoryModal from '../components/AddCategoryModal';
 import { categoryBody, formatDate, formatTime, keyInfoRows as keyInfoRowsShared, signupRow } from '../components/packBody';
@@ -53,7 +53,8 @@ import { readFaq } from '../components/forms/FaqSectionForm';
 import PublishPanel from '../components/PublishPanel';
 import EventAdminsPanel from '../components/EventAdminsPanel';
 import type {
-  Faction, GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, ScheduleItem, ScheduleSegment, Team,
+  Faction, GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, Participant, ScheduleItem,
+  ScheduleSegment, Score, Team,
 } from '../lib/packs';
 
 /**
@@ -195,6 +196,9 @@ export default function PackEditor() {
    */
   const [going,    setGoing]    = useState<number>(0);
   const [waiting,  setWaiting]  = useState<number>(0);
+  /** The roster and the scores, for the standings table in the document. */
+  const [roster,   setRoster]   = useState<Participant[]>([]);
+  const [scores,   setScores]   = useState<Score[]>([]);
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState<string | null>(null);
   // Separate from `error`: a failed save should surface in the panel, not
@@ -233,16 +237,19 @@ export default function PackEditor() {
     let cancelled = false;
     (async () => {
       try {
-        const [p, r, s, g, l, sg, t, pt] = await Promise.all([
+        const [p, r, s, g, l, sg, t, pt, sc] = await Promise.all([
           getPack(packId), getCategoryRows(packId), getSchedule(packId),
           listGames(), listMyLocations(), getSegments(packId), listTeams(packId),
           listParticipants(packId).catch(() => []),
+          listScores(packId).catch(() => []),
         ]);
         if (cancelled) return;
         if (!p) { setError('That pack does not exist, or you cannot open it.'); return; }
         setPack(p); setRows(r); setSchedule(s); setGames(g); setVenues(l); setSegments(sg); setTeams(t);
         setGoing(pt.filter(x => !x.waitlisted).length);
         setWaiting(pt.filter(x => x.waitlisted).length);
+        setRoster(pt);
+        setScores(sc);
         // After the pack, because it needs the game. Best-effort: a roster
         // without faction pickers is a lesser screen, not a broken one.
         if (p.game_id) listFactions(p.game_id).then(f => { if (!cancelled) setFactions(f); }).catch(() => {});
@@ -261,9 +268,10 @@ export default function PackEditor() {
    * which of its slices changed.
    */
   const reload = useCallback(async () => {
-    const [p, r, s, sg, t, pt] = await Promise.all([
+    const [p, r, s, sg, t, pt, sc] = await Promise.all([
       getPack(packId), getCategoryRows(packId), getSchedule(packId), getSegments(packId), listTeams(packId),
       listParticipants(packId).catch(() => []),
+      listScores(packId).catch(() => []),
     ]);
     if (p) setPack(p);
     setRows(r);
@@ -272,7 +280,23 @@ export default function PackEditor() {
     setTeams(t);
     setGoing(pt.filter(x => !x.waitlisted).length);
     setWaiting(pt.filter(x => x.waitlisted).length);
+    setRoster(pt);
+    setScores(sc);
   }, [packId]);
+
+  /**
+   * Scores as the standings want them: by handle, with the team, and only
+   * for people who are going — a waitlisted person's points count for
+   * nothing, the same as their team place.
+   */
+  const scoreRows = useMemo(() => {
+    const byUser = new Map(roster.map(p => [p.user_id, p]));
+    return scores.flatMap(s => {
+      const p = byUser.get(s.user_id);
+      if (!p || p.waitlisted) return [];
+      return [{ handle: p.handle, team_id: p.team_id, round_id: s.segment_id ?? s.item_id ?? '', points: s.points, status: s.status }];
+    });
+  }, [roster, scores]);
 
   const categories = useMemo(
     () => (pack ? visibleCategories(pack.game_id, rows) : []),
@@ -635,6 +659,13 @@ export default function PackEditor() {
       await updatePack(pack.id, { registration_mode: 'none' });
       setPack(p => (p ? { ...p, registration_mode: 'none' } : p));
     }
+    // And for Scoring: a table nobody can find on the page should not still
+    // be published. The scores stay, so bringing the category back brings
+    // them back.
+    if (key === 'scoring' && pack.scores_public) {
+      await updatePack(pack.id, { scores_public: false });
+      setPack(p => (p ? { ...p, scores_public: false } : p));
+    }
     setRows(prev => ({
       ...prev,
       [key]: { ...(prev[key] ?? { pack_id: pack.id, category_key: key, sort_order: null, content: null }), hidden: true },
@@ -689,7 +720,7 @@ export default function PackEditor() {
    *  page at /:slug, so the organiser and the attendee see one document. */
   const bodyFor = (c: typeof categories[number]) =>
     categoryBody({
-      category: c, pack, rows, segments, schedule, teams, going, waiting,
+      category: c, pack, rows, segments, schedule, teams, going, waiting, scores: scoreRows,
       editing: {
         onSelectSegment: id => { setFocusSegment({ id }); selectCategory('rounds-breaks'); },
         onMoveSegment: (from, to) => { void moveSegmentChecked(from, to); },
