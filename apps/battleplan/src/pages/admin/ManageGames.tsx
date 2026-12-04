@@ -9,6 +9,7 @@ import {
 } from '@battleplans/ui';
 import AppNavbar from '../../components/AppNavbar';
 import { GAME_ICONS } from '../../components/gameIcons';
+import { friendlyError } from '@battleplans/ui';
 
 type GameRow = {
   id: string;
@@ -38,7 +39,7 @@ function ManageGamesInner() {
       .from('games')
       .select('id, name, slug, enabled_battleplan')
       .order('name');
-    if (error) setError(error.message);
+    if (error) setError(friendlyError(error));
     else setGames((data ?? []) as GameRow[]);
     setLoading(false);
   }

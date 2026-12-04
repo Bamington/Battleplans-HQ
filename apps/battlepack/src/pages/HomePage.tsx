@@ -25,6 +25,7 @@ import BattlepackListItem from '../components/BattlepackListItem';
 import NewPackModal from '../components/NewPackModal';
 import { calendarAudienceSize, deletePack, listPacks } from '../lib/packs';
 import type { PackSummary } from '../lib/packs';
+import { friendlyError } from '@battleplans/ui';
 
 declare const __APP_VERSION__: string;
 declare const __APP_BUILD_DATE__: string;
@@ -95,7 +96,7 @@ export default function HomePage() {
   useEffect(() => {
     listPacks()
       .then(setPacks)
-      .catch(e => setError(e instanceof Error ? e.message : 'Could not load your packs.'))
+      .catch(e => setError(friendlyError(e, 'Could not load your packs.')))
       .finally(() => setLoading(false));
   }, []);
 
@@ -114,7 +115,7 @@ export default function HomePage() {
       setPacks(prev => prev.filter(p => p.id !== pendingDelete.id));
       setPendingDelete(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not delete that pack.');
+      setError(friendlyError(e, 'Could not delete that pack.'));
     } finally {
       setDeleting(false);
     }

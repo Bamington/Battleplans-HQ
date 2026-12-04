@@ -14,7 +14,7 @@ import { supabase } from '@battleplans/ui';
 import { addDays, daysBetween, layOutLeague, leagueLabels, withLeagueDates } from './leagues';
 import { naturalOrder } from './pairings';
 import type { Pairing } from './pairings';
-import type { PendingBanner } from '@battleplans/ui';
+import type { PendingBanner, EventStyle } from '@battleplans/ui';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -94,6 +94,12 @@ export interface Pack {
   starts_at: string | null;
   /** Free text for Key Info, e.g. "2000 Points, Matched Play". */
   format: string | null;
+  /**
+   * What kind of event it is for the reader — competitive, casual, learn to
+   * play… (EVENT_STYLES in @battleplans/ui). Null when the organiser didn't
+   * say. Not the schedule's shape, and not `format`.
+   */
+  event_style: EventStyle | null;
   description: string | null;
   /**
    * Object key in the `pack-banners` bucket, not a URL — resolve with
@@ -524,6 +530,7 @@ export async function createPack(fields: {
   hostLocationId?: string | null;
   description?: string | null;
   format?: string | null;
+  eventStyle?: EventStyle | null;
   /** Omitted means the column's default, 'one-day'. */
   timeline?: PackTimeline;
   /**
@@ -575,6 +582,7 @@ export async function createPack(fields: {
       host_location_id: fields.hostLocationId || null,
       description: fields.description?.trim() || null,
       format: fields.format?.trim() || null,
+      event_style: fields.eventStyle || null,
       ...(fields.timeline ? { timeline: fields.timeline } : {}),
       // Both, while `timeline` is still on its way out. The two are derived
       // from one answer here, so they cannot disagree — and when timeline goes,

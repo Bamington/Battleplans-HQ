@@ -15,6 +15,7 @@ import AddToPackModal from './AddToPackModal';
 import { starcraftWeaponSubtitle, starcraftAbilitySubtitle } from '../lib/addonSubtitles';
 import { AddCircle } from '@battleplans/ui';
 import { AltArrowRight } from '@battleplans/ui';
+import { friendlyError } from '@battleplans/ui';
 
 export interface StarcraftCardFormProps {
   packId:    string;
@@ -122,7 +123,7 @@ export default function StarcraftCardForm({
         setPhase({ type: 'content', cardId: (data as { id: string }).id });
       }
     } catch (e) {
-      setError((e as { message?: string })?.message ?? 'Failed to save card');
+      setError(friendlyError(e, 'Failed to save card'));
     } finally {
       setSaving(false);
     }

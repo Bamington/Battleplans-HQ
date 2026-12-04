@@ -13,6 +13,7 @@
 
 import { supabase } from './supabase'
 import { avatarUrl } from './avatars'
+import { friendlyError } from './errors';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -55,7 +56,7 @@ const INTENTIONAL_ERROR_CODES = new Set(['42501', 'P0002', '22023', '23505'])
 
 function raise(error: { code?: string; message: string }): never {
   const msg = error.code && INTENTIONAL_ERROR_CODES.has(error.code)
-    ? error.message
+    ? friendlyError(error)
     : 'Something went wrong. Please try again.'
   throw new Error(msg)
 }

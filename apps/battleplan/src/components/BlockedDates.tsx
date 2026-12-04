@@ -8,6 +8,7 @@ import { formatDateLabel } from '../hooks/useBookingData';
 import type {
   Location, BlockedDate, BlockRecurrence, BlockTableScope, StoreTable,
 } from '../hooks/useBookingData';
+import { friendlyError } from '@battleplans/ui';
 
 /** Local YYYY-MM-DD — toISOString would shift the day either side of UTC. */
 function localToday(): string {
@@ -361,7 +362,7 @@ export function BlockNewDateModal({ open, onClose, locations, tables = [], editi
       ? await supabase.from('blocked_dates').update(payload).eq('id', editing!.id).select('id').single()
       : await supabase.from('blocked_dates').insert(payload).select('id').single();
 
-    if (err || !data) { setSaving(false); setError(err?.message ?? 'Could not save this block.'); return; }
+    if (err || !data) { setSaving(false); setError(friendlyError(err, 'Could not save this block.')); return; }
     const blockId = (data as { id: string }).id;
 
     // Replace the selection wholesale rather than diffing it: the set is a
@@ -369,13 +370,13 @@ export function BlockNewDateModal({ open, onClose, locations, tables = [], editi
     // that the admin just unticked.
     const { error: delErr } = await supabase
       .from('blocked_date_tables').delete().eq('blocked_date_id', blockId);
-    if (delErr) { setSaving(false); setError(delErr.message); return; }
+    if (delErr) { setSaving(false); setError(friendlyError(delErr)); return; }
 
     if (chosen.length > 0) {
       const { error: linkErr } = await supabase
         .from('blocked_date_tables')
         .insert(chosen.map(id => ({ blocked_date_id: blockId, table_id: id })));
-      if (linkErr) { setSaving(false); setError(linkErr.message); return; }
+      if (linkErr) { setSaving(false); setError(friendlyError(linkErr)); return; }
     }
 
     setSaving(false);

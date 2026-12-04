@@ -57,6 +57,7 @@ import type {
   Faction, GameOption, LocationOption, Match, Pack, PackCategoryRow, PackTimeline, Participant, Ruleset, ScheduleItem,
   ScheduleSegment, Score, Team,
 } from '../lib/packs';
+import { friendlyError } from '@battleplans/ui';
 
 /**
  * The left nav's Publish row. Deliberately not a registry key — Publish has no
@@ -263,7 +264,7 @@ export default function PackEditor() {
         // without faction pickers is a lesser screen, not a broken one.
         if (p.game_id) listFactions(p.game_id).then(f => { if (!cancelled) setFactions(f); }).catch(() => {});
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load the pack.');
+        if (!cancelled) setError(friendlyError(e, 'Could not load the pack.'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -430,7 +431,7 @@ export default function PackEditor() {
     try {
       await updatePack(packId, patch as Partial<Pack>);
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : 'Could not save that change.');
+      setSaveError(friendlyError(e, 'Could not save that change.'));
       const fresh = await getPack(packId).catch(() => null);
       if (fresh) setPack(fresh);
     }
@@ -502,7 +503,7 @@ export default function PackEditor() {
         }
         await reload();
       } catch (e) {
-        setSaveError(e instanceof Error ? e.message : 'Could not save that change.');
+        setSaveError(friendlyError(e, 'Could not save that change.'));
       }
     };
 
@@ -534,7 +535,7 @@ export default function PackEditor() {
         await moveSegment(pack, segments, from, to);
         await reload();
       } catch (e) {
-        setSaveError(e instanceof Error ? e.message : 'Could not move that.');
+        setSaveError(friendlyError(e, 'Could not move that.'));
         await reload();
       }
     };
@@ -604,7 +605,7 @@ export default function PackEditor() {
         }
         await reload();
       } catch (e) {
-        setSaveError(e instanceof Error ? e.message : 'Could not change the event type.');
+        setSaveError(friendlyError(e, 'Could not change the event type.'));
         await reload();
       }
     };

@@ -123,6 +123,7 @@ import {
 import {
   killTeamWeaponSubtitle, killTeamAbilitySubtitle,
 } from '../lib/addonSubtitles';
+import { friendlyError } from '@battleplans/ui';
 
 interface LocalAbility {
   addonId:         string;
@@ -1583,7 +1584,7 @@ const CardBuilderKillTeam = () => {
           'name',
         );
       }
-      throw new CustomTokenSaveError(dbErr.message || 'Failed to save token.');
+      throw new CustomTokenSaveError(friendlyError(dbErr, 'Failed to save token.'));
     }
 
     await reloadTokenDefinitions();

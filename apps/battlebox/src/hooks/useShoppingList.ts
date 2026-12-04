@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@battleplans/ui';
 import { modelImageUrl } from './useCollection';
 import type { EditableImage } from './useCollection';
+import { friendlyError } from '@battleplans/ui';
 
 /** What kind of thing an item is — asked for when it's added. Only a label
  *  for now; later work will hang behaviour off it. */
@@ -135,9 +136,9 @@ export async function uploadShoppingItemImage(itemId: string, userId: string, fi
   const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
   const { error: upErr } = await supabase.storage.from('model-images')
     .upload(path, file, { contentType: file.type || undefined, upsert: false });
-  if (upErr) return { error: upErr.message };
+  if (upErr) return { error: friendlyError(upErr) };
   const { error } = await supabase.from('shopping_list_items').update({ image_path: path }).eq('id', itemId);
-  return { error: error?.message ?? null };
+  return { error: (error ? friendlyError(error) : null) };
 }
 
 /** Clear the item's photo. The storage object is left in place (see the

@@ -37,6 +37,7 @@ import {
 } from '../../lib/packs';
 import { ROUND_LENGTH_WEEKS, addDays as afterDays, leagueLabels, weeksLabel } from '../../lib/leagues';
 import { formatDate, periodRange } from '../packBody';
+import { friendlyError } from '@battleplans/ui';
 
 const KIND_OPTIONS = [
   { value: 'round', label: 'Round' },
@@ -225,7 +226,7 @@ const RoundsBreaksForm = ({
       await work();
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the schedule.');
+      setError(friendlyError(e, 'Could not save the schedule.'));
       await reload();
     } finally {
       setBusy(false);

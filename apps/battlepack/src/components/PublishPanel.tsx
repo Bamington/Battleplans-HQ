@@ -36,6 +36,7 @@ import { isSlugAvailable, suggestSlugs } from '../lib/packs';
 import { recurrencePattern } from '../lib/recurrence';
 import type { Pack } from '../lib/packs';
 import type { CategoryDefinition } from '../registry/categories';
+import { friendlyError } from '@battleplans/ui';
 
 export interface PublishPanelProps {
   pack: Pack;
@@ -239,7 +240,7 @@ const PublishPanel = ({
     setBusy(true);
     setError(null);
     try { await action(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'That did not work.'); }
+    catch (e) { setError(friendlyError(e, 'That did not work.')); }
     finally { setBusy(false); }
   }
 

@@ -101,6 +101,7 @@ import {
   type StarcraftCardDbRow,
 } from '../lib/cardShape/starcraft';
 import { ADDON_SUBTITLE_FORMATTERS } from '../lib/addonSubtitles';
+import { friendlyError } from '@battleplans/ui';
 
 // ── Local types ──────────────────────────────────────────────────────────────
 
@@ -533,7 +534,7 @@ export default function PackEditor() {
       setKeywords((keywordsRes.data ?? []) as Keyword[]);
     } catch (e) {
       setLoadError(
-        (e as { message?: string })?.message
+        friendlyError(e)
           ?? 'Failed to load this pack. It may have been deleted or you may not have access.'
       );
     } finally {

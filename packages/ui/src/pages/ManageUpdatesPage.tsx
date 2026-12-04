@@ -27,6 +27,7 @@ import Navbar from '../components/Navbar';
 import RichTextEditor from '../components/RichTextEditor';
 import type { Breadcrumb } from '../components/Navbar';
 import type { UpdateApp } from '../hooks/useUpdates';
+import { friendlyError } from '../lib/errors';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -125,7 +126,7 @@ export default function ManageUpdatesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }
       // too. Undated drafts sit at the top, newest first.
       .order('published_at', { ascending: false, nullsFirst: true })
       .order('created_at', { ascending: false });
-    if (error) setError(error.message);
+    if (error) setError(friendlyError(error));
     else setUpdates((data ?? []) as UpdateRow[]);
     setLoading(false);
   }
@@ -214,7 +215,7 @@ export default function ManageUpdatesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }
       : await supabase.from('updates').insert(payload);
 
     setSaving(false);
-    if (error) { setFormError(error.message); return; }
+    if (error) { setFormError(friendlyError(error)); return; }
     setFormOpen(false);
     fetchUpdates();
   }
@@ -224,7 +225,7 @@ export default function ManageUpdatesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }
     setDeleting(true);
     const { error } = await supabase.from('updates').delete().eq('id', deleteTarget.id);
     setDeleting(false);
-    if (error) { setError(error.message); return; }
+    if (error) { setError(friendlyError(error)); return; }
     setDeleteTarget(null);
     fetchUpdates();
   }

@@ -28,6 +28,7 @@ import TokenBadge from './TokenBadge';
 import { CheckCircle } from '@battleplans/ui';
 import { CloseCircle } from '@battleplans/ui';
 import { TrashBinMinimalistic } from '@battleplans/ui';
+import { friendlyError } from '@battleplans/ui';
 
 // ── Brand palette ───────────────────────────────────────────────────────────
 // Six swatches that match the existing visuals (placeholder KT token SVGs
@@ -126,9 +127,9 @@ const CustomTokenModal = ({
       // CustomTokenSaveError carries an optional `field` so messages can
       // target the right input. Anything else falls through under Name.
       if (err instanceof CustomTokenSaveError) {
-        setNameError(err.message);
+        setNameError(friendlyError(err));
       } else {
-        const msg = err instanceof Error ? err.message : 'Failed to save token.';
+        const msg = friendlyError(err, 'Failed to save token.');
         setNameError(msg);
       }
     } finally {

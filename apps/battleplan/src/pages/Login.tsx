@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, authRedirectTo, useAuthDestination, signInWithProvider, Input, Button } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
+import { friendlyError } from '@battleplans/ui';
 
 declare const __APP_VERSION__: string;
 declare const __APP_BUILD_DATE__: string;
@@ -81,7 +82,7 @@ export default function Login() {
     if (mode === 'signin') {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
-        setError(error.message);
+        setError(friendlyError(error));
         setLoading(false);
       } else {
         navigate(afterSignIn);
@@ -101,7 +102,7 @@ export default function Login() {
       });
       setLoading(false);
       if (error) {
-        setError(error.message);
+        setError(friendlyError(error));
       } else {
         setSuccess('Account created! Check your email to confirm before signing in.');
       }
@@ -114,7 +115,7 @@ export default function Login() {
     // Routes itself per platform: a redirect on web, the system browser on
     // native — Google refuses to render its consent screen in a WebView.
     const { error } = await signInWithProvider('google');
-    if (error) setError(error.message);
+    if (error) setError(friendlyError(error));
     // Cleared unconditionally: on native this resolves once the system browser
     // is showing, and if the user backs out of it they return to a live button
     // rather than one stuck disabled. On web the page is already leaving.
@@ -134,7 +135,7 @@ export default function Login() {
     });
     setLoading(false);
     if (error) {
-      setError(error.message);
+      setError(friendlyError(error));
     } else {
       setError('Password reset email sent — check your inbox.');
     }

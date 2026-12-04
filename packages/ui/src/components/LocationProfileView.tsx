@@ -13,20 +13,30 @@
  *              (venues; opens in Google Maps), links
  *   actions  — Book a table (a venue with opening hours), else the first link
  *              as the main button; Manage (its admins)
- *   sections — About · Where We Play (club) / Clubs That Play Here (venue) ·
- *              Upcoming Events · Opening Hours (venue) / Club Nights (club) ·
- *              Store/Club Stats · Past Events · House Rules (venue) / Code of
- *              Conduct (club). Each is hidden when it has nothing to say,
- *              except a venue's Opening Hours.
+ *   sections — About · Happening Now · Upcoming Events · Opening Hours (venue)
+ *              / Club Nights (club) · Store/Club Stats · Past Events · House
+ *              Rules (venue) / Code of Conduct (club) · Where We Play (club) /
+ *              Clubs That Play Here (venue). Each is hidden when it has nothing
+ *              to say, except a venue's Opening Hours.
  *
  * Events come from BattlePack. One can be held AT a store and run BY a club,
  * so each row names whichever of the two this page isn't: "at Guf Werribee" on
- * the club's page, "Run by Mini Myths" on the store's.
+ * the club's page, "Run by Mini Myths" on the store's. A row also carries the
+ * pack's format ("1500 points") and its event style as a tag.
+ *
+ * An event that has started and not finished is Happening Now rather than
+ * Upcoming — an eight-week painting challenge shouldn't read as "coming up"
+ * for eight weeks. The split is made here, on the viewer's own date.
+ *
+ * Past Events shows the newest few. "Show all" loads the whole archive through
+ * `loadPastEvents` (the profile itself only carries the latest 20), then
+ * groups it by year and offers filters by game, year and style.
  */
 
 import { useState } from 'react';
 import Button from './Button';
 import Badge from './Badge';
+import Select from './Select';
 import MarkdownBody from './MarkdownBody';
 import MapPin from '../icons/MapPin';
 import Trophy from '../icons/Trophy';
@@ -35,6 +45,7 @@ import Settings from '../icons/Settings';
 import ExternalLink from '../icons/ExternalLink';
 import UsersGroupRounded from '../icons/UsersGroupRounded';
 import { GAME_ICONS } from '../lib/gameArt';
+import { EVENT_STYLES, eventStyleLabel } from '../lib/eventStyles';
 
 export type LocationProfileKind = 'venue' | 'club';
 
@@ -44,6 +55,10 @@ export interface LocationProfileEvent {
   slug: string;
   starts_on: string | null;
   ends_on: string | null;
+  /** The pack's free-text format — "1500 points", "2000 Points, Matched Play". */
+  format?: string | null;
+  /** battlepacks.event_style — see lib/eventStyles. Null when the organiser didn't say. */
+  event_style?: string | null;
   /** Hosted by this club but held somewhere else. Superseded by `venue`. */
   hosted: boolean;
   game: { name: string; slug: string | null } | null;
@@ -159,12 +174,20 @@ export interface LocationProfileViewProps {
   onBookDate?: (date: string) => void;
   /** Manage this location. Shown only to its own staff, and only when given. */
   onManage?: () => void;
+  /**
+   * Fetch every past event (get_location_past_events). `profile.past_events`
+   * holds only the newest PAST_PAGE; "Show all" calls this for the rest. Omit
+   * and the archive is whatever the profile came with.
+   */
+  loadPastEvents?: () => Promise<LocationProfileEvent[]>;
 }
 
 const KIND_LABEL: Record<LocationProfileKind, string> = { venue: 'Venue', club: 'Club' };
 
 /** Past events shown before "Show all". */
 const PAST_PREVIEW = 5;
+/** How many past events get_location_profile returns; that many means there may be more. */
+const PAST_PAGE = 20;
 
 /** The cover banner is never taller than this, at any width. */
 export const COVER_MAX_HEIGHT = 400;
@@ -176,6 +199,14 @@ export const COVER_MIN_ASPECT = 640 / COVER_MAX_HEIGHT;
 
 /** About is a short introduction, not a history: at most this many words. */
 export const ABOUT_MAX_WORDS = 200;
+
+/**
+ * House Rules / Code of Conduct: room for a real one (a club's full code runs
+ * to a couple of thousand words). The database's backstop is 25,000 characters.
+ */
+export const RULES_MAX_WORDS = 3000;
+/** Rules longer than this start collapsed on the page, behind "Show more". */
+const RULES_PREVIEW_WORDS = 120;
 
 /**
  * Words as update_location_profile counts them (public.word_count): runs of
@@ -297,6 +328,10 @@ const PANEL = 'bg-neutral-800 border border-neutral-700 rounded-lg shadow-md';
 function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href: string; past?: boolean }) {
   const icon = e.game?.slug ? GAME_ICONS[e.game.slug] : undefined;
   const where = e.host ? `Run by ${e.host.name}` : e.venue ? `at ${e.venue.name}` : e.hosted ? 'Hosted elsewhere' : null;
+  const type = eventStyleLabel(e.event_style);
+  // A game-agnostic pack has no game on purpose, and 'Other' is the catch-all
+  // people pick when theirs isn't listed: say nothing rather than "No game" or "Other".
+  const facts = [e.game?.slug === 'other' ? null : e.game?.name, e.format?.trim(), where].filter(Boolean).join(' · ');
   return (
     <a
       href={href}
@@ -309,11 +344,14 @@ function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href:
       </div>
       <div className="flex flex-col flex-1 min-w-0">
         <span className={`font-heading text-white leading-6 line-clamp-2 ${past ? 'text-base' : 'text-lg'}`}>{e.name}</span>
-        <span className="font-body text-sm font-bold text-neutral-300 leading-5 opacity-50 truncate">
-          {e.game?.name ?? 'No game'}{where ? ` · ${where}` : ''}
-        </span>
-        <span className="font-body text-sm text-neutral-50 leading-5 truncate">
-          {formatEventDates(e.starts_on, e.ends_on)}
+        {facts && (
+          <span className="font-body text-sm font-bold text-neutral-300 leading-5 opacity-50 truncate">{facts}</span>
+        )}
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
+          <span className="font-body text-sm text-neutral-50 leading-5">
+            {formatEventDates(e.starts_on, e.ends_on)}
+          </span>
+          {type && <Badge variant="outline" color="primary">{type}</Badge>}
         </span>
       </div>
       <ExternalLink className="w-4 h-4 text-neutral-500 shrink-0" />
@@ -343,9 +381,16 @@ function PlaceRow({ place, kind, href }: { place: LocationProfilePlace; kind: Lo
   );
 }
 
-export default function LocationProfileView({ profile, eventHref, placeHref, onBook, onBookDate, onManage }: LocationProfileViewProps) {
+export default function LocationProfileView({ profile, eventHref, placeHref, onBook, onBookDate, onManage, loadPastEvents }: LocationProfileViewProps) {
   const { location: loc, viewer, events } = profile;
   const [showAllPast, setShowAllPast] = useState(false);
+  // undefined = not asked for yet; the full archive once "Show all" has loaded it.
+  const [archive, setArchive] = useState<LocationProfileEvent[] | undefined>(undefined);
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [pastGame, setPastGame] = useState('');
+  const [pastYear, setPastYear] = useState('');
+  const [pastStyle, setPastStyle] = useState('');
   const isClub = loc.kind === 'club';
   const content = profile.profile ?? null;
   const links = content?.links ?? [];
@@ -368,7 +413,51 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
   const mapsHref = loc.address
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loc.name}, ${loc.address}`)}`
     : null;
-  const shownPast = showAllPast ? pastEvents : pastEvents.slice(0, PAST_PREVIEW);
+  // Started and not yet finished, on the viewer's own date: Happening Now.
+  const todayIso = isoDate(new Date());
+  const isRunning = (e: LocationProfileEvent) =>
+    !!e.starts_on && e.starts_on <= todayIso && (e.ends_on ?? e.starts_on) >= todayIso;
+  const runningEvents = events.filter(isRunning)
+    .sort((a, b) => (a.ends_on ?? a.starts_on ?? '').localeCompare(b.ends_on ?? b.starts_on ?? ''));
+  const upcomingEvents = events.filter(e => !isRunning(e));
+
+  // The archive: everything once loaded, else what the profile came with.
+  const allPast = archive ?? pastEvents;
+  const mayHaveMore = !archive && !!loadPastEvents && pastEvents.length >= PAST_PAGE;
+  const yearOf = (e: LocationProfileEvent) => (e.ends_on ?? e.starts_on ?? '').slice(0, 4);
+  const pastGames = [...new Map(allPast.filter(e => e.game).map(e => [e.game!.name, e.game!.name])).values()].sort();
+  const pastYears = [...new Set(allPast.map(yearOf).filter(Boolean))].sort().reverse();
+  const pastStyles = EVENT_STYLES.filter(t => allPast.some(e => e.event_style === t.value));
+  const filteredPast = allPast.filter(e =>
+    (!pastGame || e.game?.name === pastGame) &&
+    (!pastYear || yearOf(e) === pastYear) &&
+    (!pastStyle || e.event_style === pastStyle));
+  const filtering = !!(pastGame || pastYear || pastStyle);
+  const shownPast = showAllPast ? filteredPast : pastEvents.slice(0, PAST_PREVIEW);
+  // Newest year first, in the order the events already come in.
+  const pastByYear = shownPast.reduce<{ year: string; events: LocationProfileEvent[] }[]>((groups, e) => {
+    const year = yearOf(e);
+    const last = groups[groups.length - 1];
+    if (last && last.year === year) last.events.push(e);
+    else groups.push({ year, events: [e] });
+    return groups;
+  }, []);
+
+  const toggleAllPast = async () => {
+    if (showAllPast) {
+      setShowAllPast(false);
+      setPastGame(''); setPastYear(''); setPastStyle('');
+      return;
+    }
+    if (mayHaveMore) {
+      setArchiveLoading(true);
+      try { setArchive(await loadPastEvents!()); }
+      // A failed load still opens what the profile came with.
+      catch { /* keep the newest PAST_PAGE */ }
+      finally { setArchiveLoading(false); }
+    }
+    setShowAllPast(true);
+  };
   const hasCover = !!content?.cover_url;
 
   return (
@@ -478,25 +567,18 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
         </Section>
       )}
 
-      {places.length > 0 && (
-        <Section title={isClub ? 'Where We Play' : 'Clubs That Play Here'}>
-          <ul className={`${PANEL} divide-y divide-neutral-700/70 overflow-hidden`}>
-            {places.map(p => (
-              <PlaceRow
-                key={p.id}
-                place={p}
-                kind={isClub ? 'venue' : 'club'}
-                href={p.slug && placeHref ? placeHref(p.slug) : undefined}
-              />
-            ))}
-          </ul>
+      {runningEvents.length > 0 && (
+        <Section title="Happening Now">
+          <div className="flex flex-col gap-1.5">
+            {runningEvents.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} />)}
+          </div>
         </Section>
       )}
 
-      {events.length > 0 && (
+      {upcomingEvents.length > 0 && (
         <Section title="Upcoming Events">
           <div className="flex flex-col gap-1.5">
-            {events.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} />)}
+            {upcomingEvents.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} />)}
           </div>
         </Section>
       )}
@@ -579,12 +661,69 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
 
       {pastEvents.length > 0 && (
         <Section title="Past Events">
-          <div className="flex flex-col gap-1.5">
-            {shownPast.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} past />)}
-          </div>
+          {/* Filters only once the whole archive is open, and only the ones
+              with something to choose between. */}
+          {showAllPast && allPast.length > PAST_PREVIEW && (pastGames.length > 1 || pastYears.length > 1 || pastStyles.length > 0) && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {pastGames.length > 1 && (
+                <Select
+                  size="sm"
+                  aria-label="Filter past events by game"
+                  value={pastGame}
+                  onChange={e => setPastGame(e.target.value)}
+                  options={[{ value: '', label: 'All games' }, ...pastGames.map(g => ({ value: g, label: g }))]}
+                />
+              )}
+              {pastYears.length > 1 && (
+                <Select
+                  size="sm"
+                  aria-label="Filter past events by year"
+                  value={pastYear}
+                  onChange={e => setPastYear(e.target.value)}
+                  options={[{ value: '', label: 'All years' }, ...pastYears.map(y => ({ value: y, label: y }))]}
+                />
+              )}
+              {pastStyles.length > 0 && (
+                <Select
+                  size="sm"
+                  aria-label="Filter past events by style"
+                  value={pastStyle}
+                  onChange={e => setPastStyle(e.target.value)}
+                  options={[{ value: '', label: 'All styles' }, ...pastStyles.map(t => ({ value: t.value, label: t.label }))]}
+                />
+              )}
+            </div>
+          )}
+          {showAllPast ? (
+            <>
+              {filtering && (
+                <p className="font-body text-xs text-neutral-400">
+                  {filteredPast.length} of {allPast.length} events
+                </p>
+              )}
+              {filteredPast.length === 0 && <Empty>No past events match those filters.</Empty>}
+              {pastByYear.map(group => (
+                <div key={group.year || 'undated'} className="flex flex-col gap-1.5">
+                  <h3 className="font-heading text-sm uppercase tracking-wide text-neutral-300 pt-2">{group.year || 'Undated'}</h3>
+                  {group.events.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} past />)}
+                </div>
+              ))}
+            </>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              {shownPast.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} past />)}
+            </div>
+          )}
           {pastEvents.length > PAST_PREVIEW && (
-            <Button size="xs" variant="outline" color="secondary" className="self-start" onClick={() => setShowAllPast(v => !v)}>
-              {showAllPast ? 'Show fewer' : `Show all ${pastEvents.length}`}
+            <Button
+              size="xs"
+              variant="outline"
+              color="secondary"
+              className="self-start"
+              loading={archiveLoading}
+              onClick={toggleAllPast}
+            >
+              {showAllPast ? 'Show fewer' : mayHaveMore ? 'Show all past events' : `Show all ${allPast.length}`}
             </Button>
           )}
         </Section>
@@ -594,7 +733,24 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
         <Section title={isClub ? 'Code of Conduct' : 'House Rules'}>
           <div className={`${PANEL} p-[13px] flex flex-col gap-3`}>
             {content.rules && (
-              <MarkdownBody className="text-sm leading-6 text-neutral-200">{content.rules}</MarkdownBody>
+              countWords(content.rules) > RULES_PREVIEW_WORDS ? (
+                <>
+                  {/* A full code of conduct would bury everything under it. Collapsed,
+                      it fades out; the whole text is still in the page for anyone
+                      searching it. */}
+                  <div className={rulesOpen ? '' : 'relative max-h-48 overflow-hidden'}>
+                    <MarkdownBody className="text-sm leading-6 text-neutral-200">{content.rules}</MarkdownBody>
+                    {!rulesOpen && (
+                      <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-neutral-800 to-transparent pointer-events-none" />
+                    )}
+                  </div>
+                  <Button size="xs" variant="outline" color="secondary" className="self-start" onClick={() => setRulesOpen(v => !v)}>
+                    {rulesOpen ? 'Show less' : 'Show more'}
+                  </Button>
+                </>
+              ) : (
+                <MarkdownBody className="text-sm leading-6 text-neutral-200">{content.rules}</MarkdownBody>
+              )
             )}
             {content.rules_url && (
               <a
@@ -608,6 +764,21 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
               </a>
             )}
           </div>
+        </Section>
+      )}
+
+      {places.length > 0 && (
+        <Section title={isClub ? 'Where We Play' : 'Clubs That Play Here'}>
+          <ul className={`${PANEL} divide-y divide-neutral-700/70 overflow-hidden`}>
+            {places.map(p => (
+              <PlaceRow
+                key={p.id}
+                place={p}
+                kind={isClub ? 'venue' : 'club'}
+                href={p.slug && placeHref ? placeHref(p.slug) : undefined}
+              />
+            ))}
+          </ul>
         </Section>
       )}
     </div>

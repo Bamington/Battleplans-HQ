@@ -53,6 +53,7 @@ import type {
 import { bracketRound, impliedOutcome, naturalOrder, pairRound, roundRobin, suggestedRounds } from '../../lib/pairings';
 import type { BracketOutcome, Entrant, Pairing, PriorMatch } from '../../lib/pairings';
 import { listStoreTables } from '../../lib/tableBlocks';
+import { friendlyError } from '@battleplans/ui';
 
 /** The reads and writes, injectable so the gallery can drive it from memory. */
 export interface MatchOps {
@@ -174,7 +175,7 @@ export default function PairingsForm({
   }, [ops, pack.id]);
 
   useEffect(() => {
-    void load().catch(e => setError(e instanceof Error ? e.message : 'Could not load the matches.'));
+    void load().catch(e => setError(friendlyError(e, 'Could not load the matches.')));
   }, [load]);
 
   useEffect(() => {
@@ -247,7 +248,7 @@ export default function PairingsForm({
       await load();
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save that.');
+      setError(friendlyError(e, 'Could not save that.'));
     } finally {
       setBusy(false);
     }

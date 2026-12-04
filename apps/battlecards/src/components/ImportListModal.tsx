@@ -44,6 +44,7 @@ import logoHaloFlashpoint from '../../../../packages/ui/src/assets/games/logos/l
 import logoBloodBowl from '../../../../packages/ui/src/assets/games/logos/logo-blood-bowl.png';
 // Placeholder SVG for now — swap to logo-starcraft.png once branded art lands.
 import logoStarcraft from '../../../../packages/ui/src/assets/games/logos/logo-starcraft.svg';
+import { friendlyError } from '@battleplans/ui';
 
 // ── Props ────────────────────────────────────────────────────────────────────
 
@@ -216,7 +217,7 @@ const ImportListModal = ({ open, onClose, onImported }: ImportListModalProps) =>
         setParsed(result);
         setStep('preview');
       } catch (err) {
-        setParseError(err instanceof Error ? err.message : 'Failed to parse the list');
+        setParseError(friendlyError(err, 'Failed to parse the list'));
       }
     } else {
       if (!uploadedFile) return;
@@ -263,7 +264,7 @@ const ImportListModal = ({ open, onClose, onImported }: ImportListModalProps) =>
       } catch (err) {
         stopProgress(false);
         console.error('[ImportListModal] PDF parse error:', err);
-        setParseError(err instanceof Error ? err.message : 'Failed to parse the PDF');
+        setParseError(friendlyError(err, 'Failed to parse the PDF'));
       } finally {
         setParsing(false);
       }
@@ -515,7 +516,7 @@ const ImportListModal = ({ open, onClose, onImported }: ImportListModalProps) =>
       onImported(deck.id, selectedGame);
     } catch (err) {
       console.error('[ImportListModal] import error:', err);
-      setImportError(err instanceof Error ? err.message : 'Import failed');
+      setImportError(friendlyError(err, 'Import failed'));
     } finally {
       setImporting(false);
     }

@@ -12,6 +12,7 @@ import { MenuDots } from '@battleplans/ui';
 import { Pen2 } from '@battleplans/ui';
 import { TrashBinMinimalistic } from '@battleplans/ui';
 import type { PackWithGame } from '../lib/database.types';
+import { friendlyError } from '@battleplans/ui';
 
 export default function ManagePacks() {
   const navigate = useNavigate();
@@ -40,7 +41,7 @@ export default function ManagePacks() {
       .from('packs')
       .select('*, game:games(*)')
       .order('name');
-    if (error) { setError(error.message); }
+    if (error) { setError(friendlyError(error)); }
     else        { setPacks((data ?? []) as PackWithGame[]); }
     setLoading(false);
   }
@@ -64,7 +65,7 @@ export default function ManagePacks() {
       .eq('id', editTarget.id);
 
     if (error) {
-      setEditError(error.message);
+      setEditError(friendlyError(error));
       setSaving(false);
       return;
     }
@@ -94,7 +95,7 @@ export default function ManagePacks() {
       .eq('id', deleteTarget.id);
 
     if (error) {
-      setDeleteError(error.message);
+      setDeleteError(friendlyError(error));
       setDeleting(false);
       return;
     }

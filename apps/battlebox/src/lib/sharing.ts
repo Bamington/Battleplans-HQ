@@ -72,7 +72,7 @@ async function ensureLink(kind: ShareKind, itemId: string): Promise<{ token: str
   if (existing) return { token: (existing as { token: string }).token, error: null };
   const { data, error } = await supabase.from('share_links')
     .insert({ kind, item_id: itemId }).select('token').single();
-  return { token: (data as { token: string } | null)?.token ?? null, error: error?.message ?? null };
+  return { token: (data as { token: string } | null)?.token ?? null, error: (error ? friendlyError(error) : null) };
 }
 
 /** Change an item's sharing. Returns the resulting state. */
@@ -80,20 +80,21 @@ export async function setShareLevel(kind: ShareKind, itemId: string, level: Shar
   if (level === 'none') {
     // Turning sharing off deletes the link for good — sharing again makes a new one.
     const { error: delErr } = await supabase.from('share_links').delete().eq('kind', kind).eq('item_id', itemId);
-    if (delErr) return { state: null, error: delErr.message };
+    if (delErr) return { state: null, error: friendlyError(delErr) };
     const { error } = await supabase.from(TABLE[kind]).update({ public: false }).eq('id', itemId);
-    return { state: error ? null : { level: 'none', token: null }, error: error?.message ?? null };
+    return { state: error ? null : { level: 'none', token: null }, error: (error ? friendlyError(error) : null) };
   }
   const { token, error: linkErr } = await ensureLink(kind, itemId);
   if (linkErr || !token) return { state: null, error: linkErr ?? 'Could not create the link.' };
   const { error } = await supabase.from(TABLE[kind]).update({ public: level === 'public' }).eq('id', itemId);
-  return { state: error ? null : { level, token }, error: error?.message ?? null };
+  return { state: error ? null : { level, token }, error: (error ? friendlyError(error) : null) };
 }
 
 // ── The public page ──────────────────────────────────────────────────────────
 
 // The JSON shapes moved to @battleplans/ui with the read-only views that show them.
 import type { SharedPaint, SharedImage, SharedRecipe, SharedModel, SharedBox } from '@battleplans/ui';
+import { friendlyError } from '@battleplans/ui';
 export type { SharedPaint, SharedImage, SharedRecipe, SharedModel, SharedBox };
 
 export type SharedItem =

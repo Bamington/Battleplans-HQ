@@ -22,6 +22,7 @@ import { VenueScopeHint } from './VenueScopeHint';
 import type { Battle, BattleResult } from '../hooks/useBattles';
 import { useAllGames, useLocations, useUserProfile } from '../hooks/useBookingData';
 import { useOpponents, resolveOpponentIds, setBattleOpponents, type SelectedOpponent } from '../hooks/useOpponents';
+import { friendlyError } from '@battleplans/ui';
 
 // ── Constants shared with the New Battle flow ─────────────────────────────────
 
@@ -220,7 +221,7 @@ export function BattleDetailsModal({
       battle_notes: notes.trim() || null,
     }).eq('id', battle.id);
 
-    if (err) { setSaving(false); setError(err.message); return; }
+    if (err) { setSaving(false); setError(friendlyError(err)); return; }
 
     // Sync the opponent objects/links. Cache (opp_name) is already saved above.
     try {
@@ -239,7 +240,7 @@ export function BattleDetailsModal({
     // battle_images rows cascade-delete via their FK.
     const { error: err } = await supabase.from('battles').delete().eq('id', battle.id);
     setDeleting(false);
-    if (err) { setError(err.message); setConfirmDel(false); return; }
+    if (err) { setError(friendlyError(err)); setConfirmDel(false); return; }
     onChanged();
     onClose();
   };

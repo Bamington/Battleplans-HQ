@@ -502,7 +502,8 @@ added the round robin (0.30.0, no migration) and the progression cut
   next group before allowing a rematch, and counting any it had to allow);
   the bye is random in round one and afterwards the lowest-ranked without
   one. Tables run from the top pairing down. [pairings.test.ts](src/lib/pairings.test.ts)
-  is the FIRST test file in the monorepo — vitest, `pnpm test` in this app,
+  was the FIRST test file in the monorepo (errors.test.ts, for the shared
+  `friendlyError`, now sits beside it) — vitest, `pnpm test` in this app,
   configured by `vitest.config.ts` so the app's Vite plugins stay out of it.
   Anything that changes how a round is paired changes a test first.
 - **`roundRobin()` sits beside it, same file, same tests, same contract:**
@@ -565,6 +566,26 @@ Table labels come from the venue's `store_tables` names when the pack has a
 venue (`listStoreTables`, sorted naturally so "Table 2" precedes "Table 10")
 and are numbers otherwise. The round-count hint under the strip is
 `suggestedRounds()` — the MCP packet's table, capped at the round robin.
+
+## An event's STYLE is who it is for
+
+`battlepacks.event_style` (20261205120000) — competitive, casual,
+learn_to_play, campaign, hobby, hobby_competition, or null for "didn't say".
+The list and labels are `EVENT_STYLES` in `packages/ui/src/lib/eventStyles.ts`,
+and the database CHECK has to learn a new value before that file does.
+
+- **It is not the Event Type.** That label already belongs to One Day /
+  Multi-Day / League in Event Basics and the create flow, which is why this is
+  "Event style" in the UI and `event_style` in the schema. A league can be
+  casual; a one-day event can be a painting competition.
+- **It is not `format` either**, which stays free text ("2000 Points, Matched
+  Play"). Key Info shows the two on one row — "Competitive · 2000 Points,
+  Matched Play" — because both answer "what am I turning up to".
+- **Optional everywhere.** No tag is drawn for null, and nothing nags for one.
+- It is a Select in Event Basics and step one of the create flow, saved the
+  moment it changes. `battlepack_by_slug` names it in its explicit column
+  list, and profile pages (`location_profile_event`) carry it on every event
+  row, where it is the tag and one of the archive's filters.
 
 ## An event's shape is TWO answers, not one
 

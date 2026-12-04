@@ -23,6 +23,7 @@ import {
 } from '@battleplans/ui';
 import { listPackAdmins, addPackAdmin, removePackAdmin } from '../lib/packs';
 import type { Pack, PackAdmin } from '../lib/packs';
+import { friendlyError } from '@battleplans/ui';
 
 /**
  * The event-admin list and its two writes, injectable for the gallery.
@@ -85,7 +86,7 @@ const EventAdminsPanel = ({ pack, adminOps = LIVE_ADMIN_OPS }: EventAdminsPanelP
       // The function's own messages are written to be read — "No user with that
       // username.", "You cannot edit this event." — so they are shown as they
       // come rather than replaced with something vaguer.
-      setAdminError(e instanceof Error ? e.message : 'Could not change who can edit this.');
+      setAdminError(friendlyError(e, 'Could not change who can edit this.'));
       setAdminState('error');
     } finally {
       setAdminBusy(false);

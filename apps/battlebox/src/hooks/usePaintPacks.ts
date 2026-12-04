@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@battleplans/ui';
 import { modelImageUrl } from './useCollection';
+import { friendlyError } from '@battleplans/ui';
 
 /** Resolve a pack's logo object key (in the model-images bucket) to a URL. */
 export function paintPackImageUrl(path: string | null | undefined): string | null {
@@ -127,7 +128,7 @@ export async function createPaintPack(fields: PaintPackFields): Promise<{ id: st
   const { data, error } = await supabase.from('paint_packs')
     .insert({ ...fields, owner: null })
     .select('id').single();
-  return { id: (data as { id: string } | null)?.id ?? null, error: error?.message ?? null };
+  return { id: (data as { id: string } | null)?.id ?? null, error: (error ? friendlyError(error) : null) };
 }
 
 export function updatePaintPack(id: string, fields: Partial<PaintPackFields>) {
@@ -151,7 +152,7 @@ export async function addPackItems(packId: string, hobbyItemIds: number[], start
   if (!hobbyItemIds.length) return { error: null };
   const rows = hobbyItemIds.map((id, i) => ({ pack_id: packId, hobby_item_id: id, display_order: startOrder + i }));
   const { error } = await supabase.from('paint_pack_items').insert(rows);
-  return { error: error?.message ?? null };
+  return { error: (error ? friendlyError(error) : null) };
 }
 
 export function removePackItem(packId: string, hobbyItemId: number) {
@@ -165,9 +166,9 @@ export async function uploadPackImage(userId: string, packId: string, file: File
   const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
   const { error: upErr } = await supabase.storage.from('model-images')
     .upload(path, file, { contentType: file.type || undefined, upsert: false });
-  if (upErr) return { path: null, error: upErr.message };
+  if (upErr) return { path: null, error: friendlyError(upErr) };
   const { error: updErr } = await supabase.from('paint_packs').update({ image_path: path }).eq('id', packId);
-  if (updErr) return { path: null, error: updErr.message };
+  if (updErr) return { path: null, error: friendlyError(updErr) };
   return { path, error: null };
 }
 

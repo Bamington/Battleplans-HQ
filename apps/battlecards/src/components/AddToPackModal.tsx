@@ -51,6 +51,7 @@ import { AltArrowLeft } from '@battleplans/ui';
 import { AltArrowRight } from '@battleplans/ui';
 import { Magnifer } from '@battleplans/ui';
 import { supabase } from '@battleplans/ui';
+import { friendlyError } from '@battleplans/ui';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -523,7 +524,7 @@ export default function AddToPackModal({
       setItems(final);
     } catch (e) {
       setError(
-        (e as { message?: string })?.message
+        friendlyError(e)
           ?? 'Failed to load the picker. Please try again.'
       );
     } finally {

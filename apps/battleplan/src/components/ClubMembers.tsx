@@ -24,6 +24,7 @@ import {
   TrashBinMinimalistic, ArrowRight, UserRounded,
 } from '@battleplans/ui';
 import type { ClubPerson, ClubRole } from '../hooks/useBookingData';
+import { friendlyError } from '@battleplans/ui';
 
 const MenuDotsIcon = () => (
   <svg className="w-4 h-4 text-neutral-400" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
@@ -90,7 +91,7 @@ export function PersonItem({ person, locationId, clubName, isYou, onChanged }: {
     ]);
     setRemoving(false);
     const failed = memberRes.error ?? staffRes.error;
-    if (failed) { setError(failed.message); return; }
+    if (failed) { setError(friendlyError(failed)); return; }
     setConfirmOpen(false);
     onChanged();
   };
@@ -213,7 +214,7 @@ export function AddMemberModal({ open, onClose, locationId, clubName, existingId
 
     setSearching(false);
     setSearched(true);
-    if (rpcErr) { setError(rpcErr.message); return; }
+    if (rpcErr) { setError(friendlyError(rpcErr)); return; }
     setFound(((data as FoundUser[] | null) ?? [])[0] ?? null);
   };
 
@@ -233,7 +234,7 @@ export function AddMemberModal({ open, onClose, locationId, clubName, existingId
     });
     if (memberErr) {
       setSaving(false);
-      setError(memberErr.code === '23505' ? 'They’re already on the list.' : memberErr.message);
+      setError(memberErr.code === '23505' ? 'They’re already on the list.' : friendlyError(memberErr));
       return;
     }
 
@@ -248,7 +249,7 @@ export function AddMemberModal({ open, onClose, locationId, clubName, existingId
       });
       if (staffErr && staffErr.code !== '23505') {
         setSaving(false);
-        setError(`Added as a member, but not as an organiser: ${staffErr.message}`);
+        setError(`Added as a member, but not as an organiser: ${friendlyError(staffErr)}`);
         return;
       }
     }

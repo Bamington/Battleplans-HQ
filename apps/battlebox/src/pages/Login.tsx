@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, authRedirectTo, useAuthDestination, Input, Button } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
+import { friendlyError } from '@battleplans/ui';
 
 declare const __APP_VERSION__: string;
 declare const __APP_BUILD_DATE__: string;
@@ -81,7 +82,7 @@ export default function Login() {
     if (mode === 'signin') {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
-        setError(error.message);
+        setError(friendlyError(error));
         setLoading(false);
       } else {
         navigate(afterSignIn);
@@ -101,7 +102,7 @@ export default function Login() {
       });
       setLoading(false);
       if (error) {
-        setError(error.message);
+        setError(friendlyError(error));
       } else {
         setSuccess('Account created! Check your email to confirm before signing in.');
       }
@@ -116,7 +117,7 @@ export default function Login() {
       options: { redirectTo: authRedirectTo() },
     });
     if (error) {
-      setError(error.message);
+      setError(friendlyError(error));
       setLoading(false);
     }
   }
@@ -134,7 +135,7 @@ export default function Login() {
     });
     setLoading(false);
     if (error) {
-      setError(error.message);
+      setError(friendlyError(error));
     } else {
       setError('Password reset email sent — check your inbox.');
     }

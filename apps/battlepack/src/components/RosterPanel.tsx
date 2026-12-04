@@ -21,6 +21,7 @@ import {
   listParticipants, addParticipant, leavePack, setParticipantChoice, setParticipantWaitlisted,
 } from '../lib/packs';
 import type { Choice, Faction, Pack, Participant, Team } from '../lib/packs';
+import { friendlyError } from '@battleplans/ui';
 
 /** The roster and its three writes, injectable so the gallery can drive it from memory. */
 export interface RosterOps {
@@ -95,7 +96,7 @@ const RosterPanel = ({
       setRosterState('idle');
       onRosterChanged?.();
     } catch (e) {
-      setRosterError(e instanceof Error ? e.message : 'Could not change the roster.');
+      setRosterError(friendlyError(e, 'Could not change the roster.'));
       setRosterState('error');
     } finally {
       setRosterBusy(false);

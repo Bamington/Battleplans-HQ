@@ -43,6 +43,7 @@ import Cropper, { type Area } from 'react-easy-crop';
 import Button from './Button';
 import Modal from './Modal';
 import Gallery from '../icons/Gallery';
+import { friendlyError } from '../lib/errors';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -220,7 +221,7 @@ export default function BannerPicker({
       setCropSrc(src);
     } catch (err) {
       URL.revokeObjectURL(src);
-      setError(err instanceof Error ? err.message : 'Could not read that image.');
+      setError(friendlyError(err, 'Could not read that image.'));
     } finally {
       setBusy(false);
     }
@@ -242,7 +243,7 @@ export default function BannerPicker({
       commit(await drawToBlob(img, croppedArea, minAspect), minAspect);
       closeCropper();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not process that image.');
+      setError(friendlyError(err, 'Could not process that image.'));
     } finally {
       setBusy(false);
     }

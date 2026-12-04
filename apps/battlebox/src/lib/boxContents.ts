@@ -6,6 +6,7 @@
  */
 
 import { supabase } from '@battleplans/ui';
+import { friendlyError } from '@battleplans/ui';
 
 export interface BoxItem {
   name: string;
@@ -87,11 +88,11 @@ export async function saveBoxContents(id: string, items: BoxItem[], userId: stri
     edited_at: new Date().toISOString(),
     edited_by: userId,
   }).eq('id', id);
-  return { error: error?.message ?? null };
+  return { error: (error ? friendlyError(error) : null) };
 }
 
 /** Forget a stored answer, so the next lookup searches again. */
 export async function deleteBoxContents(id: string): Promise<{ error: string | null }> {
   const { error } = await supabase.from('box_contents').delete().eq('id', id);
-  return { error: error?.message ?? null };
+  return { error: (error ? friendlyError(error) : null) };
 }

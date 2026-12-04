@@ -89,6 +89,7 @@ import Input from './Input';
 import Select from './Select';
 import Button from './Button';
 import AvatarPicker from './AvatarPicker';
+import { friendlyError } from '../lib/errors';
 
 // ── Field configuration ───────────────────────────────────────────────────────
 
@@ -746,7 +747,7 @@ export default function WelcomeModal({ appName, flow }: WelcomeModalProps) {
         newAvatarUrl = avatarUrl(update.avatar_path);
       } catch (err) {
         setSaving(false);
-        setError(err instanceof Error ? err.message : 'Could not upload that picture.');
+        setError(friendlyError(err, 'Could not upload that picture.'));
         return;
       }
     } else if (pendingAvatar === null) {

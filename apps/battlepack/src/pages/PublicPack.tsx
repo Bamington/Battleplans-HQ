@@ -40,6 +40,7 @@ import {
 import { packCalendarEvents } from '../lib/calendar';
 import type { Choice, Match, MyParticipation, Opponent, PublicPack as PublicPackData, Score } from '../lib/packs';
 import { impliedOutcome } from '../lib/pairings';
+import { friendlyError } from '@battleplans/ui';
 
 
 /** What an unresolvable slug says, by why it did not resolve. */
@@ -212,7 +213,7 @@ export default function PublicPack() {
       // the organiser could have confirmed something else meanwhile.
       setData(await getPublicPack(canonicalSlug));
     } catch (e) {
-      setScoreError(e instanceof Error ? e.message : 'Could not save your score.');
+      setScoreError(friendlyError(e, 'Could not save your score.'));
     } finally {
       setScoreBusy(false);
     }
@@ -229,7 +230,7 @@ export default function PublicPack() {
       await loadMyMatches(packId);
       setData(await getPublicPack(canonicalSlug));
     } catch (e) {
-      setScoreError(e instanceof Error ? e.message : 'Could not add the match.');
+      setScoreError(friendlyError(e, 'Could not add the match.'));
     } finally {
       setScoreBusy(false);
     }
@@ -260,7 +261,7 @@ export default function PublicPack() {
       await loadMyMatches(packId);
       setData(await getPublicPack(canonicalSlug));
     } catch (e) {
-      setScoreError(e instanceof Error ? e.message : 'Could not save your result.');
+      setScoreError(friendlyError(e, 'Could not save your result.'));
     } finally {
       setScoreBusy(false);
     }
@@ -311,7 +312,7 @@ export default function PublicPack() {
       setSheetOpen(false);
     } catch (e) {
       // A full team or a lock arrives as a message written to be shown.
-      setSheetError(e instanceof Error ? e.message : 'That did not take. Try again.');
+      setSheetError(friendlyError(e, 'That did not take. Try again.'));
     } finally {
       setGoingBusy(false);
     }
@@ -326,7 +327,7 @@ export default function PublicPack() {
       await refresh();
       setSheetOpen(false);
     } catch (e) {
-      setSheetError(e instanceof Error ? e.message : 'That did not take. Try again.');
+      setSheetError(friendlyError(e, 'That did not take. Try again.'));
     } finally {
       setGoingBusy(false);
     }
