@@ -310,8 +310,11 @@ a bye does not count as a result for that test. `head_to_head` and
 `manual` tiebreakers were not built; `buchholz` and `wins` were.
 
 **Phase 3 — the other shapes (0.28.0+)**
-round robin generator; player-arranged matches for leagues (either player
-creates the match, organiser confirms); tiered-win presets polished;
+round robin generator; ~~player-arranged matches for leagues~~ — BUILT as
+0.29.0 (`matches_arranged` on the pack, `battlepack_arrange_match` /
+`battlepack_opponents`, "Arrange a match" in the public page's Your matches
+box; result and confirmation unchanged, organiser-only removal); tiered-win
+presets polished;
 progression cut as "the next rounds use a filtered roster". (Dispute UI was
 planned here and dropped: disputes are handled offline.)
 
