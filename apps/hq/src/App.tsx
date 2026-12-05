@@ -7,8 +7,7 @@ import {
   ProfilePage,
   useCurrentApp,
   setCurrentApp,
-  type AppSlug,
-} from '@battleplans/ui';
+  type AppSlug, LocationNewsPage } from '@battleplans/ui';
 
 import { appRoutes as battleplanRoutes } from '@battleplans/battleplan';
 import { appRoutes as battlecardsRoutes } from '@battleplans/battlecards';
@@ -98,6 +97,11 @@ function Shell() {
         <Route path="/auth/reset-password" element={<ResetPassword className="bg-neutral-950" />} />
         {/* Profiles — /@username ("View full profile" in any app's modal). */}
         <Route path="/:profile" element={<ProfilePage appName="BattlePlan HQ" />} />
+        {/* A store or club's news: the index, and one post. */}
+        <Route path="/:profile/news" element={<LocationNewsPage appName="BattlePlan HQ" />} />
+        <Route path="/:profile/news/:post" element={<LocationNewsPage appName="BattlePlan HQ" />} />
+        {/* One of its pages. Anything that isn't "@name" is sent home. */}
+        <Route path="/:profile/:page" element={<LocationNewsPage appName="BattlePlan HQ" kind="page" />} />
 
         {/* ── The active app's screens ── */}
         {APP_ROUTES[slug]!()}

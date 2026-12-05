@@ -1,6 +1,18 @@
 {
   "rewrites": [
     {
+      "source": "/:handle(@[^/]+)/news/:post",
+      "destination": "/api/profile-og?handle=:handle&post=:post"
+    },
+    {
+      "source": "/:handle(@[^/]+)/news",
+      "destination": "/api/profile-og?handle=:handle&news=1"
+    },
+    {
+      "source": "/:handle(@[^/]+)/:page([^/.]+)",
+      "destination": "/api/profile-og?handle=:handle&page=:page"
+    },
+    {
       "source": "/:handle(@[^/]+)",
       "destination": "/api/profile-og?handle=:handle"
     },

@@ -5,15 +5,21 @@
  * TipTap with StarterKit (bold, italic, strike, headings, lists, blockquote)
  * plus the Underline extension.
  *
+ * With `allowLinks` the toolbar gains a Link button: select some words, press
+ * it, and give the address in the row that opens under the toolbar. With
+ * nothing selected the address itself is inserted as the link. Off by default,
+ * so editors whose text is shown somewhere links make no sense are unchanged.
+ *
  * USAGE:
  *   <RichTextEditor
  *     value={markdown}
  *     onChange={setMarkdown}
  *     placeholder="Write something…"
  *   />
+ *   <RichTextEditor value={body} onChange={setBody} allowLinks />
  */
 
-import { useEffect, useCallback, useRef } from 'react';
+import { useEffect, useCallback, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
@@ -30,6 +36,17 @@ export interface RichTextEditorProps {
   placeholder?: string;
   /** Extra Tailwind classes on the root wrapper */
   className?: string;
+  /** Show the Link button. */
+  allowLinks?: boolean;
+}
+
+/** What someone typed, as an address a browser will follow. '' if it's nothing. */
+function toHref(raw: string): string {
+  const url = raw.trim();
+  if (!url) return '';
+  if (/^(https?:\/\/|mailto:|\/)/i.test(url)) return url;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(url)) return `mailto:${url}`;
+  return `https://${url}`;
 }
 
 // ── Toolbar button ────────────────────────────────────────────────────────────
@@ -70,7 +87,10 @@ const RichTextEditor = ({
   onChange,
   placeholder = '',
   className = '',
+  allowLinks = false,
 }: RichTextEditorProps) => {
+  // null = the link row is closed; a string = the address being typed.
+  const [linkUrl, setLinkUrl] = useState<string | null>(null);
   // Every markdown string this editor has handed to onChange since it last
   // took a value from outside (see the sync effect).
   const emitted = useRef<Set<string>>(new Set());
@@ -78,6 +98,8 @@ const RichTextEditor = ({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
+        // A click in the editor places the cursor; it never leaves the page.
+        link: { openOnClick: false },
       }),
       Underline,
       Markdown.configure({
@@ -124,6 +146,22 @@ const RichTextEditor = ({
   }, [value, editor, editorMdRef]);
 
   if (!editor) return null;
+
+  const applyLink = () => {
+    const href = toHref(linkUrl ?? '');
+    if (!href) { setLinkUrl(null); return; }
+    if (editor.state.selection.empty && !editor.isActive('link')) {
+      // Nothing selected: the address is its own text.
+      editor.chain().focus().insertContent({ type: 'text', text: (linkUrl ?? '').trim(), marks: [{ type: 'link', attrs: { href } }] }).run();
+    } else {
+      editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
+    }
+    setLinkUrl(null);
+  };
+  const removeLink = () => {
+    editor.chain().focus().extendMarkRange('link').unsetLink().run();
+    setLinkUrl(null);
+  };
 
   return (
     <div className={`rounded-lg border border-gray-600 bg-gray-700 overflow-hidden ${className}`}>
@@ -230,13 +268,59 @@ const RichTextEditor = ({
             <rect x="5" y="8" width="8" height="2" rx="0.5" />
           </svg>
         </ToolbarBtn>
+
+        {allowLinks && (
+          <>
+            <ToolbarDivider />
+            <ToolbarBtn
+              onClick={() => setLinkUrl(linkUrl === null ? ((editor.getAttributes('link').href as string | undefined) ?? '') : null)}
+              active={editor.isActive('link') || linkUrl !== null}
+              title="Link"
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="size-3.5">
+                <path d="M6.5 9.5l3-3" />
+                <path d="M7.5 4.5l1-1a2.83 2.83 0 014 4l-1 1" />
+                <path d="M8.5 11.5l-1 1a2.83 2.83 0 01-4-4l1-1" />
+              </svg>
+            </ToolbarBtn>
+          </>
+        )}
       </div>
+
+      {allowLinks && linkUrl !== null && (
+        <div className="flex flex-wrap items-center gap-2 px-2 py-1.5 border-b border-gray-600 bg-gray-800">
+          <input
+            type="text"
+            inputMode="url"
+            autoFocus
+            aria-label="Link address"
+            placeholder="Paste or type a web address"
+            value={linkUrl}
+            onChange={e => setLinkUrl(e.target.value)}
+            // Enter applies the link; it must not submit a form the editor sits in.
+            onKeyDown={e => {
+              if (e.key === 'Enter') { e.preventDefault(); applyLink(); }
+              if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setLinkUrl(null); }
+            }}
+            className="flex-1 min-w-40 h-8 px-2 rounded-md bg-gray-700 border border-gray-600 font-body text-sm text-white placeholder:text-gray-400 outline-none focus:border-gray-400"
+          />
+          <button type="button" onClick={applyLink} className="h-8 px-3 rounded-md bg-gray-600 hover:bg-gray-500 font-body text-xs font-medium text-white">
+            {editor.isActive('link') ? 'Update' : 'Add link'}
+          </button>
+          {editor.isActive('link') && (
+            <button type="button" onClick={removeLink} className="h-8 px-3 rounded-md font-body text-xs font-medium text-gray-300 hover:text-white">
+              Remove
+            </button>
+          )}
+        </div>
+      )}
 
       {/* ── Editor content ──────────────────────────────────────────── */}
       <EditorContent editor={editor} />
 
       {/* ── Placeholder + prose styles ──────────────────────────────── */}
       <style>{`
+        .tiptap a { text-decoration: underline; cursor: text; }
         .tiptap p.is-editor-empty:first-child::before {
           content: attr(data-placeholder);
           float: left;

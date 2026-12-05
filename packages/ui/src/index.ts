@@ -232,6 +232,19 @@ export { initNativeAuth, signInWithProvider } from './lib/nativeAuth'
 export { avatarUrl, uploadAvatar } from './lib/avatars'
 export { PROFILE_ONBOARDING_FLOW } from './lib/welcomeFlows'
 export { friendlyError, GENERIC_ERROR } from './lib/errors'
+export {
+  CONTENT_MAX_WORDS, CONTENT_TITLE_MAX, locationNewsPath, locationPostPath, locationPagePath, markdownToPlain, excerptOf, formatContentDate,
+  listLocationPosts, getLocationPost, listLocationContentForAdmin, saveLocationContent, deleteLocationContent, moveLocationContent,
+} from './lib/locationContent'
+export type {
+  LocationContentKind, LocationContentSummary, LocationContentItem, LocationContentDraft, LocationPostPayload, LocationPostsPayload,
+} from './lib/locationContent'
+export { default as LocationContentEditor } from './components/LocationContentEditor'
+export type { LocationContentEditorProps } from './components/LocationContentEditor'
+export { default as ManageLocationContent } from './components/ManageLocationContent'
+export type { ManageLocationContentProps } from './components/ManageLocationContent'
+export { default as LocationNewsPage } from './components/LocationNewsPage'
+export type { LocationNewsPageProps } from './components/LocationNewsPage'
 export { EVENT_STYLES, eventStyleLabel } from './lib/eventStyles'
 export type { EventStyle } from './lib/eventStyles'
 export {
@@ -289,7 +302,7 @@ export type { AddFriendModalProps } from './components/AddFriendModal'
 export { default as FriendProfileModal, ProfileView, profilePath } from './components/FriendProfileModal'
 export type { FriendProfileModalProps, FriendProfileState, ProfileViewProps } from './components/FriendProfileModal'
 export { default as ProfilePage } from './components/ProfilePage'
-export { default as LocationProfileView, COVER_MAX_HEIGHT, COVER_MIN_ASPECT, ABOUT_MAX_WORDS, RULES_MAX_WORDS, countWords } from './components/LocationProfileView'
+export { default as LocationProfileView, LocationPostCard, COVER_MAX_HEIGHT, COVER_MIN_ASPECT, ABOUT_MAX_WORDS, RULES_MAX_WORDS, countWords } from './components/LocationProfileView'
 export type { LocationProfile, LocationProfileEvent, LocationProfileKind, LocationProfileViewProps, LocationProfileSlot, LocationProfileStats, LocationProfileContent, LocationProfileLink, LocationProfilePlace, Weekday } from './components/LocationProfileView'
 
 // BattleBench's read-only model views — shared so any app (a profile, a share

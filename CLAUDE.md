@@ -141,6 +141,44 @@ One Supabase database sits behind production **and** every preview deploy.
   `grant update (col) on public.user_profiles to authenticated;` or saves fail
   with a permission error rather than a validation one.
 
+## What a store or club writes: location content
+
+A store or club writes things for its `/@name` profile: news posts, and
+free-standing pages (hobby standards, game aids, how to find us). Both are the
+SAME thing underneath — a title, a markdown body, an optional cover and a
+draft/published switch owned by one location.
+
+- **One table, `location_content`, with a `kind`** (`post` | `page`). A third
+  sort of writing is a third kind, not a second table.
+- **A post is dated; a page is ordered.** Posts list newest first. Pages list
+  by `sort_order`, which only `move_location_content` changes (Up and Down
+  in the manager), and show no date.
+- **The slug is made from the title on first save and never changes.** It is
+  the address people shared. Renaming a post keeps its link.
+- **There are no write policies.** `save_location_content` and
+  `delete_location_content` are the only way in; the table is readable only by
+  the location's admins (for the manager's list).
+- **Public reads follow the profile.** `get_location_posts` and
+  `get_location_post` answer exactly when `location_profile_viewable` does, so
+  a private or test club's news is as hidden as its page. A draft comes back
+  only to the location's admins — that is the preview.
+- **The pieces are `kind`-agnostic and shared** (`packages/ui`):
+  `lib/locationContent.ts`, `ManageLocationContent` (the admin's list),
+  `LocationContentEditor` (the form) and `LocationNewsPage` (the index and one
+  post). Pass `kind`, `title` and `noun` rather than forking them.
+- **Addresses:** `/@name/news`, `/@name/news/<slug>` and, for a page,
+  `/@name/<slug>`. All are routed in every app beside `/:profile`
+  (BattlePack: `/:slug/…`) and rewritten in every `vercel.json` to
+  `api/profile-og` for the link preview. A new address needs both, in all of
+  them.
+- **A page's slug shares `/@name/` with everything else we put there.**
+  `save_location_content` holds a `reserved` list (`news`, `events`,
+  `photos`…) that a page's slug steps around. Before adding a new address
+  under a profile, check the word is on that list — and if it isn't, check no
+  page already has it.
+- **Admins reach it from BattlePlan's user menu** — Manage News and Manage
+  Pages, beside Edit Store/Club Profile, while that location is selected.
+
 ## Error messages
 
 Nothing a user reads may mention a relation, a constraint, a column or a status

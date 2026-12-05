@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom';
-import { useAuthDestination, useGameArtCatalogue, ProfilePage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
+import { useAuthDestination, useGameArtCatalogue, ProfilePage, LocationNewsPage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
 import PackEditor from './pages/PackEditor.tsx';
@@ -102,6 +102,12 @@ export default function App() {
             add it there too or an organiser can claim a URL that will never
             resolve. */}
         <Route path="/:slug" element={<SlugRoute />} />
+        {/* A store or club's news. Only "@name" has any; LocationNewsPage sends
+            anything else home, and no pack slug can contain a slash. */}
+        <Route path="/:slug/news" element={<LocationNewsPage appName="BattlePack" param="slug" />} />
+        <Route path="/:slug/news/:post" element={<LocationNewsPage appName="BattlePack" param="slug" />} />
+        {/* One of a store or club's pages: /@name/<page>. */}
+        <Route path="/:slug/:page" element={<LocationNewsPage appName="BattlePack" param="slug" kind="page" />} />
       </Routes>
     </BrowserRouter>
   );

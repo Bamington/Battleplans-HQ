@@ -52,7 +52,7 @@ import ManageGames from './pages/ManageGames';
 import ManageGameTracking from './pages/ManageGameTracking';
 import ManagePacks from './pages/ManagePacks';
 import ManageUpdates from './pages/ManageUpdates';
-import { AdminRoute, ProfilePage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
+import { AdminRoute, ProfilePage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, LocationNewsPage } from '@battleplans/ui';
 
 // ── Root redirect ─────────────────────────────────────────────────────────
 // Checks auth state and sends the user to /login or /app accordingly.
@@ -127,6 +127,11 @@ function App() {
 
         {/* ── Someone's profile, at /@username (public, like every app's). ── */}
         <Route path="/:profile" element={<ProfilePage appName="BattleCards" />} />
+        {/* A store or club's news: the index, and one post. */}
+        <Route path="/:profile/news" element={<LocationNewsPage appName="BattleCards" />} />
+        <Route path="/:profile/news/:post" element={<LocationNewsPage appName="BattleCards" />} />
+        {/* One of its pages. Anything that isn't "@name" is sent home. */}
+        <Route path="/:profile/:page" element={<LocationNewsPage appName="BattleCards" kind="page" />} />
 
       </Routes>
     </BrowserRouter>
