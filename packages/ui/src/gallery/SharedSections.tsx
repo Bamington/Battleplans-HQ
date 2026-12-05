@@ -75,6 +75,9 @@ import Notebook from '../icons/Notebook';
 import { OpponentPicker } from '../components/OpponentPicker';
 import { ProfileSectionsView, type ProfileSectionsData } from '../bench/ProfileSections';
 import LocationProfileView, { type LocationProfile, type LocationProfileSlot } from '../components/LocationProfileView';
+import ManageLocationContent from '../components/ManageLocationContent';
+import LocationNewsPage from '../components/LocationNewsPage';
+import type { LocationContentItem } from '../lib/locationContent';
 import type { SharedModel } from '../bench/SharedViews';
 import type { Opponent, SelectedOpponent } from '../hooks/useOpponents';
 import Pagination from '../components/Pagination';
@@ -1434,6 +1437,28 @@ const DEMO_CLUB_PROFILE: LocationProfile = {
   })),
 };
 
+/** A club's news: two published posts and a draft, for the manager, the cards and the pages. */
+const DEMO_POSTS: LocationContentItem[] = [
+  {
+    id: 'post-1', slug: 'purple-palette-6-is-open', kind: 'post', title: 'Purple Palette 6 is open!',
+    body: 'Our eight-week painting challenge is back. This time the theme is **Monster Madness** — the biggest, strangest thing in your pile of shame.\n\n### How it works\n\n- Pick one monster and post a photo of it unpainted\n- Paint it by the closing date\n- Bring it to the showcase night at Burrow Games\n\nEvery finished entry goes in the draw for store credit.',
+    excerpt: 'Our eight-week painting challenge is back. This time the theme is **Monster Madness** — the biggest, strangest thing in your pile of shame.',
+    cover_url: DEMO_COVER, cover_aspect: 2.4, published: true, published_at: '2026-11-10T12:00:00',
+  },
+  {
+    id: 'post-2', slug: 'new-club-night', kind: 'post', title: 'Club night moves to Thursdays',
+    body: 'From December our fortnightly club night moves from Wednesday to **Thursday**, 6:30pm at Burrow Games. Same tables, same terrain, better parking.',
+    excerpt: 'From December our fortnightly club night moves from Wednesday to **Thursday**, 6:30pm at Burrow Games.',
+    cover_url: null, cover_aspect: null, published: true, published_at: '2026-10-28T12:00:00',
+  },
+  {
+    id: 'post-3', slug: '2027-events-calendar', kind: 'post', title: '2027 events calendar',
+    body: 'Dates to come.', excerpt: 'Dates to come.',
+    cover_url: null, cover_aspect: null, published: false, published_at: null,
+  },
+];
+const DEMO_NEWS_LOCATION = { id: 'loc-2', slug: 'mini-myths', name: 'Mini Myths', kind: 'club' as const, icon: null };
+
 /** A venue with nothing listed yet: the empty states. */
 const DEMO_VENUE_PROFILE_EMPTY: LocationProfile = {
   location: { id: 'loc-3', slug: 'new-shop', name: 'The New Shop', kind: 'venue', icon: '', address: '1 High St, Ballarat VIC 3350', country: 'AU', is_test: false },
@@ -1467,6 +1492,7 @@ export const SHARED_GALLERY_NAV: GalleryNavItem[] = [
   { href: '#nav-friends-modals',       label: 'Friends Modals',       icon: <UserPlusRounded className="w-5 h-5" /> },
   { href: '#nav-profile-sections',     label: 'Profile Sections',     icon: <Star className="w-5 h-5" /> },
   { href: '#nav-location-profile',     label: 'Location Profile',     icon: <UsersGroupRounded className="w-5 h-5" /> },
+  { href: '#nav-location-news',        label: 'Location News',        icon: <Notebook className="w-5 h-5" /> },
   { href: '#nav-avatar-picker',        label: 'Avatar Picker',        icon: <UserCircle className="w-5 h-5" /> },
   { href: '#nav-editable-list-item',   label: 'Editable List Item',   icon: <ListCheck className="w-5 h-5" /> },
   { href: '#nav-panel-section',        label: 'Panel Section',        icon: <ListCheck className="w-5 h-5" /> },
@@ -1531,6 +1557,9 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
   // Proves the TextLink action variant is really firing a handler.
   const [linkActionCount, setLinkActionCount] = useState(0);
   const [counterDefault, setCounterDefault] = useState(1);
+  // The News manager demo: an in-memory list, so New / Edit / Delete all work.
+  const [newsOpen, setNewsOpen] = useState(false);
+  const [demoPosts, setDemoPosts] = useState<LocationContentItem[]>(DEMO_POSTS);
   const [counterSuccess, setCounterSuccess] = useState(3);
   const [counterError,   setCounterError]   = useState(0);
   const [multiSelected,  setMultiSelected]  = useState<string[]>([]);
@@ -2278,7 +2307,17 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           <LocationProfileView profile={DEMO_VENUE_PROFILE} eventHref={slug => `#${slug}`} placeHref={slug => `#${slug}`} onBook={() => {}} onBookDate={() => {}} />
         </div>
         <div className="w-full max-w-2xl">
-          <LocationProfileView profile={DEMO_CLUB_PROFILE} eventHref={slug => `#${slug}`} placeHref={slug => `#${slug}`} onBook={() => {}} onBookDate={() => {}} onManage={() => {}} />
+          <LocationProfileView
+            profile={DEMO_CLUB_PROFILE}
+            eventHref={slug => `#${slug}`}
+            placeHref={slug => `#${slug}`}
+            posts={{ total: 5, items: DEMO_POSTS.filter(p => p.published) }}
+            postHref={slug => `#${slug}`}
+            newsHref="#nav-location-news"
+            onBook={() => {}}
+            onBookDate={() => {}}
+            onManage={() => {}}
+          />
         </div>
         <div className="w-full max-w-2xl">
           <LocationProfileView profile={DEMO_VENUE_PROFILE_EMPTY} eventHref={slug => `#${slug}`} onBook={() => {}} />
@@ -2301,9 +2340,67 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           Happening Now. Past Events shows five; Show all opens the archive grouped by
           year, with filters by game, year and style (on the real page it first loads the
           whole archive, since the profile carries only the newest 20). Where We Play /
-          Clubs That Play Here come last. Clubs are private unless
+          Clubs That Play Here come last. News shows the latest three posts as cards
+          (LocationPostCard), with All news when there are more. Clubs are private unless
           their admins switch the page public. Shown: a public venue with stats and clubs,
           a private test club seen by its admin, and a venue with nothing listed.
+        </GalleryNote>
+      </GallerySection>
+
+      <GallerySection id="nav-location-news" title="Location News — ManageLocationContent, LocationContentEditor, LocationNewsPage">
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={() => setNewsOpen(true)}>Open Manage News</Button>
+          <Button variant="outline" color="secondary" onClick={() => setDemoPosts(DEMO_POSTS)}>Reset the demo posts</Button>
+        </div>
+        <ManageLocationContent
+          open={newsOpen}
+          onClose={() => setNewsOpen(false)}
+          location={{ id: 'loc-2', name: 'Mini Myths', slug: 'mini-myths' }}
+          hrefFor={slug => `#${slug}`}
+          source={{
+            list: async () => demoPosts,
+            remove: async id => { setDemoPosts(ps => ps.filter(p => p.id !== id)); },
+            save: async draft => {
+              const id = `post-${Date.now()}`;
+              const slug = draft.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'post';
+              setDemoPosts(ps => [{
+                id, slug, kind: 'post', title: draft.title.trim(), body: draft.body, excerpt: draft.body.slice(0, 600),
+                cover_url: null, cover_aspect: null, published: draft.published,
+                published_at: draft.published ? (draft.published_on ? `${draft.published_on}T12:00:00` : new Date().toISOString()) : null,
+              }, ...ps]);
+              return { id, slug, published: draft.published };
+            },
+          }}
+        />
+        <GalleryNote>
+          Manage News is opened from the user menu while a store or club is selected
+          (admins only). It lists every post, drafts included; New post and Edit open
+          LocationContentEditor — title, cover image, a markdown body with a live word
+          count (5,000 at most), Published, and an optional date. Delete asks twice. A
+          post's web address is made from its title on first save and never changes.
+          The demo keeps its posts in memory, so saving here adds a new one rather than
+          editing in place. Both components take a kind and a noun, so the Page Manager
+          will reuse them for pages.
+        </GalleryNote>
+
+        <p className="font-body text-xs text-gray-400 dark:text-gray-500">The news index — /@name/news</p>
+        <div className="w-full max-w-3xl border border-neutral-800 rounded-lg overflow-hidden [&>div]:min-h-0">
+          <LocationNewsPage appName="BattlePlan" data={{ list: { location: DEMO_NEWS_LOCATION, total: 5, items: DEMO_POSTS.filter(p => p.published) } }} />
+        </div>
+        <p className="font-body text-xs text-gray-400 dark:text-gray-500">One post — /@name/news/&lt;slug&gt;</p>
+        <div className="w-full max-w-3xl border border-neutral-800 rounded-lg overflow-hidden [&>div]:min-h-0">
+          <LocationNewsPage appName="BattlePlan" data={{ post: { location: DEMO_NEWS_LOCATION, viewer: { can_manage: false }, post: DEMO_POSTS[0] } }} />
+        </div>
+        <p className="font-body text-xs text-gray-400 dark:text-gray-500">A draft, as its admin previews it</p>
+        <div className="w-full max-w-3xl border border-neutral-800 rounded-lg overflow-hidden [&>div]:min-h-0">
+          <LocationNewsPage appName="BattlePlan" data={{ post: { location: DEMO_NEWS_LOCATION, viewer: { can_manage: true }, post: DEMO_POSTS[2] } }} />
+        </div>
+        <GalleryNote>
+          LocationNewsPage is both addresses: the index (newest first, Show more past
+          twenty) and a single post (cover, title, the location and date, the body as
+          markdown). Anyone who can see the profile can read its published posts; a
+          draft is shown only to the location's admins, marked as one. A missing or
+          private post reads as "We couldn't find that post".
         </GalleryNote>
       </GallerySection>
 

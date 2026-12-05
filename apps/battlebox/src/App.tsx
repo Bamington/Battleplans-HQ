@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { useAuthDestination, useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, ProfilePage } from '@battleplans/ui';
+import { useAuthDestination, useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
 import { GAME_ICONS } from './components/gameIcons';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
@@ -86,6 +86,9 @@ export default function App() {
         {/* Profiles — /@username, open to anyone. (Any other single segment
             is sent home by ProfilePage.) */}
         <Route path="/:profile" element={<ProfilePage appName="BattleBench" resolveGameIcon={slug => GAME_ICONS[slug]} />} />
+        {/* A store or club's news: the index, and one post. */}
+        <Route path="/:profile/news" element={<LocationNewsPage appName="BattleBench" />} />
+        <Route path="/:profile/news/:post" element={<LocationNewsPage appName="BattleBench" />} />
 
         {/* ── Protected routes — redirect unauthenticated users to /login,
                then gate on the user's platform access level ── */}

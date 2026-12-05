@@ -18,6 +18,9 @@
  *   store / club — name (title), tagline + About (description), cover banner
  *                  as a large image, else the logo as a small one
  *   player       — @handle and their avatar
+ *   news post    — /@name/news/<slug>: the post's title, the start of its body,
+ *                  its cover (large) or the location's logo
+ *   news index   — /@name/news: "News — <location>"
  *
  * Never breaks the page: every failure returns the untouched shell.
  *
@@ -67,6 +70,39 @@ interface Card {
   /** A wide banner reads best as a large card; a square logo as a small one. */
   largeImage: boolean;
   canonicalHandle: string;
+  /** The rest of the address after /@handle, e.g. "/news/spring-open". */
+  canonicalSuffix?: string;
+  /** og:type — a post is an article. */
+  type?: 'profile' | 'article';
+}
+
+interface PostPayload {
+  location: { slug: string; name: string; icon: string | null };
+  post: { slug: string; title: string; body?: string; excerpt?: string; cover_url: string | null };
+}
+
+function postCard(p: PostPayload): Card {
+  const logo = p.location.icon?.startsWith('http') ? p.location.icon : null;
+  return {
+    title: p.post.title,
+    description: plain(p.post.body ?? p.post.excerpt) || `News from ${p.location.name}.`,
+    image: p.post.cover_url || logo,
+    largeImage: !!p.post.cover_url,
+    canonicalHandle: p.location.slug,
+    canonicalSuffix: `/news/${encodeURIComponent(p.post.slug)}`,
+    type: 'article',
+  };
+}
+
+function newsCard(p: { location: { slug: string; name: string; icon: string | null }; total: number }, site: string): Card {
+  return {
+    title: `News — ${p.location.name}`,
+    description: `The latest from ${p.location.name} on ${site}.`,
+    image: p.location.icon?.startsWith('http') ? p.location.icon : null,
+    largeImage: false,
+    canonicalHandle: p.location.slug,
+    canonicalSuffix: '/news',
+  };
 }
 
 interface LocationPayload {
@@ -104,11 +140,11 @@ function playerCard(p: { handle: string; avatar_path: string | null }, site: str
   };
 }
 
-async function rpc(supabaseUrl: string, anonKey: string, fn: string, handle: string): Promise<unknown> {
+async function rpc(supabaseUrl: string, anonKey: string, fn: string, handle: string, extra: Record<string, unknown> = {}): Promise<unknown> {
   const res = await fetch(`${supabaseUrl}/rest/v1/rpc/${fn}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: anonKey, Authorization: `Bearer ${anonKey}` },
-    body: JSON.stringify({ p_handle: handle }),
+    body: JSON.stringify({ p_handle: handle, ...extra }),
   });
   return res.ok ? res.json() : null;
 }
@@ -121,6 +157,8 @@ export async function profileOgHandler(req: Request, site: string): Promise<Resp
   const url    = new URL(req.url);
   const origin = `${url.protocol}//${url.host}`;
   const handle = (url.searchParams.get('handle') ?? '').replace(/^@/, '').trim();
+  const postSlug = (url.searchParams.get('post') ?? '').trim();
+  const isNews = url.searchParams.has('news');
 
   // The page itself, as the build wrote it. A real file, so this can't loop.
   const shell = await (await fetch(`${origin}/index.html`)).text();
@@ -141,6 +179,17 @@ export async function profileOgHandler(req: Request, site: string): Promise<Resp
       return passthrough();
     }
 
+    // A news address: one post, or the index. Only a published post on a
+    // visible profile comes back, so a draft or a private club gets the shell.
+    if (postSlug || isNews) {
+      if (postSlug.length > 100) return passthrough();
+      const found = postSlug
+        ? await rpc(supabaseUrl, anonKey, 'get_location_post', handle, { p_slug: postSlug }) as PostPayload | null
+        : await rpc(supabaseUrl, anonKey, 'get_location_posts', handle, { p_limit: 1 }) as { location: PostPayload['location']; total: number } | null;
+      if (!found?.location) return passthrough();
+      return respond(postSlug ? postCard(found as PostPayload) : newsCard(found as { location: PostPayload['location']; total: number }, site));
+    }
+
     // Both at once, as the page does. A player would win, though the database
     // keeps the two namespaces from ever overlapping.
     const [player, place] = await Promise.all([
@@ -152,11 +201,17 @@ export async function profileOgHandler(req: Request, site: string): Promise<Resp
       : place?.location ? locationCard(place, site)
       : null;
     if (!card) return passthrough();
+    return respond(card);
+  } catch (error) {
+    console.error('profile-og: falling back to the plain shell:', error);
+    return passthrough();
+  }
 
+  function respond(card: Card): Response {
     const description = truncate(card.description, DESCRIPTION_LIMIT);
-    const canonical = `${origin}/@${encodeURIComponent(card.canonicalHandle)}`;
+    const canonical = `${origin}/@${encodeURIComponent(card.canonicalHandle)}${card.canonicalSuffix ?? ''}`;
     const tags = [
-      `<meta property="og:type" content="profile" />`,
+      `<meta property="og:type" content="${card.type ?? 'profile'}" />`,
       `<meta property="og:site_name" content="${esc(site)}" />`,
       `<meta property="og:title" content="${esc(card.title)}" />`,
       `<meta property="og:url" content="${esc(canonical)}" />`,
@@ -180,8 +235,5 @@ export async function profileOgHandler(req: Request, site: string): Promise<Resp
         'Cache-Control': `public, s-maxage=${CACHE_SECONDS}, stale-while-revalidate=${STALE_SECONDS}`,
       },
     });
-  } catch (error) {
-    console.error('profile-og: falling back to the plain shell:', error);
-    return passthrough();
   }
 }

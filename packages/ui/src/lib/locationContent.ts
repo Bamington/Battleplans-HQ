@@ -1,0 +1,184 @@
+/**
+ * locationContent.ts — what a store or club writes for its profile.
+ *
+ * One table, `location_content`, holds news posts (kind 'post') and — when the
+ * Page Manager lands — free-standing pages (kind 'page'). Everything here
+ * takes a `kind`, so pages reuse it unchanged.
+ *
+ * Reads go through get_location_posts / get_location_post, which answer
+ * exactly when the location's profile is visible to the caller. Writes go
+ * through save_location_content / delete_location_content, the only way into
+ * the table: the slug is made there and never changes, because it is the
+ * address people shared.
+ *
+ * Functions here THROW the Supabase error as-is. Callers show it with
+ * friendlyError(), which passes the database's own plain sentences through.
+ */
+
+import { supabase } from './supabase';
+
+export type LocationContentKind = 'post' | 'page';
+
+/** The most a post or page may hold. The database checks the same number. */
+export const CONTENT_MAX_WORDS = 5000;
+export const CONTENT_TITLE_MAX = 120;
+
+/** One item as a list shows it. `excerpt` is the start of the markdown body. */
+export interface LocationContentSummary {
+  id: string;
+  slug: string;
+  kind: LocationContentKind;
+  title: string;
+  excerpt: string;
+  cover_url: string | null;
+  /** Width ÷ height, so the page can hold the space before the image loads. */
+  cover_aspect: number | null;
+  published: boolean;
+  published_at: string | null;
+}
+
+/** One item in full. */
+export interface LocationContentItem extends LocationContentSummary {
+  body: string;
+  updated_at?: string;
+}
+
+/** get_location_posts(handle), as returned. */
+export interface LocationPostsPayload {
+  location: { id: string; slug: string; name: string; kind: 'venue' | 'club'; icon: string | null };
+  total: number;
+  items: LocationContentSummary[];
+}
+
+/** get_location_post(handle, slug), as returned. */
+export interface LocationPostPayload {
+  location: { id: string; slug: string; name: string; kind: 'venue' | 'club'; icon: string | null };
+  viewer: { can_manage: boolean };
+  post: LocationContentItem;
+}
+
+export interface LocationContentDraft {
+  title: string;
+  body: string;
+  cover_url: string | null;
+  cover_aspect: number | null;
+  published: boolean;
+  /** YYYY-MM-DD, or '' to let publishing stamp today. */
+  published_on: string;
+}
+
+const COVER_BUCKET = 'location-icons';
+
+/** The public news index and post addresses, under the location's profile. */
+export const locationNewsPath = (handle: string) => `/@${handle}/news`;
+export const locationPostPath = (handle: string, slug: string) => `/@${handle}/news/${slug}`;
+
+/**
+ * Markdown to one run of plain text, for excerpts and previews. The same rules
+ * as the link-preview functions use, so a card and a share preview agree.
+ */
+export function markdownToPlain(md: string | null | undefined): string {
+  return (md ?? '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/`{1,3}[^`]*`{1,3}/g, '')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/^\s*\d+\.\s+/gm, '')
+    .replace(/[*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** A plain-text excerpt cut at a word, with an ellipsis when it was cut. */
+export function excerptOf(md: string | null | undefined, limit = 180): string {
+  const text = markdownToPlain(md);
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > limit * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
+/** '5 Dec 2026' in the reader's locale; '' for a draft with no date. */
+export function formatContentDate(iso: string | null | undefined): string {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** Published items for a profile, newest first. Null when the profile isn't visible. */
+export async function listLocationPosts(
+  handle: string,
+  opts: { kind?: LocationContentKind; limit?: number; offset?: number } = {},
+): Promise<LocationPostsPayload | null> {
+  const { data, error } = await supabase.rpc('get_location_posts', {
+    p_handle: handle, p_kind: opts.kind ?? 'post', p_limit: opts.limit ?? 20, p_offset: opts.offset ?? 0,
+  });
+  if (error) throw error;
+  return (data as LocationPostsPayload | null) ?? null;
+}
+
+/** One item with its location. Null when missing, unpublished, or not visible. */
+export async function getLocationPost(
+  handle: string, slug: string, kind: LocationContentKind = 'post',
+): Promise<LocationPostPayload | null> {
+  const { data, error } = await supabase.rpc('get_location_post', { p_handle: handle, p_slug: slug, p_kind: kind });
+  if (error) throw error;
+  return (data as LocationPostPayload | null) ?? null;
+}
+
+/** Everything a location has written of one kind, drafts included. Admins only (RLS). */
+export async function listLocationContentForAdmin(
+  locationId: string, kind: LocationContentKind = 'post',
+): Promise<LocationContentItem[]> {
+  const { data, error } = await supabase
+    .from('location_content')
+    .select('id, slug, kind, title, body, cover_url, cover_aspect, published, published_at, updated_at')
+    .eq('location_id', locationId)
+    .eq('kind', kind)
+    // Undated drafts first, then newest.
+    .order('published_at', { ascending: false, nullsFirst: true })
+    .order('updated_at', { ascending: false });
+  if (error) throw error;
+  return ((data ?? []) as Omit<LocationContentItem, 'excerpt'>[]).map(r => ({ ...r, excerpt: r.body.slice(0, 600) }));
+}
+
+/** Upload a cover into the location's own folder — the one place its admins may write. */
+export async function uploadLocationContentCover(locationId: string, blob: Blob): Promise<string> {
+  const path = `${locationId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { error } = await supabase.storage
+    .from(COVER_BUCKET)
+    .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  if (error) throw error;
+  return supabase.storage.from(COVER_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+/** Create (id null) or update. Returns the row's id and its permanent slug. */
+export async function saveLocationContent(
+  locationId: string,
+  id: string | null,
+  draft: LocationContentDraft,
+  kind: LocationContentKind = 'post',
+): Promise<{ id: string; slug: string; published: boolean }> {
+  const { data, error } = await supabase.rpc('save_location_content', {
+    p_location: locationId,
+    p_id: id,
+    p_content: {
+      kind,
+      title: draft.title.trim(),
+      body: draft.body,
+      cover_url: draft.cover_url ?? '',
+      cover_aspect: draft.cover_aspect,
+      published: draft.published,
+      // Midday, so the date reads the same in any time zone nearby.
+      published_at: draft.published_on ? `${draft.published_on}T12:00:00` : '',
+    },
+  });
+  if (error) throw error;
+  return data as { id: string; slug: string; published: boolean };
+}
+
+export async function deleteLocationContent(id: string): Promise<void> {
+  const { error } = await supabase.rpc('delete_location_content', { p_id: id });
+  if (error) throw error;
+}

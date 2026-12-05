@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useNavigate, matchPath } from 'react-router-dom';
-import { Navbar, DropdownItem, Pen2, MapPin, UsersGroupRounded, profilePath } from '@battleplans/ui';
+import { Navbar, DropdownItem, Pen2, MapPin, UsersGroupRounded, Notebook, profilePath, ManageLocationContent, locationPostPath } from '@battleplans/ui';
 import EditLocationProfileModal, { type EditableLocationProfile } from './EditLocationProfileModal';
 import type { Breadcrumb } from '@battleplans/ui';
 
@@ -38,8 +38,9 @@ type NavbarProps = Parameters<typeof Navbar>[0];
 interface AppNavbarProps extends Omit<NavbarProps, 'apps' | 'userMenuItems'> {
   /**
    * The venue or club picked in the "Viewing" selector, if any. Adds its
-   * profile to the user menu: View for anyone attached to it, Edit for its
-   * admins only (staff can't change venue settings anywhere else either).
+   * profile to the user menu: View for anyone attached to it; Edit and
+   * Manage News for its admins only (staff can't change venue settings
+   * anywhere else either).
    */
   venue?: (EditableLocationProfile & { role?: 'admin' | 'staff' }) | null;
   /** After the venue's profile is saved, so the page can refresh its copy. */
@@ -50,6 +51,7 @@ export default function AppNavbar({ venue, onVenueSaved, ...props }: AppNavbarPr
   const crumbs = useBreadcrumbs();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [managingNews, setManagingNews] = useState(false);
 
   // "Store" rather than "Venue" here: it's the word a shop owner uses for
   // their own business. A club is a club.
@@ -61,6 +63,11 @@ export default function AppNavbar({ venue, onVenueSaved, ...props }: AppNavbarPr
       {venue.role === 'admin' && (
         <DropdownItem icon={<Pen2 className="w-4 h-4 text-gray-400" />} onClick={() => setEditing(true)}>
           <span className="text-gray-200">Edit {noun} Profile</span>
+        </DropdownItem>
+      )}
+      {venue.role === 'admin' && (
+        <DropdownItem icon={<Notebook className="w-4 h-4 text-gray-400" />} onClick={() => setManagingNews(true)}>
+          <span className="text-gray-200">Manage News</span>
         </DropdownItem>
       )}
       {venue.slug && (
@@ -82,6 +89,14 @@ export default function AppNavbar({ venue, onVenueSaved, ...props }: AppNavbarPr
           onClose={() => setEditing(false)}
           location={venue}
           onSaved={onVenueSaved}
+        />
+      )}
+      {venue && venue.role === 'admin' && (
+        <ManageLocationContent
+          open={managingNews}
+          onClose={() => setManagingNews(false)}
+          location={{ id: venue.id, name: venue.name, slug: venue.slug }}
+          hrefFor={venue.slug ? slug => locationPostPath(venue.slug!, slug) : undefined}
         />
       )}
     </>

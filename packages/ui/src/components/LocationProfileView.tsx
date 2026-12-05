@@ -13,7 +13,7 @@
  *              (venues; opens in Google Maps), links
  *   actions  — Book a table (a venue with opening hours), else the first link
  *              as the main button; Manage (its admins)
- *   sections — About · Happening Now · Upcoming Events · Opening Hours (venue)
+ *   sections — About · News · Happening Now · Upcoming Events · Opening Hours (venue)
  *              / Club Nights (club) · Store/Club Stats · Past Events · House
  *              Rules (venue) / Code of Conduct (club) · Where We Play (club) /
  *              Clubs That Play Here (venue). Each is hidden when it has nothing
@@ -23,6 +23,11 @@
  * so each row names whichever of the two this page isn't: "at Guf Werribee" on
  * the club's page, "Run by Mini Myths" on the store's. A row also carries the
  * pack's format ("1500 points") and its event style as a tag.
+ *
+ * News is the location's own posts (lib/locationContent), newest first: the
+ * latest NEWS_PREVIEW as cards, and a link to the rest when there are more.
+ * The cards are LocationPostCard, exported because the news pages list posts
+ * the same way.
  *
  * An event that has started and not finished is Happening Now rather than
  * Upcoming — an eight-week painting challenge shouldn't read as "coming up"
@@ -46,6 +51,7 @@ import ExternalLink from '../icons/ExternalLink';
 import UsersGroupRounded from '../icons/UsersGroupRounded';
 import { GAME_ICONS } from '../lib/gameArt';
 import { EVENT_STYLES, eventStyleLabel } from '../lib/eventStyles';
+import { excerptOf, formatContentDate, type LocationContentSummary } from '../lib/locationContent';
 
 export type LocationProfileKind = 'venue' | 'club';
 
@@ -175,6 +181,15 @@ export interface LocationProfileViewProps {
   /** Manage this location. Shown only to its own staff, and only when given. */
   onManage?: () => void;
   /**
+   * The location's published news, newest first, with the total so the
+   * section can offer the rest. Omit (or pass none) and there is no News.
+   */
+  posts?: { total: number; items: LocationContentSummary[] } | null;
+  /** Where a post is read. Needed for News to show. */
+  postHref?: (slug: string) => string;
+  /** Where all of a location's news is listed — the "All news" link. */
+  newsHref?: string;
+  /**
    * Fetch every past event (get_location_past_events). `profile.past_events`
    * holds only the newest PAST_PAGE; "Show all" calls this for the rest. Omit
    * and the archive is whatever the profile came with.
@@ -184,6 +199,8 @@ export interface LocationProfileViewProps {
 
 const KIND_LABEL: Record<LocationProfileKind, string> = { venue: 'Venue', club: 'Club' };
 
+/** News posts shown on the profile before "All news". */
+const NEWS_PREVIEW = 3;
 /** Past events shown before "Show all". */
 const PAST_PREVIEW = 5;
 /** How many past events get_location_profile returns; that many means there may be more. */
@@ -324,6 +341,30 @@ const Empty = ({ children }: { children: React.ReactNode }) => (
 
 const PANEL = 'bg-neutral-800 border border-neutral-700 rounded-lg shadow-md';
 
+/**
+ * One news post in a list: cover thumbnail, title, date and the start of the
+ * body as plain text. The whole card is the link.
+ */
+export function LocationPostCard({ post, href }: { post: LocationContentSummary; href: string }) {
+  const excerpt = excerptOf(post.excerpt);
+  return (
+    <a href={href} className={`${PANEL} hover:border-neutral-500 flex flex-col sm:flex-row overflow-hidden`}>
+      {post.cover_url && (
+        <div className="sm:w-44 shrink-0 bg-neutral-700 aspect-video sm:aspect-auto">
+          <img src={post.cover_url} alt="" className="w-full h-full object-cover" />
+        </div>
+      )}
+      <div className="flex flex-col gap-1 p-[13px] min-w-0 flex-1">
+        <span className="font-heading text-lg text-white leading-6 line-clamp-2">{post.title}</span>
+        <span className="font-body text-xs text-neutral-400">
+          {post.published ? formatContentDate(post.published_at) : 'Draft'}
+        </span>
+        {excerpt && <span className="font-body text-sm text-neutral-200 leading-5 line-clamp-3">{excerpt}</span>}
+      </div>
+    </a>
+  );
+}
+
 /** An event, naming whichever of venue and host this page isn't. */
 function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href: string; past?: boolean }) {
   const icon = e.game?.slug ? GAME_ICONS[e.game.slug] : undefined;
@@ -381,7 +422,7 @@ function PlaceRow({ place, kind, href }: { place: LocationProfilePlace; kind: Lo
   );
 }
 
-export default function LocationProfileView({ profile, eventHref, placeHref, onBook, onBookDate, onManage, loadPastEvents }: LocationProfileViewProps) {
+export default function LocationProfileView({ profile, eventHref, placeHref, onBook, onBookDate, onManage, loadPastEvents, posts, postHref, newsHref }: LocationProfileViewProps) {
   const { location: loc, viewer, events } = profile;
   const [showAllPast, setShowAllPast] = useState(false);
   // undefined = not asked for yet; the full archive once "Show all" has loaded it.
@@ -564,6 +605,19 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
           <div className={`${PANEL} p-[13px]`}>
             <MarkdownBody className="text-sm leading-6 text-neutral-200">{content.about}</MarkdownBody>
           </div>
+        </Section>
+      )}
+
+      {postHref && posts && posts.items.length > 0 && (
+        <Section title="News">
+          <div className="flex flex-col gap-1.5">
+            {posts.items.slice(0, NEWS_PREVIEW).map(p => <LocationPostCard key={p.id} post={p} href={postHref(p.slug)} />)}
+          </div>
+          {newsHref && posts.total > NEWS_PREVIEW && (
+            <Button size="xs" variant="outline" color="secondary" className="self-start" href={newsHref}>
+              All news ({posts.total})
+            </Button>
+          )}
         </Section>
       )}
 

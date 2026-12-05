@@ -141,6 +141,35 @@ One Supabase database sits behind production **and** every preview deploy.
   `grant update (col) on public.user_profiles to authenticated;` or saves fail
   with a permission error rather than a validation one.
 
+## What a store or club writes: location content
+
+A store or club writes things for its `/@name` profile. News posts exist now;
+free-standing pages (the Page Manager) are next, and both are the SAME thing
+underneath — a title, a markdown body, an optional cover and a draft/published
+switch owned by one location.
+
+- **One table, `location_content`, with a `kind`** (`post` | `page`). Do not
+  add a second table for pages: add the kind's list and its addresses.
+- **The slug is made from the title on first save and never changes.** It is
+  the address people shared. Renaming a post keeps its link.
+- **There are no write policies.** `save_location_content` and
+  `delete_location_content` are the only way in; the table is readable only by
+  the location's admins (for the manager's list).
+- **Public reads follow the profile.** `get_location_posts` and
+  `get_location_post` answer exactly when `location_profile_viewable` does, so
+  a private or test club's news is as hidden as its page. A draft comes back
+  only to the location's admins — that is the preview.
+- **The pieces are `kind`-agnostic and shared** (`packages/ui`):
+  `lib/locationContent.ts`, `ManageLocationContent` (the admin's list),
+  `LocationContentEditor` (the form) and `LocationNewsPage` (the index and one
+  post). Pass `kind`, `title` and `noun` rather than forking them.
+- **Addresses:** `/@name/news` and `/@name/news/<slug>`, routed in every app
+  beside `/:profile` (BattlePack: `/:slug/news…`) and rewritten in every
+  `vercel.json` to `api/profile-og` for the link preview. A new address needs
+  both, in all of them.
+- **Admins reach it from BattlePlan's user menu** — Manage News, beside Edit
+  Store/Club Profile, while that location is selected.
+
 ## Error messages
 
 Nothing a user reads may mention a relation, a constraint, a column or a status
