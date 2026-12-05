@@ -1457,6 +1457,26 @@ const DEMO_POSTS: LocationContentItem[] = [
     cover_url: null, cover_aspect: null, published: false, published_at: null,
   },
 ];
+/** The same club's pages, in the order its admin put them. */
+const DEMO_PAGES: LocationContentItem[] = [
+  {
+    id: 'page-1', slug: 'hobby-standards', kind: 'page', title: 'Hobby Standards',
+    body: 'Every Mini Myths event asks for a **fully painted army**. Here is what that means.\n\n### The minimum\n\n- Three colours on every model\n- Bases finished: texture or paint, no bare plastic\n- Proxies agreed with the organiser before the day\n\nNot sure whether yours counts? [Ask us](https://example.com) — we would rather help than turn you away.',
+    excerpt: 'Every Mini Myths event asks for a **fully painted army**. Here is what that means.',
+    cover_url: null, cover_aspect: null, published: true, published_at: '2026-09-01T12:00:00',
+  },
+  {
+    id: 'page-2', slug: 'game-aids', kind: 'page', title: 'Game Aids',
+    body: 'Print these before your first event.\n\n- [Turn sequence cheat sheet](https://example.com/turn-sequence.pdf)\n- [Scoring card](https://example.com/scoring-card.pdf)\n- [Terrain rules summary](https://example.com/terrain.pdf)',
+    excerpt: 'Print these before your first event.',
+    cover_url: null, cover_aspect: null, published: true, published_at: '2026-09-02T12:00:00',
+  },
+  {
+    id: 'page-3', slug: 'committee', kind: 'page', title: 'Committee',
+    body: '', excerpt: '',
+    cover_url: null, cover_aspect: null, published: false, published_at: null,
+  },
+];
 const DEMO_NEWS_LOCATION = { id: 'loc-2', slug: 'mini-myths', name: 'Mini Myths', kind: 'club' as const, icon: null };
 
 /** A venue with nothing listed yet: the empty states. */
@@ -1492,7 +1512,7 @@ export const SHARED_GALLERY_NAV: GalleryNavItem[] = [
   { href: '#nav-friends-modals',       label: 'Friends Modals',       icon: <UserPlusRounded className="w-5 h-5" /> },
   { href: '#nav-profile-sections',     label: 'Profile Sections',     icon: <Star className="w-5 h-5" /> },
   { href: '#nav-location-profile',     label: 'Location Profile',     icon: <UsersGroupRounded className="w-5 h-5" /> },
-  { href: '#nav-location-news',        label: 'Location News',        icon: <Notebook className="w-5 h-5" /> },
+  { href: '#nav-location-news',        label: 'Location News & Pages',        icon: <Notebook className="w-5 h-5" /> },
   { href: '#nav-avatar-picker',        label: 'Avatar Picker',        icon: <UserCircle className="w-5 h-5" /> },
   { href: '#nav-editable-list-item',   label: 'Editable List Item',   icon: <ListCheck className="w-5 h-5" /> },
   { href: '#nav-panel-section',        label: 'Panel Section',        icon: <ListCheck className="w-5 h-5" /> },
@@ -1560,6 +1580,8 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
   // The News manager demo: an in-memory list, so New / Edit / Delete all work.
   const [newsOpen, setNewsOpen] = useState(false);
   const [demoPosts, setDemoPosts] = useState<LocationContentItem[]>(DEMO_POSTS);
+  const [pagesOpen, setPagesOpen] = useState(false);
+  const [demoPages, setDemoPages] = useState<LocationContentItem[]>(DEMO_PAGES);
   const [counterSuccess, setCounterSuccess] = useState(3);
   const [counterError,   setCounterError]   = useState(0);
   const [multiSelected,  setMultiSelected]  = useState<string[]>([]);
@@ -2314,6 +2336,8 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
             posts={{ total: 5, items: DEMO_POSTS.filter(p => p.published) }}
             postHref={slug => `#${slug}`}
             newsHref="#nav-location-news"
+            pages={DEMO_PAGES.filter(p => p.published)}
+            pageHref={slug => `#${slug}`}
             onBook={() => {}}
             onBookDate={() => {}}
             onManage={() => {}}
@@ -2340,18 +2364,53 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           Happening Now. Past Events shows five; Show all opens the archive grouped by
           year, with filters by game, year and style (on the real page it first loads the
           whole archive, since the profile carries only the newest 20). Where We Play /
-          Clubs That Play Here come last. News shows the latest three posts as cards
+          Clubs That Play Here come last. A location's own pages are a row of links
+          under the header, in its admin's order. News shows the latest three posts as cards
           (LocationPostCard), with All news when there are more. Clubs are private unless
           their admins switch the page public. Shown: a public venue with stats and clubs,
           a private test club seen by its admin, and a venue with nothing listed.
         </GalleryNote>
       </GallerySection>
 
-      <GallerySection id="nav-location-news" title="Location News — ManageLocationContent, LocationContentEditor, LocationNewsPage">
+      <GallerySection id="nav-location-news" title="Location News and Pages — ManageLocationContent, LocationContentEditor, LocationNewsPage">
         <div className="flex flex-wrap gap-3">
           <Button onClick={() => setNewsOpen(true)}>Open Manage News</Button>
-          <Button variant="outline" color="secondary" onClick={() => setDemoPosts(DEMO_POSTS)}>Reset the demo posts</Button>
+          <Button onClick={() => setPagesOpen(true)}>Open Manage Pages</Button>
+          <Button variant="outline" color="secondary" onClick={() => { setDemoPosts(DEMO_POSTS); setDemoPages(DEMO_PAGES); }}>Reset the demo</Button>
         </div>
+        <ManageLocationContent
+          open={pagesOpen}
+          onClose={() => setPagesOpen(false)}
+          location={{ id: 'loc-2', name: 'Mini Myths', slug: 'mini-myths' }}
+          kind="page"
+          title="Pages"
+          noun="page"
+          hrefFor={slug => `#${slug}`}
+          source={{
+            list: async () => demoPages,
+            remove: async id => { setDemoPages(ps => ps.filter(p => p.id !== id)); },
+            move: async (id, up) => {
+              setDemoPages(ps => {
+                const i = ps.findIndex(p => p.id === id);
+                const j = up ? i - 1 : i + 1;
+                if (i < 0 || j < 0 || j >= ps.length) return ps;
+                const next = [...ps];
+                [next[i], next[j]] = [next[j], next[i]];
+                return next;
+              });
+            },
+            save: async draft => {
+              const id = `page-${Date.now()}`;
+              const slug = draft.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'page';
+              setDemoPages(ps => [...ps, {
+                id, slug, kind: 'page', title: draft.title.trim(), body: draft.body, excerpt: draft.body.slice(0, 600),
+                cover_url: null, cover_aspect: null, published: draft.published,
+                published_at: draft.published ? new Date().toISOString() : null,
+              }]);
+              return { id, slug, published: draft.published };
+            },
+          }}
+        />
         <ManageLocationContent
           open={newsOpen}
           onClose={() => setNewsOpen(false)}
@@ -2379,8 +2438,14 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           count (5,000 at most), Published, and an optional date. Delete asks twice. A
           post's web address is made from its title on first save and never changes.
           The demo keeps its posts in memory, so saving here adds a new one rather than
-          editing in place. Both components take a kind and a noun, so the Page Manager
-          will reuse them for pages.
+          editing in place.
+        </GalleryNote>
+        <GalleryNote>
+          Manage Pages is the same two components with kind="page": the list is in the
+          order the admin chose, with Up and Down on each row, and the editor drops the
+          date. A page lives straight under the profile (/@name/hobby-standards) and is
+          linked from it by its title. The editor's Link button is how a page points at
+          a rules PDF or a sign-up form.
         </GalleryNote>
 
         <p className="font-body text-xs text-gray-400 dark:text-gray-500">The news index — /@name/news</p>
@@ -2395,8 +2460,13 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
         <div className="w-full max-w-3xl border border-neutral-800 rounded-lg overflow-hidden [&>div]:min-h-0">
           <LocationNewsPage appName="BattlePlan" data={{ post: { location: DEMO_NEWS_LOCATION, viewer: { can_manage: true }, post: DEMO_POSTS[2] } }} />
         </div>
+        <p className="font-body text-xs text-gray-400 dark:text-gray-500">A page — /@name/&lt;slug&gt;</p>
+        <div className="w-full max-w-3xl border border-neutral-800 rounded-lg overflow-hidden [&>div]:min-h-0">
+          <LocationNewsPage appName="BattlePlan" kind="page" data={{ post: { location: DEMO_NEWS_LOCATION, viewer: { can_manage: false }, post: DEMO_PAGES[1] } }} />
+        </div>
         <GalleryNote>
-          LocationNewsPage is both addresses: the index (newest first, Show more past
+          LocationNewsPage is all three addresses. A page (kind="page") reads like a
+          post without a date, and its way back is the profile. The news addresses: the index (newest first, Show more past
           twenty) and a single post (cover, title, the location and date, the body as
           markdown). Anyone who can see the profile can read its published posts; a
           draft is shown only to the location's admins, marked as one. A missing or

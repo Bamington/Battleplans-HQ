@@ -6,8 +6,9 @@
  * the post where readers see it, or deletes it (asked twice — a post's address
  * may already be out in the world).
  *
- * Like the editor it is `kind`-agnostic: pass kind="page" and the right words
- * and it manages pages instead.
+ * Pass kind="page" (with title and noun to match) and it manages pages
+ * instead: the same list, in the order the admin chose rather than by date,
+ * with Up and Down on each row to change it.
  *
  * The reads and writes can be replaced through `source`, which is how the
  * gallery shows it without a database.
@@ -30,9 +31,11 @@ import AddCircle from '../icons/AddCircle';
 import Pen2 from '../icons/Pen2';
 import ExternalLink from '../icons/ExternalLink';
 import TrashBinMinimalistic from '../icons/TrashBinMinimalistic';
+import AltArrowUp from '../icons/AltArrowUp';
+import AltArrowDown from '../icons/AltArrowDown';
 import { friendlyError } from '../lib/errors';
 import {
-  deleteLocationContent, excerptOf, formatContentDate, listLocationContentForAdmin,
+  deleteLocationContent, excerptOf, formatContentDate, listLocationContentForAdmin, moveLocationContent,
   type LocationContentItem, type LocationContentKind,
 } from '../lib/locationContent';
 
@@ -51,6 +54,8 @@ export interface ManageLocationContentProps {
   source?: {
     list: () => Promise<LocationContentItem[]>;
     remove: (id: string) => Promise<void>;
+    /** Pages only. Left out, the demo's rows can't be reordered. */
+    move?: (id: string, up: boolean) => Promise<void>;
     save: NonNullable<LocationContentEditorProps['save']>;
   };
 }
@@ -66,6 +71,9 @@ export default function ManageLocationContent({
   // The row whose Delete has been pressed once.
   const [confirm,  setConfirm]  = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // The row being moved, so its buttons can't be pressed twice.
+  const [moving,   setMoving]   = useState<string | null>(null);
+  const isPage = kind === 'page';
 
   // Callers rebuild `source` on every render. Reading it through a ref means
   // a reload always asks the CURRENT one, without its identity being a reason
@@ -104,6 +112,20 @@ export default function ManageLocationContent({
     }
   }
 
+  async function move(id: string, up: boolean) {
+    setMoving(id); setError(null);
+    try {
+      const src = sourceRef.current;
+      await (src ? src.move?.(id, up) : moveLocationContent(id, up));
+      if (src) await new Promise(r => setTimeout(r, 0));  // let a caller's own state settle
+      await load();
+    } catch (e) {
+      setError(friendlyError(e, `Couldn’t move that ${noun}. Please try again.`));
+    } finally {
+      setMoving(null);
+    }
+  }
+
   return (
     <>
       <Modal open={open && editing === undefined} onClose={onClose} className="max-w-2xl">
@@ -112,7 +134,9 @@ export default function ManageLocationContent({
             <div className="flex flex-col gap-1 min-w-0">
               <h1 className="font-heading text-white text-[19.8px] leading-7 tracking-[-0.5px]">{title}</h1>
               <p className="font-body text-base text-gray-300 leading-6">
-                What {location.name} has written for its page. Drafts are only visible here.
+                {isPage
+                  ? `Pages linked from ${location.name}’s profile, in this order. Drafts are only visible here.`
+                  : `What ${location.name} has written for its page. Drafts are only visible here.`}
               </p>
             </div>
             <Button size="sm" leftIcon={<AddCircle className="w-4 h-4" />} onClick={() => setEditing(null)} className="shrink-0">
@@ -126,11 +150,13 @@ export default function ManageLocationContent({
             <p className="py-8 text-center font-body text-sm text-gray-400">Loading…</p>
           ) : items.length === 0 ? (
             <p className="font-body text-sm text-gray-400 bg-gray-900 border border-gray-700 rounded-lg px-4 py-6 text-center">
-              Nothing yet. Write your first {noun} and it will appear on your page once it’s published.
+              {isPage
+                ? 'Nothing yet. Write your first page and it will be linked from your profile once it’s published.'
+                : `Nothing yet. Write your first ${noun} and it will appear on your page once it’s published.`}
             </p>
           ) : (
             <ul className="flex flex-col gap-2">
-              {items.map(item => (
+              {items.map((item, i) => (
                 <li key={item.id} className="flex flex-col gap-2 p-3 bg-gray-800/60 border border-gray-700 rounded-lg">
                   <div className="flex items-start gap-3">
                     <div className="flex flex-col flex-1 min-w-0 gap-0.5">
@@ -140,7 +166,7 @@ export default function ManageLocationContent({
                           ? <Badge color="success">Published</Badge>
                           : <Badge variant="outline" color="gray">Draft</Badge>}
                       </div>
-                      {item.published_at && (
+                      {!isPage && item.published_at && (
                         <span className="font-body text-xs text-gray-400">{formatContentDate(item.published_at)}</span>
                       )}
                       <span className="font-body text-sm text-gray-300 line-clamp-2">
@@ -156,6 +182,16 @@ export default function ManageLocationContent({
                       <Button size="xs" variant="outline" color="secondary" href={hrefFor(item.slug)} external rightIcon={<ExternalLink className="w-3.5 h-3.5" />}>
                         {item.published ? 'View' : 'Preview'}
                       </Button>
+                    )}
+                    {isPage && items.length > 1 && (
+                      <>
+                        <Button size="xs" variant="outline" color="secondary" aria-label={`Move ${item.title} up`} leftIcon={<AltArrowUp className="w-3.5 h-3.5" />} disabled={i === 0 || moving !== null} onClick={() => move(item.id, true)}>
+                          Up
+                        </Button>
+                        <Button size="xs" variant="outline" color="secondary" aria-label={`Move ${item.title} down`} leftIcon={<AltArrowDown className="w-3.5 h-3.5" />} disabled={i === items.length - 1 || moving !== null} onClick={() => move(item.id, false)}>
+                          Down
+                        </Button>
+                      </>
                     )}
                     <span className="flex-1" />
                     {confirm === item.id ? (

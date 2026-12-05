@@ -106,6 +106,8 @@ export default function App() {
             anything else home, and no pack slug can contain a slash. */}
         <Route path="/:slug/news" element={<LocationNewsPage appName="BattlePack" param="slug" />} />
         <Route path="/:slug/news/:post" element={<LocationNewsPage appName="BattlePack" param="slug" />} />
+        {/* One of a store or club's pages: /@name/<page>. */}
+        <Route path="/:slug/:page" element={<LocationNewsPage appName="BattlePack" param="slug" kind="page" />} />
       </Routes>
     </BrowserRouter>
   );

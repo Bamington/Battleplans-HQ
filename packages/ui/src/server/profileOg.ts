@@ -21,6 +21,8 @@
  *   news post    — /@name/news/<slug>: the post's title, the start of its body,
  *                  its cover (large) or the location's logo
  *   news index   — /@name/news: "News — <location>"
+ *   page         — /@name/<slug>: the page's title, the start of its body, its
+ *                  cover (large) or the location's logo
  *
  * Never breaks the page: every failure returns the untouched shell.
  *
@@ -81,15 +83,15 @@ interface PostPayload {
   post: { slug: string; title: string; body?: string; excerpt?: string; cover_url: string | null };
 }
 
-function postCard(p: PostPayload): Card {
+function postCard(p: PostPayload, isPage = false): Card {
   const logo = p.location.icon?.startsWith('http') ? p.location.icon : null;
   return {
     title: p.post.title,
-    description: plain(p.post.body ?? p.post.excerpt) || `News from ${p.location.name}.`,
+    description: plain(p.post.body ?? p.post.excerpt) || (isPage ? `From ${p.location.name}.` : `News from ${p.location.name}.`),
     image: p.post.cover_url || logo,
     largeImage: !!p.post.cover_url,
     canonicalHandle: p.location.slug,
-    canonicalSuffix: `/news/${encodeURIComponent(p.post.slug)}`,
+    canonicalSuffix: `${isPage ? '' : '/news'}/${encodeURIComponent(p.post.slug)}`,
     type: 'article',
   };
 }
@@ -159,6 +161,7 @@ export async function profileOgHandler(req: Request, site: string): Promise<Resp
   const handle = (url.searchParams.get('handle') ?? '').replace(/^@/, '').trim();
   const postSlug = (url.searchParams.get('post') ?? '').trim();
   const isNews = url.searchParams.has('news');
+  const pageSlug = (url.searchParams.get('page') ?? '').trim();
 
   // The page itself, as the build wrote it. A real file, so this can't loop.
   const shell = await (await fetch(`${origin}/index.html`)).text();
@@ -177,6 +180,15 @@ export async function profileOgHandler(req: Request, site: string): Promise<Resp
     if (!supabaseUrl || !anonKey) {
       console.error('profile-og: Supabase configuration missing');
       return passthrough();
+    }
+
+    // One of the location's pages. As with a post, only a published one on a
+    // visible profile comes back.
+    if (pageSlug && !postSlug && !isNews) {
+      if (pageSlug.length > 100) return passthrough();
+      const found = await rpc(supabaseUrl, anonKey, 'get_location_post', handle, { p_slug: pageSlug, p_kind: 'page' }) as PostPayload | null;
+      if (!found?.location) return passthrough();
+      return respond(postCard(found, true));
     }
 
     // A news address: one post, or the index. Only a published post on a

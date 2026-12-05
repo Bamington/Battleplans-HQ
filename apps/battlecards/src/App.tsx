@@ -130,6 +130,8 @@ function App() {
         {/* A store or club's news: the index, and one post. */}
         <Route path="/:profile/news" element={<LocationNewsPage appName="BattleCards" />} />
         <Route path="/:profile/news/:post" element={<LocationNewsPage appName="BattleCards" />} />
+        {/* One of its pages. Anything that isn't "@name" is sent home. */}
+        <Route path="/:profile/:page" element={<LocationNewsPage appName="BattleCards" kind="page" />} />
 
       </Routes>
     </BrowserRouter>

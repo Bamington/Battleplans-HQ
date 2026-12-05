@@ -233,8 +233,8 @@ export { avatarUrl, uploadAvatar } from './lib/avatars'
 export { PROFILE_ONBOARDING_FLOW } from './lib/welcomeFlows'
 export { friendlyError, GENERIC_ERROR } from './lib/errors'
 export {
-  CONTENT_MAX_WORDS, CONTENT_TITLE_MAX, locationNewsPath, locationPostPath, markdownToPlain, excerptOf, formatContentDate,
-  listLocationPosts, getLocationPost, listLocationContentForAdmin, saveLocationContent, deleteLocationContent,
+  CONTENT_MAX_WORDS, CONTENT_TITLE_MAX, locationNewsPath, locationPostPath, locationPagePath, markdownToPlain, excerptOf, formatContentDate,
+  listLocationPosts, getLocationPost, listLocationContentForAdmin, saveLocationContent, deleteLocationContent, moveLocationContent,
 } from './lib/locationContent'
 export type {
   LocationContentKind, LocationContentSummary, LocationContentItem, LocationContentDraft, LocationPostPayload, LocationPostsPayload,

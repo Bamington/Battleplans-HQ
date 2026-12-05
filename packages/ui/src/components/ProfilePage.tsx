@@ -25,7 +25,7 @@ import { useFriends } from '../hooks/useFriends';
 import { useCurrentApp } from '../lib/currentApp';
 import { ProfileView, profilePath, type FriendProfileState } from './FriendProfileModal';
 import LocationProfileView, { type LocationProfile, type LocationProfileEvent } from './LocationProfileView';
-import { listLocationPosts, locationNewsPath, locationPostPath, type LocationPostsPayload } from '../lib/locationContent';
+import { listLocationPosts, locationNewsPath, locationPagePath, locationPostPath, type LocationPostsPayload } from '../lib/locationContent';
 import ProfileSections from '../bench/ProfileSections';
 import Button from './Button';
 
@@ -97,6 +97,8 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
   // A location's latest news. Fetched beside the profile and never waited for:
   // the section simply appears, and a failure means no News rather than no page.
   const [posts, setPosts] = useState<LocationPostsPayload | null>(null);
+  // Its pages, the same way: links that appear when they arrive.
+  const [pages, setPages] = useState<LocationPostsPayload | null>(null);
   const app = useCurrentApp();
 
   useEffect(() => {
@@ -108,6 +110,10 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
     listLocationPosts(handle, { limit: 3 })
       .then(p => { if (!cancelled) setPosts(p); })
       .catch(() => { /* no News section */ });
+    setPages(null);
+    listLocationPosts(handle, { kind: 'page', limit: 50 })
+      .then(p => { if (!cancelled) setPages(p); })
+      .catch(() => { /* no page links */ });
     supabase.rpc('get_public_profile', { p_handle: handle })
       .then(({ data }) => { if (!cancelled) setProfile((data as PublicProfile | null) ?? null); });
     // An error (the function not deployed yet, say) reads as "no such place".
@@ -175,6 +181,8 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
             posts={posts}
             postHref={slug => locationPostPath(place.location.slug, slug)}
             newsHref={locationNewsPath(place.location.slug)}
+            pages={pages?.items}
+            pageHref={slug => locationPagePath(place.location.slug, slug)}
             loadPastEvents={async () => {
               const { data, error } = await supabase.rpc('get_location_past_events', { p_handle: place.location.slug });
               if (error) throw error;

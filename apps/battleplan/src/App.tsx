@@ -83,6 +83,8 @@ export default function App() {
         {/* A store or club's news: the index, and one post. */}
         <Route path="/:profile/news" element={<LocationNewsPage appName="BattlePlan" />} />
         <Route path="/:profile/news/:post" element={<LocationNewsPage appName="BattlePlan" />} />
+        {/* One of its pages. Anything that isn't "@name" is sent home. */}
+        <Route path="/:profile/:page" element={<LocationNewsPage appName="BattlePlan" kind="page" />} />
 
         {/* ── Protected routes — redirect unauthenticated users to /login,
                then gate on the user's platform access level ── */}

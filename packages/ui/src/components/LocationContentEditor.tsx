@@ -1,9 +1,9 @@
 /**
- * LocationContentEditor.tsx — write or edit one news post (or, later, a page).
+ * LocationContentEditor.tsx — write or edit one news post, or one page.
  *
  * A modal: title, cover image, markdown body, and whether it is published.
- * Opened from ManageLocationContent. It knows nothing about posts in
- * particular — `kind` and `noun` are passed in — so the Page Manager reuses it.
+ * Opened from ManageLocationContent, which passes `kind` and `noun`. A post
+ * also has a date; a page doesn't show one, so it isn't asked for.
  *
  * Nothing is written until Save. The cover is cropped locally and uploaded
  * only then, so an abandoned draft leaves nothing behind in storage.
@@ -98,6 +98,7 @@ export default function LocationContentEditor({
   const words = countWords(body);
   const tooLong = words > CONTENT_MAX_WORDS;
   const Noun = noun[0].toUpperCase() + noun.slice(1);
+  const isPage = kind === 'page';
 
   async function handleSave() {
     setError(null);
@@ -111,7 +112,7 @@ export default function LocationContentEditor({
     setSaving(true);
     try {
       const saved = save
-        ? await save({ title, body, published, published_on: publishedOn, cover })
+        ? await save({ title, body, published, published_on: isPage ? '' : publishedOn, cover })
         : await (async () => {
             let coverUrl    = item?.cover_url ?? null;
             let coverAspect = item?.cover_aspect ?? null;
@@ -122,7 +123,7 @@ export default function LocationContentEditor({
               coverUrl = null; coverAspect = null;
             }
             return saveLocationContent(locationId, item?.id ?? null, {
-              title, body, published, published_on: publishedOn, cover_url: coverUrl, cover_aspect: coverAspect,
+              title, body, published, published_on: isPage ? '' : publishedOn, cover_url: coverUrl, cover_aspect: coverAspect,
             }, kind);
           })();
       onSaved?.(saved);
@@ -159,14 +160,14 @@ export default function LocationContentEditor({
             currentUrl={item?.cover_url}
             currentAspect={item?.cover_aspect}
             minAspect={16 / 9}
-            hint="Optional. Shown at the top of the post and when it’s shared."
+            hint={`Optional. Shown at the top of the ${noun} and when it’s shared.`}
             onChange={setCover}
             disabled={saving}
           />
 
           <div className="flex flex-col gap-2">
             <p className="font-body text-sm font-medium text-white">{Noun}</p>
-            <RichTextEditor value={body} onChange={setBody} placeholder="What’s the news?" />
+            <RichTextEditor value={body} onChange={setBody} allowLinks placeholder={isPage ? 'What should this page say?' : 'What’s the news?'} />
             <p className={`font-body text-xs self-end ${tooLong ? 'text-red-400' : 'text-gray-400'}`}>
               {words.toLocaleString()}/{CONTENT_MAX_WORDS.toLocaleString()} words
             </p>
@@ -176,22 +177,26 @@ export default function LocationContentEditor({
             <div className="flex-1">
               <Checkbox
                 label="Published"
-                helperText={`Off, it’s a draft only your admins can see. On, it appears on your page.`}
+                helperText={isPage
+                  ? 'Off, it’s a draft only your admins can see. On, it’s linked from your profile.'
+                  : 'Off, it’s a draft only your admins can see. On, it appears on your page.'}
                 checked={published}
                 disabled={saving}
                 onChange={e => setPublished(e.target.checked)}
               />
             </div>
-            <div className="sm:w-48">
-              <Input
-                label="Date"
-                type="date"
-                value={publishedOn}
-                onChange={e => setPublishedOn(e.target.value)}
-                disabled={saving}
-                helperText="Leave blank for today."
-              />
-            </div>
+            {!isPage && (
+              <div className="sm:w-48">
+                <Input
+                  label="Date"
+                  type="date"
+                  value={publishedOn}
+                  onChange={e => setPublishedOn(e.target.value)}
+                  disabled={saving}
+                  helperText="Leave blank for today."
+                />
+              </div>
+            )}
           </div>
 
           {error && <p className="font-body text-sm text-red-400">{error}</p>}

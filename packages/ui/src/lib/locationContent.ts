@@ -1,9 +1,14 @@
 /**
  * locationContent.ts — what a store or club writes for its profile.
  *
- * One table, `location_content`, holds news posts (kind 'post') and — when the
- * Page Manager lands — free-standing pages (kind 'page'). Everything here
- * takes a `kind`, so pages reuse it unchanged.
+ * One table, `location_content`, holds news posts (kind 'post') and
+ * free-standing pages (kind 'page'). Everything here takes a `kind`.
+ *
+ * The two differ in three ways, none of them in the shape of the row:
+ *   - a post is dated and listed newest first; a page has an order its admin
+ *     chooses (moveLocationContent) and shows no date
+ *   - a post lives at /@name/news/<slug>; a page at /@name/<slug>
+ *   - posts are previewed on the profile as cards; pages as a row of links
  *
  * Reads go through get_location_posts / get_location_post, which answer
  * exactly when the location's profile is visible to the caller. Writes go
@@ -72,6 +77,12 @@ const COVER_BUCKET = 'location-icons';
 /** The public news index and post addresses, under the location's profile. */
 export const locationNewsPath = (handle: string) => `/@${handle}/news`;
 export const locationPostPath = (handle: string, slug: string) => `/@${handle}/news/${slug}`;
+/**
+ * A page's address: straight under the profile. The database keeps a page's
+ * slug clear of the other words that follow /@name/ ("news", and the ones we
+ * are likely to want), so this can never land on something else.
+ */
+export const locationPagePath = (handle: string, slug: string) => `/@${handle}/${slug}`;
 
 /**
  * Markdown to one run of plain text, for excerpts and previews. The same rules
@@ -131,14 +142,16 @@ export async function getLocationPost(
 export async function listLocationContentForAdmin(
   locationId: string, kind: LocationContentKind = 'post',
 ): Promise<LocationContentItem[]> {
-  const { data, error } = await supabase
+  const query = supabase
     .from('location_content')
     .select('id, slug, kind, title, body, cover_url, cover_aspect, published, published_at, updated_at')
     .eq('location_id', locationId)
-    .eq('kind', kind)
-    // Undated drafts first, then newest.
-    .order('published_at', { ascending: false, nullsFirst: true })
-    .order('updated_at', { ascending: false });
+    .eq('kind', kind);
+  const { data, error } = await (kind === 'page'
+    // Pages: the order their admin put them in.
+    ? query.order('sort_order', { ascending: true }).order('created_at', { ascending: true })
+    // Posts: undated drafts first, then newest.
+    : query.order('published_at', { ascending: false, nullsFirst: true }).order('updated_at', { ascending: false }));
   if (error) throw error;
   return ((data ?? []) as Omit<LocationContentItem, 'excerpt'>[]).map(r => ({ ...r, excerpt: r.body.slice(0, 600) }));
 }
@@ -176,6 +189,12 @@ export async function saveLocationContent(
   });
   if (error) throw error;
   return data as { id: string; slug: string; published: boolean };
+}
+
+/** Move one place up or down among its location's content of the same kind. */
+export async function moveLocationContent(id: string, up: boolean): Promise<void> {
+  const { error } = await supabase.rpc('move_location_content', { p_id: id, p_up: up });
+  if (error) throw error;
 }
 
 export async function deleteLocationContent(id: string): Promise<void> {

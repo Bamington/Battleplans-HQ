@@ -100,6 +100,8 @@ function Shell() {
         {/* A store or club's news: the index, and one post. */}
         <Route path="/:profile/news" element={<LocationNewsPage appName="BattlePlan HQ" />} />
         <Route path="/:profile/news/:post" element={<LocationNewsPage appName="BattlePlan HQ" />} />
+        {/* One of its pages. Anything that isn't "@name" is sent home. */}
+        <Route path="/:profile/:page" element={<LocationNewsPage appName="BattlePlan HQ" kind="page" />} />
 
         {/* ── The active app's screens ── */}
         {APP_ROUTES[slug]!()}

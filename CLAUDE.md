@@ -143,13 +143,16 @@ One Supabase database sits behind production **and** every preview deploy.
 
 ## What a store or club writes: location content
 
-A store or club writes things for its `/@name` profile. News posts exist now;
-free-standing pages (the Page Manager) are next, and both are the SAME thing
-underneath — a title, a markdown body, an optional cover and a draft/published
-switch owned by one location.
+A store or club writes things for its `/@name` profile: news posts, and
+free-standing pages (hobby standards, game aids, how to find us). Both are the
+SAME thing underneath — a title, a markdown body, an optional cover and a
+draft/published switch owned by one location.
 
-- **One table, `location_content`, with a `kind`** (`post` | `page`). Do not
-  add a second table for pages: add the kind's list and its addresses.
+- **One table, `location_content`, with a `kind`** (`post` | `page`). A third
+  sort of writing is a third kind, not a second table.
+- **A post is dated; a page is ordered.** Posts list newest first. Pages list
+  by `sort_order`, which only `move_location_content` changes (Up and Down
+  in the manager), and show no date.
 - **The slug is made from the title on first save and never changes.** It is
   the address people shared. Renaming a post keeps its link.
 - **There are no write policies.** `save_location_content` and
@@ -163,12 +166,18 @@ switch owned by one location.
   `lib/locationContent.ts`, `ManageLocationContent` (the admin's list),
   `LocationContentEditor` (the form) and `LocationNewsPage` (the index and one
   post). Pass `kind`, `title` and `noun` rather than forking them.
-- **Addresses:** `/@name/news` and `/@name/news/<slug>`, routed in every app
-  beside `/:profile` (BattlePack: `/:slug/news…`) and rewritten in every
-  `vercel.json` to `api/profile-og` for the link preview. A new address needs
-  both, in all of them.
-- **Admins reach it from BattlePlan's user menu** — Manage News, beside Edit
-  Store/Club Profile, while that location is selected.
+- **Addresses:** `/@name/news`, `/@name/news/<slug>` and, for a page,
+  `/@name/<slug>`. All are routed in every app beside `/:profile`
+  (BattlePack: `/:slug/…`) and rewritten in every `vercel.json` to
+  `api/profile-og` for the link preview. A new address needs both, in all of
+  them.
+- **A page's slug shares `/@name/` with everything else we put there.**
+  `save_location_content` holds a `reserved` list (`news`, `events`,
+  `photos`…) that a page's slug steps around. Before adding a new address
+  under a profile, check the word is on that list — and if it isn't, check no
+  page already has it.
+- **Admins reach it from BattlePlan's user menu** — Manage News and Manage
+  Pages, beside Edit Store/Club Profile, while that location is selected.
 
 ## Error messages
 

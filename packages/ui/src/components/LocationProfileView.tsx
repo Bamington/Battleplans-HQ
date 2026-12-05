@@ -29,6 +29,10 @@
  * The cards are LocationPostCard, exported because the news pages list posts
  * the same way.
  *
+ * Pages are the location's own free-standing pages (hobby standards, how to
+ * find us…), shown as a row of links under the header in the order its admin
+ * chose. They are the profile's menu, so they sit above everything else.
+ *
  * An event that has started and not finished is Happening Now rather than
  * Upcoming — an eight-week painting challenge shouldn't read as "coming up"
  * for eight weeks. The split is made here, on the viewer's own date.
@@ -189,6 +193,10 @@ export interface LocationProfileViewProps {
   postHref?: (slug: string) => string;
   /** Where all of a location's news is listed — the "All news" link. */
   newsHref?: string;
+  /** The location's published pages, in its admin's order. */
+  pages?: LocationContentSummary[] | null;
+  /** Where a page is read. Needed for the page links to show. */
+  pageHref?: (slug: string) => string;
   /**
    * Fetch every past event (get_location_past_events). `profile.past_events`
    * holds only the newest PAST_PAGE; "Show all" calls this for the rest. Omit
@@ -422,7 +430,7 @@ function PlaceRow({ place, kind, href }: { place: LocationProfilePlace; kind: Lo
   );
 }
 
-export default function LocationProfileView({ profile, eventHref, placeHref, onBook, onBookDate, onManage, loadPastEvents, posts, postHref, newsHref }: LocationProfileViewProps) {
+export default function LocationProfileView({ profile, eventHref, placeHref, onBook, onBookDate, onManage, loadPastEvents, posts, postHref, newsHref, pages, pageHref }: LocationProfileViewProps) {
   const { location: loc, viewer, events } = profile;
   const [showAllPast, setShowAllPast] = useState(false);
   // undefined = not asked for yet; the full archive once "Show all" has loaded it.
@@ -599,6 +607,14 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
         </div>
       </article>
       </div>
+
+      {pageHref && pages && pages.length > 0 && (
+        <nav aria-label="Pages" className="flex flex-wrap gap-2 -mt-3">
+          {pages.map(p => (
+            <Button key={p.id} size="sm" variant="outline" color="secondary" href={pageHref(p.slug)}>{p.title}</Button>
+          ))}
+        </nav>
+      )}
 
       {content?.about && (
         <Section title="About">

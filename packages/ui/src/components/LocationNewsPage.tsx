@@ -1,20 +1,24 @@
 /**
- * LocationNewsPage.tsx — a store or club's news, and one post of it.
+ * LocationNewsPage.tsx — a store or club's news, one post of it, or one page.
  *
- * Two addresses, one component, because they share a shell and a lookup:
+ * Three addresses, one component, because they share a shell and a lookup:
  *
  *   /@name/news          every published post, newest first
  *   /@name/news/<slug>   one post in full
+ *   /@name/<slug>        one page in full (kind="page")
+ *
+ * A page reads like a post with two differences: it shows no date, and its
+ * way back is the profile, since pages have no index of their own.
  *
  * Open to anyone who can see the location's profile; the database answers
  * null otherwise, and that reads here exactly like a post that doesn't exist.
  * An admin opening one of their own drafts sees it, marked as a draft — that
  * is the preview.
  *
- * Mounted by every app beside ProfilePage (`/:profile/news` and
- * `/:profile/news/:post`), so a post's link works wherever it is opened. Each
- * app's vercel.json sends both addresses to api/profile-og.ts for the link
- * preview.
+ * Mounted by every app beside ProfilePage (`/:profile/news`,
+ * `/:profile/news/:post` and `/:profile/:page`), so a link works wherever it
+ * is opened. Each app's vercel.json sends all three to api/profile-og.ts for
+ * the link preview.
  *
  * `data` replaces the lookups: the gallery passes it to show the page without
  * a database.
@@ -33,7 +37,7 @@ import { friendlyError } from '../lib/errors';
 import { profilePath } from './FriendProfileModal';
 import {
   formatContentDate, getLocationPost, listLocationPosts, locationNewsPath, locationPostPath,
-  type LocationPostPayload, type LocationPostsPayload,
+  type LocationContentKind, type LocationPostPayload, type LocationPostsPayload,
 } from '../lib/locationContent';
 
 export interface LocationNewsPageProps {
@@ -41,6 +45,8 @@ export interface LocationNewsPageProps {
   appName: string;
   /** The route param holding "@name". BattlePack's catch-all calls it `slug`. */
   param?: string;
+  /** 'post' (the default) for the news addresses; 'page' for /@name/<slug>. */
+  kind?: LocationContentKind;
   /** Supply the content instead of fetching it — for the gallery. */
   data?: { list?: LocationPostsPayload | null; post?: LocationPostPayload | null };
 }
@@ -61,12 +67,14 @@ function LocationMark({ location }: { location: { name: string; kind: 'venue' | 
   );
 }
 
-export default function LocationNewsPage({ appName, param = 'profile', data }: LocationNewsPageProps) {
+export default function LocationNewsPage({ appName, param = 'profile', kind = 'post', data }: LocationNewsPageProps) {
+  const isPage = kind === 'page';
+  const noun = isPage ? 'page' : 'post';
   const params = useParams();
   const segment = params[param] ?? '';
   // With `data` there may be no route at all (the gallery): the content says
   // which of the two pages this is, and whose.
-  const postSlug = params.post ?? data?.post?.post.slug ?? null;
+  const postSlug = params.post ?? params.page ?? data?.post?.post.slug ?? null;
   const isProfile = !!data || (segment.startsWith('@') && segment.length > 1);
   const handle = data ? (data.post?.location.slug ?? data.list?.location.slug ?? '') : segment.slice(1);
 
@@ -82,9 +90,9 @@ export default function LocationNewsPage({ appName, param = 'profile', data }: L
     setError(null);
     if (postSlug) {
       setPost(undefined);
-      getLocationPost(handle, postSlug)
+      getLocationPost(handle, postSlug, kind)
         .then(p => { if (!cancelled) setPost(p); })
-        .catch(e => { if (!cancelled) { setPost(null); setError(friendlyError(e, 'Couldn’t load that post. Please try again.')); } });
+        .catch(e => { if (!cancelled) { setPost(null); setError(friendlyError(e, `Couldn’t load that ${noun}. Please try again.`)); } });
     } else {
       setList(undefined);
       listLocationPosts(handle, { limit: PAGE_SIZE })
@@ -92,7 +100,7 @@ export default function LocationNewsPage({ appName, param = 'profile', data }: L
         .catch(e => { if (!cancelled) { setList(null); setError(friendlyError(e, 'Couldn’t load the news. Please try again.')); } });
     }
     return () => { cancelled = true; };
-  }, [data, isProfile, handle, postSlug]);
+  }, [data, isProfile, handle, postSlug, kind, noun]);
 
   const location = postSlug ? post?.location : list?.location;
 
@@ -140,18 +148,18 @@ export default function LocationNewsPage({ appName, param = 'profile', data }: L
           <p className="py-16 text-center font-body text-sm text-neutral-400">Loading…</p>
         ) : missing ? (
           <div className="py-16 text-center flex flex-col items-center gap-3">
-            <h1 className="font-heading text-2xl text-white">{postSlug ? 'We couldn’t find that post' : 'Nothing here'}</h1>
+            <h1 className="font-heading text-2xl text-white">{postSlug ? `We couldn’t find that ${noun}` : 'Nothing here'}</h1>
             <p className="font-body text-sm text-neutral-400 max-w-sm">
               {error ?? (postSlug ? 'It may have been removed, or the link has a typo.' : 'This page may be private, or the link has a typo.')}
             </p>
-            <Button size="sm" variant="outline" color="secondary" href={postSlug ? locationNewsPath(handle) : profilePath(handle)}>
-              {postSlug ? 'All news' : 'Back to the profile'}
+            <Button size="sm" variant="outline" color="secondary" href={postSlug && !isPage ? locationNewsPath(handle) : profilePath(handle)}>
+              {postSlug && !isPage ? 'All news' : 'Back to the profile'}
             </Button>
           </div>
         ) : postSlug && post ? (
           <article className="flex flex-col gap-6">
-            <Link to={locationNewsPath(post.location.slug)} className="inline-flex items-center gap-1.5 self-start font-body text-sm text-neutral-400 hover:text-white">
-              <ArrowLeft className="w-4 h-4" /> All news
+            <Link to={isPage ? profilePath(post.location.slug) : locationNewsPath(post.location.slug)} className="inline-flex items-center gap-1.5 self-start font-body text-sm text-neutral-400 hover:text-white">
+              <ArrowLeft className="w-4 h-4" /> {isPage ? post.location.name : 'All news'}
             </Link>
 
             {post.post.cover_url && (
@@ -167,7 +175,7 @@ export default function LocationNewsPage({ appName, param = 'profile', data }: L
                   <LocationMark location={post.location} />
                   {post.location.name}
                 </Link>
-                {post.post.published_at && <span>· {formatContentDate(post.post.published_at)}</span>}
+                {!isPage && post.post.published_at && <span>· {formatContentDate(post.post.published_at)}</span>}
                 {!post.post.published && <Badge variant="outline" color="warning">Draft — only your admins can see this</Badge>}
               </div>
             </div>
