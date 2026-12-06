@@ -256,11 +256,14 @@ It stands alone: a roster is useful for a tournament with no teams at all.
   headcount and places; a waitlisted person's choices are kept but count for
   nothing. The organiser's own add ignores the cap (capacity stops players,
   never the organiser), and `battlepack_set_waitlisted` moves anyone either
-  way. The waitlist moves up BY ITSELF — `battlepack_promote_waitlist` runs
-  from a trigger when someone going is deleted and when `player_cap`
-  changes — earliest `waitlisted_at` first, which is stamped afresh on a
-  move down so the person does not bounce straight back. Lowering the cap
-  demotes nobody. Nobody is told when they move up; the page says so next time.
+  way. The waitlist moves up BY ITSELF when someone going leaves —
+  `battlepack_promote_waitlist` runs from a delete trigger, earliest
+  `waitlisted_at` first, which is stamped afresh on a move down so the
+  person does not bounce straight back. A RAISED cap asks instead
+  (20261206100000): RosterPanel offers the people who would fit, in order,
+  and moves them only on a yes — the places may be for somebody who has not
+  signed up yet. Lowering the cap demotes nobody. Nobody is told when they
+  move up; the page says so next time.
 - **The public page and the editor draw the same "I'm going" row** —
   `signupRow()` in packBody.tsx. The public page passes `onPress` and gets
   a button; the editor passes nothing and gets the PREVIEW (a plain block

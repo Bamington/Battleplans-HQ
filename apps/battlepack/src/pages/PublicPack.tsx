@@ -419,6 +419,14 @@ export default function PublicPack() {
     divider: events.length > 0,
   });
 
+  // Once the day has passed the button goes, but the section it sat in
+  // stays — so say what happened rather than leave the heading bare.
+  const closedRow = takesSignups && isPast ? (
+    <p className="font-body text-sm text-gray-500">
+      {goingCount > 0 ? `${goingCount} ${goingCount === 1 ? 'person' : 'people'} went.` : 'Sign-ups have closed.'}
+    </p>
+  ) : null;
+
   /**
    * The reader's own boxes, one per round, at the top of Standings. Only for
    * somebody who is GOING: a waitlisted person's score would count for
@@ -662,7 +670,7 @@ export default function PublicPack() {
               category: c, pack, rows, segments, schedule, teams: data.teams,
               /* The Registration section gets the same button Key Info has,
                  so a reader who came to that section finds the door there. */
-              going: data.going, waiting: data.waiting, signup: goingRow || undefined,
+              going: data.going, waiting: data.waiting, signup: goingRow || closedRow || undefined,
               scores: data.scores, matches: data.matches,
               scoring: (scheme ? matchBox : scoreBox) || undefined,
             })}

@@ -13,7 +13,7 @@
  * could reach.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Avatar, Button, Callout, Input, PanelSection, Select, TrashBinMinimalistic, avatarUrl,
 } from '@battleplans/ui';
@@ -70,6 +70,14 @@ const RosterPanel = ({
   const [rosterBusy,  setRosterBusy]  = useState(false);
   const [rosterError, setRosterError] = useState<string | null>(null);
   const [rosterState, setRosterState] = useState<'idle' | 'saving' | 'error'>('idle');
+  /**
+   * The people a bigger cap could let in, asked about rather than moved:
+   * the organiser may have added seats for someone who has not signed up
+   * yet. Set when the cap rises while anybody is waiting, cleared on
+   * answer. The previous cap is kept so a rise can be told from a fall.
+   */
+  const [offer, setOffer] = useState<Participant[] | null>(null);
+  const lastCap = useRef<number | null>(pack.player_cap);
 
   useEffect(() => {
     let stale = false;
@@ -126,6 +134,29 @@ const RosterPanel = ({
       team_id:    who.team_id,
       ...patch,
     }));
+
+  // A raised cap opens places; the waitlist does not move up on its own
+  // for that (only a drop-out promotes, see the database), so offer it.
+  // As many as fit, in the order they would move up anyway.
+  useEffect(() => {
+    const was = lastCap.current;
+    const now = pack.player_cap;
+    lastCap.current = now;
+    if (was == null || now == null || now <= was) return;
+    const open = now - roster.filter(g => !g.waitlisted).length;
+    const next = roster.filter(g => g.waitlisted).slice(0, Math.max(0, open));
+    setOffer(next.length > 0 ? next : null);
+    // The roster is read when the cap changes, not watched: a later change
+    // to the list should not re-open an answered offer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pack.player_cap]);
+
+  const acceptOffer = (who: Participant[]) => {
+    setOffer(null);
+    return runRosterChange(async () => {
+      for (const g of who) await rosterOps.setWaitlisted(pack.id, g.user_id, false);
+    });
+  };
 
   /** Move somebody between going and the waitlist. Up ignores the cap. */
   const moveWaitlist = (who: Participant, waiting: boolean) =>
@@ -240,6 +271,27 @@ const RosterPanel = ({
       />
 
       <div className="flex flex-col gap-2">
+        {offer && offer.length > 0 && (
+          <Callout flavour="warning" leadingIcon={false}>
+            <div className="flex flex-col gap-2">
+              <span>
+                {offer.length === 1
+                  ? <>There is a place now. Move <strong>@{offer[0].handle}</strong> up from the waitlist?</>
+                  : <>There are {offer.length} places now. Move {offer.map((g, n) => (
+                      <span key={g.user_id}>{n > 0 ? (n === offer.length - 1 ? ' and ' : ', ') : ''}<strong>@{g.handle}</strong></span>
+                    ))} up from the waitlist?</>}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button size="sm" className="whitespace-nowrap" disabled={rosterBusy} onClick={() => void acceptOffer(offer)}>
+                  {offer.length === 1 ? 'Move them up' : `Move all ${offer.length} up`}
+                </Button>
+                <Button size="sm" variant="ghost" className="whitespace-nowrap" disabled={rosterBusy} onClick={() => setOffer(null)}>
+                  Leave them waiting
+                </Button>
+              </div>
+            </div>
+          </Callout>
+        )}
         {goingList.length > 0 && (
           <div className="flex flex-col gap-1.5">
             {goingList.map(renderRow)}

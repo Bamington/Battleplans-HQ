@@ -39,7 +39,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AltArrowDown, AltArrowUp, Avatar, Button, Callout, Checkbox, Input, PanelSection, Select, TrashBinMinimalistic,
+  AltArrowDown, AltArrowUp, Avatar, Button, Callout, Checkbox, Input, PanelSection, Select, Sheet, TrashBinMinimalistic,
   avatarUrl,
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
@@ -164,6 +164,8 @@ export default function PairingsForm({
   const [error,   setError]   = useState<string | null>(null);
   /** Game-point and table boxes, keyed match:field. Committed on blur. */
   const [drafts,  setDrafts]  = useState<Record<string, string>>({});
+  /** The match the bin was pressed on, awaiting a second press in the sheet. */
+  const [removing, setRemoving] = useState<Match | null>(null);
   /** The two seats of the match being added. */
   const [seatA,   setSeatA]   = useState('');
   const [seatB,   setSeatB]   = useState('');
@@ -395,7 +397,9 @@ export default function PairingsForm({
   const confirmAll = (list: Match[]) => run(async () => {
     for (const m of list) await ops.set(pack.id, inputFor(m, {}));
   });
-  const remove = (m: Match) => run(() => ops.remove(pack.id, m.id));
+  // Two presses, because one was too few: a match carries a reported or
+  // confirmed result, and the bin sits beside fields a thumb is aiming for.
+  const remove = (m: Match) => { setRemoving(null); return run(() => ops.remove(pack.id, m.id)); };
 
   const add = () => {
     if (!roundId || !seatA) return;
@@ -905,7 +909,7 @@ export default function PairingsForm({
                           color="danger"
                           aria-label="Remove this match"
                           disabled={busy}
-                          onClick={() => void remove(m)}
+                          onClick={() => setRemoving(m)}
                         >
                           <TrashBinMinimalistic className="w-4 h-4" />
                         </Button>
@@ -1052,6 +1056,37 @@ export default function PairingsForm({
           </>
         )}
       </PanelSection>
+
+      {/* ── Remove a match ──────────────────────────────────────────────
+          Named, so the organiser knows which one: on a phone the bins
+          are a column of identical icons. */}
+      <Sheet open={removing != null} onClose={() => setRemoving(null)} className="max-w-md"
+        footer={removing && (
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" className="flex-1" disabled={busy} onClick={() => setRemoving(null)}>Keep it</Button>
+            <Button color="danger" className="flex-1" disabled={busy} onClick={() => void remove(removing)}>Remove the match</Button>
+          </div>
+        )}
+      >
+        {removing && (
+          <div className="flex flex-col gap-3 p-5">
+            <h2 className="font-heading text-2xl leading-8 text-white">Remove this match?</h2>
+            <p className="font-body text-sm text-gray-300">
+              {rounds.find(r => r.id === roundOfMatch(removing))?.label ?? 'This round'}
+              {removing.table_label ? ` · ${removing.table_label}` : ''}
+              {' · '}<strong>@{handle(removing.player_a)}</strong>
+              {' vs '}{removing.player_b ? <strong>@{handle(removing.player_b)}</strong> : <em>Bye</em>}
+            </p>
+            <p className="font-body text-sm text-gray-400">
+              {removing.status === 'confirmed'
+                ? 'Its confirmed result comes off the standings with it.'
+                : removing.status === 'reported'
+                  ? 'The result a player reported goes with it.'
+                  : 'Both players go back to being unseated this round.'}
+            </p>
+          </div>
+        )}
+      </Sheet>
     </>
   );
 }

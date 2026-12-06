@@ -141,7 +141,7 @@ const RegistrationForm = ({
               inputMode="numeric"
               min={1}
               placeholder="No limit"
-              helperText="How many can be going. Once the places are taken, readers join a waitlist and move up automatically when someone drops out."
+              helperText="How many can be going. Once the places are taken, readers join a waitlist and move up automatically when someone drops out. Add places and you are asked about anyone waiting."
               value={capText}
               onChange={e => setCapText(e.target.value)}
               onBlur={commitCap}

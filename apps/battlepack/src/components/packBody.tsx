@@ -389,10 +389,13 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                 )}
                 {day.items.length === 0
                   ? <EmptySection hint="Nothing scheduled for this day yet." />
-                  : <ScheduleTable rows={day.items.map((s, i) => ({
+                  : <ScheduleTable rows={day.items.map((s, i, all) => ({
                       ordinal: s.ordinal,
                       kind: s.kind,
-                      label: s.label ?? SCHEDULE_FALLBACK[s.kind]?.label(s.ordinal) ?? 'Break',
+                      // An unnamed round is the nth ROUND of its day, as
+                      // scoringRounds counts it — the ordinal also counts the
+                      // breaks between, and starts at nought.
+                      label: s.label?.trim() || SCHEDULE_FALLBACK[s.kind]?.label(all.slice(0, i + 1).filter(x => x.kind === 'round').length) || 'Break',
                       time: timed[i] ? formatTimeRange(timed[i].startsAt, timed[i].endsAt) : `${s.duration_minutes} min`,
                       icon: SCHEDULE_FALLBACK[s.kind]?.icon ?? <ListCheck className="w-4 h-4" />,
                       // A row belongs to a day; clicking it opens THAT day,
@@ -651,7 +654,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
       return (
         <div className="flex flex-col gap-3">
           {blurb}
-          {args.signup ?? (
+          {args.signup ?? (args.editing ? (
             <div className="flex flex-col gap-1.5">
               <div className="rounded-xl overflow-hidden">
                 {signupRow({
@@ -665,7 +668,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                   : ''}
               </p>
             </div>
-          )}
+          ) : null)}
         </div>
       );
     }
