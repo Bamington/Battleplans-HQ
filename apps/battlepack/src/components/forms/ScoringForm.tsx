@@ -35,7 +35,7 @@ import {
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import { CATEGORY_BY_KEY } from '../../registry/categories';
-import { BUNDLED_RULESETS, SITE, boardUrl, defaultRuleset, listParticipants, listScores, scoringRounds, setScore } from '../../lib/packs';
+import { BUNDLED_RULESETS, SITE, boardUrl, defaultRuleset, listParticipants, listScores, playerLabel, scoringRounds, setScore } from '../../lib/packs';
 import type { Participant, Score } from '../../lib/packs';
 import PairingsForm, { RoundStrip } from './PairingsForm';
 import type { MatchOps } from './PairingsForm';
@@ -277,13 +277,13 @@ export default function ScoringForm({
                         initials={p.handle.slice(0, 2).toUpperCase()}
                         size="sm"
                       />
-                      <span className="flex-1 min-w-0 font-body text-sm text-gray-200 truncate">@{p.handle}</span>
+                      <span className="flex-1 min-w-0 font-body text-sm text-gray-200 truncate">{playerLabel(p)}</span>
                       {isReported && current && (
                         <Button
                           size="sm"
                           variant="ghost"
                           disabled={busy}
-                          aria-label={`Confirm ${current.points} for @${p.handle}`}
+                          aria-label={`Confirm ${current.points} for ${playerLabel(p)}`}
                           onClick={() => void confirm(current)}
                         >
                           Confirm
@@ -294,7 +294,7 @@ export default function ScoringForm({
                       <div className="w-20 shrink-0">
                       <Input
                         id={`score-${p.user_id}-${roundId}`}
-                        aria-label={`Points for @${p.handle}`}
+                        aria-label={`Points for ${playerLabel(p)}`}
                         size="sm"
                         type="number"
                         inputMode="decimal"

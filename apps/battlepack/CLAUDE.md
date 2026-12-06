@@ -293,6 +293,33 @@ It stands alone: a roster is useful for a tournament with no teams at all.
   only for somebody with nothing on the board (RosterPanel asks first when
   `played` says otherwise, and offers the drop instead). Nobody moves up
   off the waitlist for a drop; the cap-raise offer covers it.
+- **A WALK-IN is a participant whose key is not a user's id**
+  (20261206120000). `battlepack_guests` holds a name per event, and the
+  guest's id sits in `battlepack_participants.user_id` — the column keeps
+  its name; a trigger (`battlepack_participants_check_key`) says the key is
+  a user OR a guest of the same pack, in place of the four foreign keys to
+  `auth.users` that went. Scores and matches reference the participant
+  PAIR, so a walk-in is paired, scored, placed, waitlisted and dropped by
+  every existing function unchanged; the organiser does all of it, since
+  there is no session to do it from. Three editor-only doors:
+  `battlepack_add_guest` (straight in, going), `battlepack_rename_guest`,
+  and `battlepack_assign_guest`, which makes the walk-in a user — a MOVE
+  when the user is not on the roster, a MERGE when they are (played round
+  one as a walk-in, signed up at lunch), refused with a sentence when the
+  two rows have a result in the same round or played each other. Removing
+  a walk-in is still the one DELETE; a trigger deletes the guest row with
+  it, and a trigger on `user_profiles` does what the lost foreign key did
+  for a deleted account. Names: trimmed, 1–40 characters, unique per event
+  ignoring case, never an existing handle (the client keys standings by the
+  label) — otherwise the TO's business. Every reader coalesces
+  `user_profiles.handle` with `battlepack_guests.name`; the roster and the
+  opponent list carry a `guest` flag, `battlepack_by_slug` sends `guests`
+  (the labels that are names), and `playerLabel()` / `labelFor()` in
+  packs.ts are the ONE rule for writing a player: `@handle` for an
+  account, the bare name for a walk-in — the `@` is a promise of a profile.
+  A player may arrange a league match against a walk-in (Chris,
+  2026-12-06). Nothing is ever sent to a guest. See
+  [docs/guests-plan.md](docs/guests-plan.md).
 - **The public page and the editor draw the same "I'm going" row** —
   `signupRow()` in packBody.tsx. The public page passes `onPress` and gets
   a button; the editor passes nothing and gets the PREVIEW (a plain block

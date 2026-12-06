@@ -28,7 +28,7 @@ import { readFaq } from './forms/FaqSectionForm';
 import { readScheduleNotes } from './forms/RoundsBreaksForm';
 import { readTitledList } from './forms/TitledListForm';
 import {
-  bracketLabel, bracketStage, byTable, groupBySegment, outcomeLabel, schemeTiebreakers, scoringRounds, standings, teamStandings, TIEBREAKERS,
+  bracketLabel, bracketStage, byTable, groupBySegment, labelFor, outcomeLabel, schemeTiebreakers, scoringRounds, standings, teamStandings, TIEBREAKERS,
   tiebreakValue, timeSchedule,
 } from '../lib/packs';
 import type {
@@ -261,6 +261,12 @@ export interface CategoryBodyArgs {
    */
   dropped?: string[];
   /**
+   * Which labels are WALK-INS' names rather than handles — drawn without the
+   * `@`. The editor lists its roster's guests; the public read sends them
+   * beside the scores. See `labelFor`.
+   */
+  guests?: string[];
+  /**
    * The reader's own score boxes — or match boxes — on the public page.
    * Absent in the editor, where the Scoring form is where numbers are typed.
    */
@@ -318,6 +324,8 @@ export function segmentLabel(segment: ScheduleSegment, index: number): string {
 /** What one category contributes to the document. */
 export function categoryBody(args: CategoryBodyArgs): ReactNode {
   const { category: c, pack, rows, segments, schedule, editing } = args;
+  /** Walk-ins' names, so every player label below can leave off their `@`. */
+  const guestSet = new Set(args.guests ?? []);
   if (c.key === 'rounds-breaks') {
     const notes = readScheduleNotes(rows[c.key]?.content);
 
@@ -462,7 +470,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                   <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
                     {t.members.map(m => (
                       <li key={m.handle} className="font-body text-sm text-gray-300">
-                        @{m.handle}
+                        {labelFor(m.handle, guestSet)}
                         {m.faction && <span className="text-gray-500"> · {m.faction}</span>}
                       </li>
                     ))}
@@ -531,7 +539,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                   <li key={`${round.id}-${i}`} className="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 flex items-center gap-3 font-body text-sm">
                     <span className="w-16 shrink-0 text-xs text-gray-500 truncate">{m.table_label ?? ''}</span>
                     <span className="flex-1 min-w-0 flex items-center gap-2 text-gray-200">
-                      <span className="truncate">@{m.a}</span>
+                      <span className="truncate">{labelFor(m.a, guestSet)}</span>
                       {done && (
                         <span className="text-xs text-gray-400 shrink-0">
                           {outcomeLabel(scheme, m.outcome_a)}{vp && m.game_points_a != null ? ` · ${fmt(m.game_points_a)}` : ''}
@@ -542,7 +550,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                     <span className="flex-1 min-w-0 flex items-center gap-2 text-gray-200">
                       {m.b ? (
                         <>
-                          <span className="truncate">@{m.b}</span>
+                          <span className="truncate">{labelFor(m.b, guestSet)}</span>
                           {done && (
                             <span className="text-xs text-gray-400 shrink-0">
                               {outcomeLabel(scheme, m.outcome_b)}{vp && m.game_points_b != null ? ` · ${fmt(m.game_points_b)}` : ''}
@@ -589,7 +597,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                 <tr key={row.handle} className={`border-t border-gray-800${out ? ' text-gray-500' : ''}`}>
                   <td className="py-1.5 pr-3 text-gray-500">{out ? '–' : i + 1}</td>
                   <td className={`py-1.5 pr-3 whitespace-nowrap ${out ? 'text-gray-500' : 'text-gray-200'}`}>
-                    @{row.handle}
+                    {labelFor(row.handle, guestSet)}
                     {team && <span className="text-gray-500"> · {team}</span>}
                     {out && <span className="text-xs uppercase tracking-[1.2px] text-gray-600"> · Dropped</span>}
                   </td>

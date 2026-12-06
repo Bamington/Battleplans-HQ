@@ -35,7 +35,7 @@ import {
   bannerUrl, getPublicPack, rememberCalendarAdd,
   joinPack, leavePack, myParticipation, setMyChoice, setParticipantDropped,
   listScores, reportScore, scoringRounds,
-  listMatches, reportMatch, outcomeLabel, arrangeMatch, listOpponents,
+  listMatches, reportMatch, outcomeLabel, arrangeMatch, listOpponents, listGuestNames, playerLabel,
 } from '../lib/packs';
 import { packCalendarEvents } from '../lib/calendar';
 import type { Choice, Match, MyParticipation, Opponent, PublicPack as PublicPackData, Score } from '../lib/packs';
@@ -121,6 +121,8 @@ export default function PublicPack() {
   /** Every match on the event, so the arrange row can skip people already playing a round. */
   const [allMatches, setAllMatches] = useState<Match[]>([]);
   const [handles, setHandles] = useState<Record<string, string>>({});
+  /** Which of those ids are walk-ins, whose name is written without the `@`. */
+  const [guestIds, setGuestIds] = useState<Set<string>>(new Set());
   /**
    * Arranging a match, when the organiser lets players do that: who may be
    * played, and the round and opponent picked so far.
@@ -171,9 +173,15 @@ export default function PublicPack() {
     const own = me ? all.filter(m => m.player_a === me || m.player_b === me) : [];
     setMyMatches(own);
     const ids = [...new Set(own.flatMap(m => [m.player_a, m.player_b]).filter((x): x is string => !!x))];
-    if (ids.length === 0) { setHandles({}); return; }
+    if (ids.length === 0) { setHandles({}); setGuestIds(new Set()); return; }
     const { data: rows } = await supabase.from('public_profiles').select('id, handle').in('id', ids);
-    setHandles(Object.fromEntries((rows ?? []).map(r => [r.id as string, (r.handle as string) ?? '?'])));
+    const named: Record<string, string> = Object.fromEntries((rows ?? []).map(r => [r.id as string, (r.handle as string) ?? '?']));
+    // A walk-in opponent is not in public_profiles: their name is on the
+    // event, and a participant may read it (20261206130000).
+    const guests = ids.some(x => !(x in named)) ? await listGuestNames(id).catch(() => ({} as Record<string, string>)) : {};
+    for (const [gid, name] of Object.entries(guests)) if (!(gid in named)) named[gid] = name;
+    setHandles(named);
+    setGuestIds(new Set(Object.keys(guests)));
   }
 
   const going = mine != null;
@@ -571,7 +579,7 @@ export default function PublicPack() {
                   <span className="text-gray-300">{r.label}</span>
                   {m.table_label && <span className="text-gray-500">· {m.table_label}</span>}
                   <span className="text-gray-200">
-                    · {bye ? <span className="italic text-gray-400">Bye</span> : <>vs @{opp ? handles[opp] ?? '…' : '…'}</>}
+                    · {bye ? <span className="italic text-gray-400">Bye</span> : <>vs {opp && handles[opp] != null ? playerLabel({ handle: handles[opp], guest: guestIds.has(opp) }) : '…'}</>}
                   </span>
                 </div>
                 {!bye && (
@@ -668,7 +676,7 @@ export default function PublicPack() {
                 onChange={e => setArrangeOpp(e.target.value)}
                 options={[
                   { value: '', label: freeOpponents.length === 0 ? 'Nobody is free this round' : 'Opponent…' },
-                  ...freeOpponents.map(o => ({ value: o.user_id, label: `@${o.handle}` })),
+                  ...freeOpponents.map(o => ({ value: o.user_id, label: playerLabel(o) })),
                 ]}
               />
             </div>
@@ -701,7 +709,7 @@ export default function PublicPack() {
               /* The Registration section gets the same button Key Info has,
                  so a reader who came to that section finds the door there. */
               going: data.going, waiting: data.waiting, signup: goingRow || closedRow || undefined,
-              scores: data.scores, matches: data.matches, dropped: data.dropped,
+              scores: data.scores, matches: data.matches, dropped: data.dropped, guests: data.guests,
               scoring: (scheme ? matchBox : scoreBox) || undefined,
             })}
           </DocumentSection>

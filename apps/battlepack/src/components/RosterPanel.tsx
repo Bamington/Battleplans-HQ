@@ -11,6 +11,12 @@
  * person who said yes in the shop, which is why it takes a username rather
  * than a name — a roster of free text would be a list of strangers nobody
  * could reach.
+ *
+ * The exception is the WALK-IN (20261206120000): somebody with no account who
+ * turned up on the day, or a TO filling the odd seat. The organiser names
+ * them, they are paired and scored like anyone, and if they later sign up
+ * the organiser links the walk-in to that username and everything they did
+ * becomes that user's. Shown here with a Walk-in tag and no `@`.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -19,6 +25,7 @@ import {
 } from '@battleplans/ui';
 import {
   listParticipants, addParticipant, leavePack, setParticipantChoice, setParticipantWaitlisted, setParticipantDropped,
+  addGuest, renameGuest, assignGuest, playerLabel,
 } from '../lib/packs';
 import type { Choice, Faction, Pack, Participant, Team } from '../lib/packs';
 import { friendlyError } from '@battleplans/ui';
@@ -34,6 +41,16 @@ export interface RosterOps {
   setWaitlisted: (packId: string, userId: string, waiting: boolean) => Promise<void>;
   /** Mark somebody as dropped out — results stay, no more pairings, no place held — or put them back. */
   setDropped: (packId: string, userId: string, dropped: boolean) => Promise<void>;
+  /** Put a walk-in on the roster by name, going. Returns their key. */
+  addGuest:    (packId: string, name: string) => Promise<string>;
+  /** Change a walk-in's name. */
+  renameGuest: (packId: string, guestId: string, name: string) => Promise<void>;
+  /**
+   * The walk-in is this user: everything they did becomes the user's, and
+   * the walk-in is gone. Merges with the user's own row if they have one;
+   * refused with a sentence when the two clash in a round.
+   */
+  assignGuest: (packId: string, guestId: string, handle: string) => Promise<string>;
 }
 
 export const LIVE_ROSTER_OPS: RosterOps = {
@@ -46,6 +63,9 @@ export const LIVE_ROSTER_OPS: RosterOps = {
   setChoice: setParticipantChoice,
   setWaitlisted: setParticipantWaitlisted,
   setDropped: setParticipantDropped,
+  addGuest,
+  renameGuest,
+  assignGuest,
 };
 
 export interface RosterPanelProps {
@@ -87,8 +107,14 @@ const RosterPanel = ({
    */
   const [offer, setOffer] = useState<Participant[] | null>(null);
   const lastCap = useRef<number | null>(pack.player_cap);
-  /** The person a bin or a drop was pressed on, awaiting the second press in the sheet. */
-  const [confirm, setConfirm] = useState<{ who: Participant; action: 'drop' | 'remove' } | null>(null);
+  /**
+   * The person a bin, a drop, a rename or a link was pressed on, awaiting the
+   * second press in the sheet. Rename and link take a value, typed there.
+   */
+  const [confirm, setConfirm] = useState<{ who: Participant; action: 'drop' | 'remove' | 'rename' | 'link' } | null>(null);
+  const [sheetValue, setSheetValue] = useState('');
+  /** What the add field takes: a username, or a walk-in's name. */
+  const [addMode, setAddMode] = useState<'user' | 'guest'>('user');
 
   useEffect(() => {
     let stale = false;
@@ -126,9 +152,31 @@ const RosterPanel = ({
     const name = goer.trim();
     if (!name) return;
     return runRosterChange(async () => {
-      await rosterOps.add(pack.id, name);
+      if (addMode === 'guest') await rosterOps.addGuest(pack.id, name);
+      else await rosterOps.add(pack.id, name);
       setGoer('');
     });
+  };
+
+  /** Open the sheet on a walk-in with its field seeded: their name, or an empty username. */
+  const openGuestSheet = (who: Participant, action: 'rename' | 'link') => {
+    setSheetValue(action === 'rename' ? who.handle : '');
+    setConfirm({ who, action });
+  };
+
+  const renameWalkIn = (who: Participant) => {
+    const name = sheetValue.trim();
+    if (!name) return;
+    setConfirm(null);
+    return runRosterChange(() => rosterOps.renameGuest(pack.id, who.user_id, name));
+  };
+
+  /** The walk-in was a user all along: their rows become that user's. */
+  const linkWalkIn = (who: Participant) => {
+    const handle = sheetValue.trim();
+    if (!handle) return;
+    setConfirm(null);
+    return runRosterChange(async () => { await rosterOps.assignGuest(pack.id, who.user_id, handle); });
   };
 
   const removeGoer = (who: Participant) => {
@@ -215,19 +263,23 @@ const RosterPanel = ({
                     size="sm"
                   />
                   <span className="flex-1 min-w-0 font-body text-sm text-gray-200 truncate">
-                    @{g.handle}
+                    {playerLabel(g)}
                   </span>
-                  {/* Said so themselves, or was put down by an organiser. Shown
-                      because the two are worth telling apart when chasing a
-                      number: one of them has been asked and one has not. */}
-                  {g.added_by != null && (
+                  {/* A walk-in has no account: named by the organiser, so the
+                      "added" tag would say nothing. Otherwise: said so
+                      themselves, or was put down by an organiser. Shown because
+                      the two are worth telling apart when chasing a number: one
+                      of them has been asked and one has not. */}
+                  {g.guest ? (
+                    <span className="font-body text-xs text-gray-500 shrink-0">Walk-in</span>
+                  ) : g.added_by != null && (
                     <span className="font-body text-xs text-gray-500 shrink-0">added</span>
                   )}
                   <Button
                     size="sm"
                     variant="ghost"
                     color="danger"
-                    aria-label={`Remove @${g.handle}`}
+                    aria-label={`Remove ${playerLabel(g)}`}
                     disabled={rosterBusy}
                     onClick={() => pressBin(g)}
                   >
@@ -243,7 +295,7 @@ const RosterPanel = ({
                     {asksFaction && (
                       <Select
                         size="sm"
-                        aria-label={`Faction for @${g.handle}`}
+                        aria-label={`Faction for ${playerLabel(g)}`}
                         value={g.faction_id ?? ''}
                         disabled={rosterBusy}
                         onChange={e => void place(g, { faction_id: e.target.value || null })}
@@ -256,7 +308,7 @@ const RosterPanel = ({
                     {asksTeam && (
                       <Select
                         size="sm"
-                        aria-label={`Team for @${g.handle}`}
+                        aria-label={`Team for ${playerLabel(g)}`}
                         value={g.team_id ?? ''}
                         disabled={rosterBusy}
                         onChange={e => void place(g, { team_id: e.target.value || null })}
@@ -298,6 +350,29 @@ const RosterPanel = ({
                       {g.dropped_at ? 'Reinstate' : 'Mark as dropped'}
                     </button>
                   )}
+                  {/* A walk-in's own two: the name is the organiser's to fix,
+                      and the day they sign up, the link makes their results
+                      that user's. */}
+                  {g.guest && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={rosterBusy}
+                        onClick={() => openGuestSheet(g, 'rename')}
+                        className="font-body text-xs text-gray-400 hover:text-white underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
+                      >
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rosterBusy}
+                        onClick={() => openGuestSheet(g, 'link')}
+                        className="font-body text-xs text-gray-400 hover:text-white underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
+                      >
+                        Link to a username
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
   );
@@ -321,9 +396,9 @@ const RosterPanel = ({
             <div className="flex flex-col gap-2">
               <span>
                 {offer.length === 1
-                  ? <>There is a place now. Move <strong>@{offer[0].handle}</strong> up from the waitlist?</>
+                  ? <>There is a place now. Move <strong>{playerLabel(offer[0])}</strong> up from the waitlist?</>
                   : <>There are {offer.length} places now. Move {offer.map((g, n) => (
-                      <span key={g.user_id}>{n > 0 ? (n === offer.length - 1 ? ' and ' : ', ') : ''}<strong>@{g.handle}</strong></span>
+                      <span key={g.user_id}>{n > 0 ? (n === offer.length - 1 ? ' and ' : ', ') : ''}<strong>{playerLabel(g)}</strong></span>
                     ))} up from the waitlist?</>}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -373,8 +448,8 @@ const RosterPanel = ({
               // Explicit, because Input derives one from the LABEL when it is
               // not given an id, and another username field may share a panel.
               id="pack-participant-handle"
-              label={roster.length > 0 ? 'Add someone else coming' : 'Add someone coming'}
-              placeholder="@username"
+              label={addMode === 'guest' ? 'Add a walk-in' : roster.length > 0 ? 'Add someone else coming' : 'Add someone coming'}
+              placeholder={addMode === 'guest' ? 'Their name, as the room should see it' : '@username'}
               value={goer}
               disabled={rosterBusy}
               onChange={e => { setGoer(e.target.value); setRosterError(null); }}
@@ -384,6 +459,25 @@ const RosterPanel = ({
           <Button size="sm" disabled={rosterBusy || !goer.trim()} onClick={() => void signUp()}>
             Add
           </Button>
+        </div>
+
+        {/* The other kind of add. A walk-in has no account to resolve, so the
+            field takes a name instead; one field, two modes, because a panel
+            with two "add" fields is the hazard EventAdminsPanel already is. */}
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <button
+            type="button"
+            disabled={rosterBusy}
+            onClick={() => { setAddMode(m => (m === 'guest' ? 'user' : 'guest')); setRosterError(null); }}
+            className="font-body text-xs text-gray-400 hover:text-white underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
+          >
+            {addMode === 'guest' ? 'Add by username instead' : 'Add a walk-in instead'}
+          </button>
+          {addMode === 'guest' && (
+            <span className="font-body text-xs text-gray-500">
+              Somebody without an account. They show on the pairings and standings as typed, wherever readers can see them, and you can link them to a username later.
+            </span>
+          )}
         </div>
 
         {rosterError && (
@@ -405,33 +499,70 @@ const RosterPanel = ({
       </div>
 
       {/* ── The second press ──────────────────────────────────────────────
-          A drop, or a removal of somebody with results on the board. Both
-          say what stays and what goes before anything does. */}
+          A drop, or a removal of somebody with results on the board: both
+          say what stays and what goes before anything does. And a walk-in's
+          rename or link, which take a value typed here. */}
       <Sheet open={confirm != null} onClose={() => setConfirm(null)} className="max-w-md"
         footer={confirm && (
           <div className="flex items-center gap-2">
             <Button variant="ghost" className="flex-1" disabled={rosterBusy} onClick={() => setConfirm(null)}>
-              Keep them
+              {confirm.action === 'rename' || confirm.action === 'link' ? 'Cancel' : 'Keep them'}
             </Button>
             {confirm.action === 'remove' && (
               <Button variant="outline" disabled={rosterBusy} onClick={() => void setDropped(confirm.who, true)}>
                 Drop them instead
               </Button>
             )}
-            <Button
-              color="danger"
-              disabled={rosterBusy}
-              onClick={() => (confirm.action === 'drop' ? void setDropped(confirm.who, true) : void removeGoer(confirm.who))}
-            >
-              {confirm.action === 'drop' ? 'Mark as dropped' : 'Remove them'}
-            </Button>
+            {confirm.action === 'rename' ? (
+              <Button disabled={rosterBusy || !sheetValue.trim()} onClick={() => void renameWalkIn(confirm.who)}>
+                Save the name
+              </Button>
+            ) : confirm.action === 'link' ? (
+              <Button disabled={rosterBusy || !sheetValue.trim().replace(/^@/, '')} onClick={() => void linkWalkIn(confirm.who)}>
+                Link them
+              </Button>
+            ) : (
+              <Button
+                color="danger"
+                disabled={rosterBusy}
+                onClick={() => (confirm.action === 'drop' ? void setDropped(confirm.who, true) : void removeGoer(confirm.who))}
+              >
+                {confirm.action === 'drop' ? 'Mark as dropped' : 'Remove them'}
+              </Button>
+            )}
           </div>
         )}
       >
-        {confirm && (
+        {confirm && (confirm.action === 'rename' || confirm.action === 'link') && (
           <div className="flex flex-col gap-3 p-5">
             <h2 className="font-heading text-2xl leading-8 text-white">
-              {confirm.action === 'drop' ? `Mark @${confirm.who.handle} as dropped?` : `Remove @${confirm.who.handle}?`}
+              {confirm.action === 'rename' ? `Rename ${confirm.who.handle}` : `Link ${confirm.who.handle} to a username`}
+            </h2>
+            <p className="font-body text-sm text-gray-400">
+              {confirm.action === 'rename'
+                ? 'The new name shows everywhere the old one did, including the standings readers can see. It cannot be somebody\u2019s username.'
+                : 'Everything this walk-in did in this event \u2014 their matches, results, faction and team \u2014 becomes that user\u2019s, and the walk-in is gone. If the user is already on the roster the two are merged; if both have a result in the same round, this is refused and nothing changes.'}
+            </p>
+            <Input
+              id="pack-guest-sheet-value"
+              label={confirm.action === 'rename' ? 'Name' : 'Username'}
+              placeholder={confirm.action === 'rename' ? 'Their name' : '@username'}
+              value={sheetValue}
+              disabled={rosterBusy}
+              autoFocus
+              onChange={e => setSheetValue(e.target.value)}
+              onKeyDown={e => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                if (confirm.action === 'rename') void renameWalkIn(confirm.who); else void linkWalkIn(confirm.who);
+              }}
+            />
+          </div>
+        )}
+        {confirm && (confirm.action === 'drop' || confirm.action === 'remove') && (
+          <div className="flex flex-col gap-3 p-5">
+            <h2 className="font-heading text-2xl leading-8 text-white">
+              {confirm.action === 'drop' ? `Mark ${playerLabel(confirm.who)} as dropped?` : `Remove ${playerLabel(confirm.who)}?`}
             </h2>
             <p className="font-body text-sm text-gray-400">
               {confirm.action === 'drop'

@@ -720,6 +720,32 @@ export interface Participant {
    * not paired again and hold no place. Never set on a waitlisted row.
    */
   dropped_at: string | null;
+  /**
+   * A WALK-IN: somebody with no account, named by the organiser
+   * (20261206120000). `handle` then holds the name they were given and
+   * `user_id` is the guest's id, not a user's. Paired, scored, placed and
+   * dropped like anyone — by the organiser, since there is no session to do
+   * it from. Shown without the `@`, which is a promise of a profile.
+   */
+  guest: boolean;
+}
+
+/**
+ * How a player is written wherever players are listed: `@handle` for an
+ * account, the bare name for a walk-in. The one place that rule lives.
+ */
+export function playerLabel(p: { handle: string; guest?: boolean | null } | null | undefined): string {
+  if (!p) return '?';
+  return p.guest ? p.handle : `@${p.handle}`;
+}
+
+/**
+ * The same rule for a READER, who gets labels rather than rows: the public
+ * read says which labels are walk-ins (`PublicPack.guests`).
+ */
+export function labelFor(handle: string, guests?: ReadonlySet<string> | string[] | null): string {
+  const set = guests instanceof Set ? guests : new Set(guests ?? []);
+  return set.has(handle) ? handle : `@${handle}`;
 }
 
 /**
@@ -1349,7 +1375,10 @@ export async function setPairings(packId: string, roundId: string, pairs: Pairin
 /** Somebody a going participant may arrange a match against: the going roster minus themselves. */
 export interface Opponent {
   user_id: string;
+  /** The handle, or a walk-in's name. */
   handle: string;
+  /** A walk-in: write the handle without the `@`. */
+  guest: boolean;
 }
 
 /**
@@ -1595,6 +1624,54 @@ export async function addParticipant(packId: string, handle: string): Promise<vo
     target_handle: handle.trim().replace(/^@/, ''),
   });
   if (error) throw error;
+}
+
+// ── Walk-ins ─────────────────────────────────────────────────────────────────
+//
+// A player with no account, named by the organiser. One participant row whose
+// key is the guest's id, so every pairing and standing holds — see
+// 20261206120000. Editor only, all three.
+
+/**
+ * Put a walk-in on the roster, going. The name is trimmed, 1–40 characters,
+ * unique in the event ignoring case, and may not be somebody's username;
+ * the database says which in a sentence. Returns the guest's key.
+ */
+export async function addGuest(packId: string, name: string): Promise<string> {
+  const { data, error } = await supabase.rpc('battlepack_add_guest', { pack: packId, name: name.trim() });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Change a walk-in's name. The same rules as adding one. */
+export async function renameGuest(packId: string, guestId: string, name: string): Promise<void> {
+  const { error } = await supabase.rpc('battlepack_rename_guest', { pack: packId, guest: guestId, name: name.trim() });
+  if (error) throw error;
+}
+
+/**
+ * The walk-in turned out to be a user: everything they did becomes that
+ * user's. Not on the roster yet, their row is simply re-keyed; already on it,
+ * the two rows are MERGED — refused, with a sentence, when both have a
+ * result in the same round or they played each other. Returns the user's id.
+ */
+export async function assignGuest(packId: string, guestId: string, handle: string): Promise<string> {
+  const { data, error } = await supabase.rpc('battlepack_assign_guest', {
+    pack: packId, guest: guestId, target_handle: handle.trim().replace(/^@/, ''),
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+/**
+ * The walk-ins on an event, by id. Readable by the editors and by its
+ * participants, who already read every match on it — this is how the public
+ * page names a walk-in opponent from a match row. Empty for anyone else.
+ */
+export async function listGuestNames(packId: string): Promise<Record<string, string>> {
+  const { data, error } = await supabase.from('battlepack_guests').select('id, name').eq('pack_id', packId);
+  if (error) throw error;
+  return Object.fromEntries((data ?? []).map(g => [g.id as string, g.name as string]));
 }
 
 // ── Event admins ────────────────────────────────────────────────────────────
@@ -1853,6 +1930,12 @@ export interface PublicPack {
    * the organiser has `dropped_public` off.
    */
   dropped?: string[];
+  /**
+   * Which labels in `scores`, `matches`, `teams[].members` and `dropped` are
+   * WALK-INS' names rather than handles, so they are drawn without the `@`.
+   * Sent when either the standings or the teams are public. See `labelFor`.
+   */
+  guests?: string[];
 }
 
 /**

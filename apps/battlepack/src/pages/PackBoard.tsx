@@ -39,7 +39,7 @@ import type { ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
-  SITE, TIEBREAKERS, bracketLabel, bracketStage, byTable, getPublicPack, outcomeLabel, publicUrl,
+  SITE, TIEBREAKERS, bracketLabel, bracketStage, byTable, getPublicPack, labelFor, outcomeLabel, publicUrl,
   schemeTiebreakers, scoringRounds, standings, teamStandings, tiebreakValue,
 } from '../lib/packs';
 import type { PublicMatch, PublicPack, Scheme, ScoringRound, Standing, Tiebreaker } from '../lib/packs';
@@ -75,6 +75,8 @@ interface Board {
   screens: Screen[];
   scheme: Scheme | null;
   tiebreak: Tiebreaker | null;
+  /** Labels that are walk-ins' names, drawn without the `@`. */
+  guests: Set<string>;
 }
 
 /** Integers plain, decimals trimmed — the same shape packBody uses. */
@@ -164,7 +166,7 @@ function buildBoard(data: PublicPack, perScreen: number, pinView: View | null, p
       view: p.view, title: p.title, index: i, count, rows: p.rows.slice(i * per, (i + 1) * per),
     }));
   });
-  return { screens, scheme, tiebreak: scheme ? schemeTiebreakers(scheme)[0] ?? null : null };
+  return { screens, scheme, tiebreak: scheme ? schemeTiebreakers(scheme)[0] ?? null : null, guests: new Set(data.guests ?? []) };
 }
 
 export default function PackBoard() {
@@ -360,7 +362,7 @@ function Notice({ title, text }: { title?: string; text: string }) {
  * headings.
  */
 function Rows({ screen, board, fontPx, rowPx }: { screen: Screen; board: Board; fontPx: number; rowPx: number }) {
-  const { scheme, tiebreak } = board;
+  const { scheme, tiebreak, guests } = board;
   const vp = scheme?.game_points === 'vp';
   const small = Math.round(fontPx * 0.6);
   const tb = tiebreak ? TIEBREAKERS.find(x => x.key === tiebreak) ?? null : null;
@@ -396,13 +398,13 @@ function Rows({ screen, board, fontPx, rowPx }: { screen: Screen; board: Board; 
               <span className="text-gray-500 truncate">{m.table_label ?? ''}</span>
               <span className="min-w-0 flex items-baseline gap-[1vw] justify-end text-right">
                 {done && <span className="text-primary-400 shrink-0" style={{ fontSize: small }}>{result(m.outcome_a, m.game_points_a)}</span>}
-                <span className="truncate">@{m.a}</span>
+                <span className="truncate">{labelFor(m.a, guests)}</span>
               </span>
               <span className="text-gray-600" style={{ fontSize: small }}>vs</span>
               <span className="min-w-0 flex items-baseline gap-[1vw]">
                 {m.b ? (
                   <>
-                    <span className="truncate">@{m.b}</span>
+                    <span className="truncate">{labelFor(m.b, guests)}</span>
                     {done && <span className="text-primary-400 shrink-0" style={{ fontSize: small }}>{result(m.outcome_b, m.game_points_b)}</span>}
                   </>
                 ) : (
@@ -420,7 +422,7 @@ function Rows({ screen, board, fontPx, rowPx }: { screen: Screen; board: Board; 
                 style={{ gridTemplateColumns: standingCols }}>
               <span className="text-gray-500">{out ? '–' : rank}</span>
               <span className="min-w-0 flex items-baseline gap-[1vw]">
-                <span className="truncate">@{s.handle}</span>
+                <span className="truncate">{labelFor(s.handle, guests)}</span>
                 {team && <span className="text-gray-500 truncate" style={{ fontSize: small }}>{team}</span>}
                 {out && <span className="text-gray-600 uppercase tracking-[0.08em] shrink-0" style={{ fontSize: small }}>Dropped</span>}
               </span>

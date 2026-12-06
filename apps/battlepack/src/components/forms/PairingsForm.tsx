@@ -45,7 +45,7 @@ import {
 import type { CategoryFormProps } from '../../registry/categories';
 import {
   TIEBREAKERS, bracketLabel, bracketStage, byTable, defaultRuleset, deleteMatch, listMatches, listParticipants, outcomeLabel,
-  schemeOutcome, schemeTiebreakers, scoringRounds, setMatch, setPairings, standings, winningKeys,
+  playerLabel, schemeOutcome, schemeTiebreakers, scoringRounds, setMatch, setPairings, standings, winningKeys,
 } from '../../lib/packs';
 import type {
   Match, MatchInput, MatchLike, Participant, Scheme, SchemeOutcome, ScoringRound, Tiebreaker,
@@ -196,7 +196,8 @@ export default function PairingsForm({
   const byUser = useMemo(() => new Map(roster.map(p => [p.user_id, p])), [roster]);
   /** Dropped out: their played matches stay on the board, they are not paired again. */
   const droppedN = roster.filter(p => p.dropped_at && !p.waitlisted).length;
-  const handle = (id: string | null) => (id ? byUser.get(id)?.handle ?? '?' : null);
+  /** How a seat is written: `@handle`, or a walk-in's bare name. */
+  const handle = (id: string | null) => (id ? playerLabel(byUser.get(id)) : null);
 
   const here     = useMemo(
     () => matches.filter(m => roundOfMatch(m) === roundId).sort(byTable),
@@ -459,7 +460,7 @@ export default function PairingsForm({
     const result = pairRound(entrants(scheme), history, { seed: Math.floor(Math.random() * 2 ** 32), tables });
     const notes: string[] = [];
     if (result.rematches > 0) notes.push(result.rematches === 1 ? 'One rematch could not be avoided.' : `${result.rematches} rematches could not be avoided.`);
-    if (result.floats.length > 0) notes.push(result.floats.length === 1 ? `@${handle(result.floats[0])} plays down a group.` : `${result.floats.length} players play down a group.`);
+    if (result.floats.length > 0) notes.push(result.floats.length === 1 ? `${handle(result.floats[0])} plays down a group.` : `${result.floats.length} players play down a group.`);
     void run(async () => {
       await ops.pair(pack.id, roundId, result.pairings);
       setRollNote(notes.length > 0 ? notes.join(' ') : null);
@@ -529,7 +530,7 @@ export default function PairingsForm({
     void run(async () => {
       await ops.pair(pack.id, roundId, plan.pairings);
       setRollNote(plan.onSeeding.length > 0
-        ? `${plan.onSeeding.map(id => `@${handle(id)}`).join(', ')} through on seeding after a draw.`
+        ? `${plan.onSeeding.map(id => `${handle(id)}`).join(', ')} through on seeding after a draw.`
         : null);
     });
   };
@@ -787,7 +788,7 @@ export default function PairingsForm({
                   ) : (
                     <p className="font-body text-xs text-gray-500">
                       {!plan || plan.reason === 'decided'
-                        ? (plan?.champion ? `The bracket is decided — @${handle(plan.champion)} won it. Nobody is left to pair here.` : 'Nobody is in the bracket yet.')
+                        ? (plan?.champion ? `The bracket is decided — ${handle(plan.champion)} won it. Nobody is left to pair here.` : 'Nobody is in the bracket yet.')
                         : plan.reason === 'unplayed' ? `Confirm every match in ${before} first.`
                         : `${before} does not follow the bracket, so pair this round by hand.`}
                     </p>
@@ -874,9 +875,9 @@ export default function PairingsForm({
                   // A player put it on the board themselves: only possible when the
                   // pack allows it. Off, a match is the organiser's whichever seat they hold.
                   const arranged = pack.matches_arranged && m.created_by != null && (m.created_by === m.player_a || m.created_by === m.player_b);
-                  const status = isReported ? `Reported by @${handle(m.reported_by)}`
+                  const status = isReported ? `Reported by ${handle(m.reported_by)}`
                     : m.status === 'confirmed' ? 'Confirmed'
-                    : arranged ? `Arranged by @${handle(m.created_by)} — not played yet`
+                    : arranged ? `Arranged by ${handle(m.created_by)} — not played yet`
                     : 'Not played yet';
                   return (
                     <li key={m.id} className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 flex flex-col gap-2">
@@ -896,13 +897,13 @@ export default function PairingsForm({
                         </div>
                         <span className="flex-1 min-w-0 flex items-center gap-1.5 font-body text-sm text-gray-200">
                           <Avatar src={avatarUrl(a?.avatar_path ?? null) ?? undefined} alt={a?.handle ?? ''} initials={(a?.handle ?? '?').slice(0, 2).toUpperCase()} size="sm" />
-                          <span className="truncate">@{a?.handle ?? '?'}</span>
+                          <span className="truncate">{playerLabel(a)}</span>
                           {a?.dropped_at && <span className="text-xs text-gray-500 shrink-0">dropped</span>}
                           <span className="text-gray-500 shrink-0">vs</span>
                           {b ? (
                             <>
                               <Avatar src={avatarUrl(b.avatar_path) ?? undefined} alt={b.handle} initials={b.handle.slice(0, 2).toUpperCase()} size="sm" />
-                              <span className="truncate">@{b.handle}</span>
+                              <span className="truncate">{playerLabel(b)}</span>
                               {b.dropped_at && <span className="text-xs text-gray-500 shrink-0">dropped</span>}
                             </>
                           ) : (
@@ -932,7 +933,7 @@ export default function PairingsForm({
                               type="button"
                               disabled={busy}
                               aria-pressed={on}
-                              title={`@${a?.handle}: ${o.label}; @${b.handle}: ${outcomeLabel(scheme, o.opposite)}`}
+                              title={`${playerLabel(a)}: ${o.label}; ${playerLabel(b)}: ${outcomeLabel(scheme, o.opposite)}`}
                               onClick={() => decide(m, o.key)}
                               className={[
                                 'px-2.5 py-1 rounded-md font-body text-xs font-medium border transition-colors',
@@ -959,7 +960,7 @@ export default function PairingsForm({
                             <div className="w-14">
                               <Input
                                 id={`match-${m.id}-gpa`}
-                                aria-label={`Game points for @${a?.handle}`}
+                                aria-label={`Game points for ${playerLabel(a)}`}
                                 size="sm"
                                 type="number"
                                 inputMode="decimal"
@@ -978,7 +979,7 @@ export default function PairingsForm({
                                 <div className="w-14">
                                   <Input
                                     id={`match-${m.id}-gpb`}
-                                    aria-label={`Game points for @${b.handle}`}
+                                    aria-label={`Game points for ${playerLabel(b)}`}
                                     size="sm"
                                     type="number"
                                     inputMode="decimal"
@@ -1028,7 +1029,7 @@ export default function PairingsForm({
                       value={seatA}
                       disabled={busy}
                       onChange={e => { setSeatA(e.target.value); if (e.target.value === seatB) setSeatB(''); }}
-                      options={[{ value: '', label: 'Player…' }, ...free.map(p => ({ value: p.user_id, label: `@${p.handle}` }))]}
+                      options={[{ value: '', label: 'Player…' }, ...free.map(p => ({ value: p.user_id, label: playerLabel(p) }))]}
                     />
                   </div>
                   <span className="font-body text-xs text-gray-500">vs</span>
@@ -1041,7 +1042,7 @@ export default function PairingsForm({
                       onChange={e => setSeatB(e.target.value)}
                       options={[
                         { value: '', label: 'Player…' },
-                        ...free.filter(p => p.user_id !== seatA).map(p => ({ value: p.user_id, label: `@${p.handle}` })),
+                        ...free.filter(p => p.user_id !== seatA).map(p => ({ value: p.user_id, label: playerLabel(p) })),
                         { value: 'bye', label: 'Bye' },
                       ]}
                     />
@@ -1050,7 +1051,7 @@ export default function PairingsForm({
                 </div>
                 <p className="font-body text-xs text-gray-500">
                   {free.length === 1
-                    ? `@${free[0].handle} is not at a table yet.`
+                    ? `${playerLabel(free[0])} is not at a table yet.`
                     : `${free.length} of ${going.length} players are not at a table yet.`}
                 </p>
               </div>
@@ -1080,8 +1081,8 @@ export default function PairingsForm({
             <p className="font-body text-sm text-gray-300">
               {rounds.find(r => r.id === roundOfMatch(removing))?.label ?? 'This round'}
               {removing.table_label ? ` · ${removing.table_label}` : ''}
-              {' · '}<strong>@{handle(removing.player_a)}</strong>
-              {' vs '}{removing.player_b ? <strong>@{handle(removing.player_b)}</strong> : <em>Bye</em>}
+              {' · '}<strong>{handle(removing.player_a)}</strong>
+              {' vs '}{removing.player_b ? <strong>{handle(removing.player_b)}</strong> : <em>Bye</em>}
             </p>
             <p className="font-body text-sm text-gray-400">
               {removing.status === 'confirmed'

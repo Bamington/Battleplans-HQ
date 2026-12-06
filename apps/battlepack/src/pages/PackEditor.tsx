@@ -307,6 +307,8 @@ export default function PackEditor() {
 
   /** Who dropped out, by handle, for the standings to grey and list last. */
   const droppedHandles = useMemo(() => roster.filter(p => p.dropped_at).map(p => p.handle), [roster]);
+  /** The walk-ins, by the name they were given, so the document writes them without the `@`. */
+  const guestHandles = useMemo(() => roster.filter(p => p.guest).map(p => p.handle), [roster]);
 
   /**
    * Scores as the standings want them: by handle, with the team, and only
@@ -763,7 +765,7 @@ export default function PackEditor() {
    *  page at /:slug, so the organiser and the attendee see one document. */
   const bodyFor = (c: typeof categories[number]) =>
     categoryBody({
-      category: c, pack, rows, segments, schedule, teams, going, waiting, scores: scoreRows, matches: matchRows, dropped: droppedHandles,
+      category: c, pack, rows, segments, schedule, teams, going, waiting, scores: scoreRows, matches: matchRows, dropped: droppedHandles, guests: guestHandles,
       editing: {
         onSelectSegment: id => { setFocusSegment({ id }); selectCategory('rounds-breaks'); },
         onMoveSegment: (from, to) => { void moveSegmentChecked(from, to); },

@@ -1237,10 +1237,10 @@ const ScoringFormDemo = () => {
     { id: 't2', name: 'Forces of Evil', sort_order: 1, capacity: null, count: 1 },
   ];
   const roster: Participant[] = [
-    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: 't1', waitlisted: false, waitlisted_at: null, dropped_at: null },
-    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: 't2', waitlisted: false, waitlisted_at: null, dropped_at: null },
-    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: 't1', waitlisted: false, waitlisted_at: null, dropped_at: null },
-    { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z', dropped_at: null },
+    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: 't1', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: 't2', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: 't1', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z', dropped_at: null, guest: false },
   ];
   const [scores, setScores] = useState<Score[]>([
     { id: 's1', pack_id: 'demo', user_id: 'u2', segment_id: null, item_id: 'it-1', points: 14, status: 'confirmed', confirmed_at: '2026-06-13T12:00:00Z', match_id: null },
@@ -1363,20 +1363,23 @@ const PairingsFormDemo = () => {
     { id: 'it-4', pack_id: 'demo', segment_id: 'sg-1', ordinal: 4, kind: 'round', label: null, duration_minutes: 150 },
   ];
   const roster: Participant[] = [
-    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null },
-    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null },
-    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null },
-    { user_id: 'u5', handle: 'tablesmith',  avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: '2026-06-13T13:00:00Z' },
-    { user_id: 'u6', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z', dropped_at: null },
+    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u5', handle: 'tablesmith',  avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: '2026-06-13T13:00:00Z', guest: false },
+    { user_id: 'u6', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z', dropped_at: null, guest: false },
+    // A walk-in: no account, named by the organiser, written without the @.
+    { user_id: 'u7', handle: 'Dave W.',     avatar_path: null, joined_at: '2026-06-13T09:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: true },
   ];
   const [matches, setMatches] = useState<Match[]>([
     { id: 'm1', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '1', player_a: 'u2', player_b: 'u3', outcome_a: 'win', outcome_b: 'loss', game_points_a: 14, game_points_b: 9, status: 'confirmed', reported_by: null, confirmed_at: '2026-06-13T12:00:00Z', created_by: null },
     { id: 'm2', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '2', player_a: 'u4', player_b: 'u5', outcome_a: 'draw', outcome_b: 'draw', game_points_a: 11, game_points_b: 11, status: 'reported', reported_by: 'u4', confirmed_at: null, created_by: null },
     { id: 'm3', pack_id: 'demo', segment_id: null, item_id: 'it-3', table_label: '1', player_a: 'u2', player_b: 'u4', outcome_a: null, outcome_b: null, game_points_a: null, game_points_b: null, status: 'pending', reported_by: null, confirmed_at: null, created_by: 'u2' },
+    { id: 'm4', pack_id: 'demo', segment_id: null, item_id: 'it-3', table_label: '2', player_a: 'u3', player_b: 'u7', outcome_a: null, outcome_b: null, game_points_a: null, game_points_b: null, status: 'pending', reported_by: null, confirmed_at: null, created_by: null },
   ]);
   const matchesRef = useRef(matches);
   const putMatches = (next: Match[]) => { matchesRef.current = next; setMatches(next); };
-  const [nextId, setNextId] = useState(4);
+  const [nextId, setNextId] = useState(5);
 
   const ops: MatchOps = useMemo(() => ({
     roster: async () => roster,
@@ -1486,6 +1489,7 @@ const PairingsFormDemo = () => {
               category: scoringCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
               scores: scoreRows, matches: matchRows,
               dropped: ['tablesmith'],
+              guests: ['Dave W.'],
               editing: { onSelectSegment: () => {}, onMoveSegment: () => {} },
             })}
           </div>
@@ -1498,6 +1502,7 @@ const PairingsFormDemo = () => {
               scores: pack.scores_public ? scoreRows : [],
               matches: pack.scores_public ? readerRows : [],
               dropped: ['tablesmith'],
+              guests: ['Dave W.'],
             })}
           </div>
         </div>
@@ -1531,11 +1536,13 @@ const RegistrationFormDemo = () => {
   // Three going, one dropped and one waiting against a cap of three, so the
   // waitlist has something to show, "Move up" something to do, and the drop its undo.
   const [roster, setRoster] = useState<Participant[]>([
-    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null },
-    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null },
-    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null },
-    { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z', dropped_at: null },
-    { user_id: 'u6', handle: 'earlyleaver', avatar_path: null, joined_at: '2026-11-28T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: '2026-12-02T00:00:00Z' },
+    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z', dropped_at: null, guest: false },
+    { user_id: 'u6', handle: 'earlyleaver', avatar_path: null, joined_at: '2026-11-28T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: '2026-12-02T00:00:00Z', guest: false },
+    // A walk-in: the Walk-in tag, no @, and Rename / Link to a username in its row.
+    { user_id: 'u7', handle: 'Dave W.',     avatar_path: null, joined_at: '2026-12-02T09:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: true },
   ]);
   // In a ref as well as state: the panel writes and immediately re-reads, and
   // ops built in one render would otherwise close over that render's list.
@@ -1552,8 +1559,48 @@ const RegistrationFormDemo = () => {
       putRoster([...rosterRef.current, {
         user_id: `u-${name}`, handle: name, avatar_path: null,
         joined_at: new Date().toISOString(), added_by: 'u1',
-        faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null,
+        faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false,
       }]);
+    },
+    // A walk-in: the same rules the database keeps — a name, unique in the
+    // event ignoring case, not a username.
+    addGuest: async (_packId, name) => {
+      const n = name.trim().replace(/^@/, '');
+      if (!n) throw new Error('Give the walk-in a name.');
+      if (rosterRef.current.some(g => g.handle.toLowerCase() === n.toLowerCase())) {
+        throw new Error(rosterRef.current.find(g => g.handle.toLowerCase() === n.toLowerCase())!.guest
+          ? `There is already a walk-in called "${n}" in this event.`
+          : 'That is somebody\u2019s username. Add them by username instead.');
+      }
+      const id = `g-${n.toLowerCase()}`;
+      putRoster([...rosterRef.current, {
+        user_id: id, handle: n, avatar_path: null,
+        joined_at: new Date().toISOString(), added_by: 'u1',
+        faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: true,
+      }]);
+      return id;
+    },
+    renameGuest: async (_packId, guestId, name) => {
+      const n = name.trim();
+      if (!n) throw new Error('Give the walk-in a name.');
+      putRoster(rosterRef.current.map(g => (g.user_id === guestId ? { ...g, handle: n } : g)));
+    },
+    // Not on the roster: the row is re-keyed. On it: merged, the user's
+    // choices kept where set. Nothing here to clash in a round.
+    assignGuest: async (_packId, guestId, handle) => {
+      const h = handle.trim().replace(/^@/, '');
+      if (h.toLowerCase() === 'nobody') throw new Error('No user with that username.');
+      const guest = rosterRef.current.find(g => g.user_id === guestId);
+      if (!guest) throw new Error('That walk-in is not part of this event.');
+      const user = rosterRef.current.find(g => !g.guest && g.handle.toLowerCase() === h.toLowerCase());
+      if (user) {
+        putRoster(rosterRef.current.filter(g => g.user_id !== guestId).map(g => (g.user_id === user.user_id
+          ? { ...g, faction_id: g.faction_id ?? guest.faction_id, faction_name: g.faction_name ?? guest.faction_name, team_id: g.team_id ?? guest.team_id }
+          : g)));
+        return user.user_id;
+      }
+      putRoster(rosterRef.current.map(g => (g.user_id === guestId ? { ...g, user_id: `u-${h}`, handle: h, guest: false } : g)));
+      return `u-${h}`;
     },
     remove: async (_packId, userId) => {
       putRoster(rosterRef.current.filter(g => g.user_id !== userId));
