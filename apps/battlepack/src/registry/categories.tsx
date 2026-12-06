@@ -121,6 +121,12 @@ export interface CategoryContext {
    * copies when the table cannot be read, so the chips are never missing.
    */
   rulesets: Ruleset[];
+  /**
+   * Everyone with a match on the board, by user id. Optional: only the
+   * roster reads it, to say what removing or dropping somebody will do to
+   * the results. Absent in the gallery and anywhere else that has no board.
+   */
+  played?: Set<string>;
 }
 
 export interface CategoryFormProps extends CategoryContext {

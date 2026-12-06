@@ -264,6 +264,22 @@ It stands alone: a roster is useful for a tournament with no teams at all.
   and moves them only on a yes — the places may be for somebody who has not
   signed up yet. Lowering the cap demotes nobody. Nobody is told when they
   move up; the page says so next time.
+- **Dropping out is a flag, never a delete** (20261206110000).
+  `battlepack_participants.dropped_at` set means was going, has left: the
+  row and every result stay, so opponents’ records and tiebreakers hold;
+  they hold no place (every “going” count reads `not waitlisted and
+  dropped_at is null`), are never paired again, and sit greyed and unranked
+  at the bottom of the standings — for readers only while
+  `battlepacks.dropped_public` (default on, “Show dropped players” in
+  Scoring) is on. `battlepack_set_dropped` is the only writer: a player may
+  drop themselves, only an editor reinstates, a waitlisted person leaves
+  instead (check constraint). Dropping removes their matches in rounds
+  nobody has played yet and NEVER touches a round under way — a pending
+  match there is the organiser’s call. Deleting the row is still
+  `leavePack`, and still cascades scores AND matches; the client offers it
+  only for somebody with nothing on the board (RosterPanel asks first when
+  `played` says otherwise, and offers the drop instead). Nobody moves up
+  off the waitlist for a drop; the cap-raise offer covers it.
 - **The public page and the editor draw the same "I'm going" row** —
   `signupRow()` in packBody.tsx. The public page passes `onPress` and gets
   a button; the editor passes nothing and gets the PREVIEW (a plain block
@@ -490,6 +506,10 @@ section.
   A's side, game-point boxes, status, Confirm) and two Selects to add one.
   Clicking a chip CONFIRMS — there is no separate save. The public page's
   "Your matches" box mirrors it from the reader's side.
+- **“Arranged by @x” shows only when `matches_arranged` is on.** The
+  creator-is-a-seat test cannot tell an organiser playing in their own
+  event from a player, so with the switch off every match is the
+  organiser’s. Found in the 2026-12-06 dry run.
 
 ## The generators are pure functions; the database writes a round at once
 

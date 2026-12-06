@@ -41,7 +41,7 @@ interface SectionValue {
 }
 
 const RegistrationForm = ({
-  pack, rows, teams, factions, onChange, reload,
+  pack, rows, teams, factions, played, onChange, reload,
   save: saveFn = saveCategoryContent,
   rosterOps,
 }: CategoryFormProps & { save?: SaveSection; rosterOps?: RosterOps }) => {
@@ -166,6 +166,7 @@ const RegistrationForm = ({
           teams={teams}
           factions={factions}
           rosterOps={rosterOps}
+          played={played}
           /* Placing somebody changes a team's headcount, which the document
              shows — so the roster tells the editor and the editor re-reads. */
           onRosterChanged={() => { void reload(); }}

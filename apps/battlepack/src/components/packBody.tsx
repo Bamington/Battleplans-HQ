@@ -15,7 +15,7 @@
 
 import type { ReactNode } from 'react';
 import {
-  MarkdownBody, AltArrowDown, Calendar, CheckCircle, InfoCircle, ListCheck, MapPin, Pause, Play, Trophy,
+  MarkdownBody, AltArrowDown, Calendar, CheckCircle, InfoCircle, ListCheck, MapPin, MinusCircle, Pause, Play, Trophy,
   UserRounded,
   eventStyleLabel,
 } from '@battleplans/ui';
@@ -142,8 +142,8 @@ export function keyInfoRows(pack: Pack, venue?: LocationOption | null): KeyInfoR
 // ── The sign-up row ──────────────────────────────────────────────────────────
 
 export interface SignupRowProps {
-  /** The reader's own standing: not on the list, going, or on the waitlist. */
-  state: 'none' | 'going' | 'waitlisted';
+  /** The reader's own standing: not on the list, going, on the waitlist, or dropped out. */
+  state: 'none' | 'going' | 'waitlisted' | 'dropped';
   going: number;
   waiting: number;
   /** The pack's player cap. Null: no limit, and no waitlist. */
@@ -181,10 +181,12 @@ export function signupRow(p: SignupRowProps): ReactNode {
   const full  = isFull(p.going, p.cap);
   const label = p.state === 'going' ? "You're going"
     : p.state === 'waitlisted' ? "You're on the waitlist"
+    : p.state === 'dropped' ? 'You dropped out'
     : full ? 'Join the waitlist'
     : "I'm going";
   const icon = p.state === 'going' ? <CheckCircle className="w-4 h-4" />
     : p.state === 'waitlisted' ? <Pause className="w-4 h-4" />
+    : p.state === 'dropped' ? <MinusCircle className="w-4 h-4" />
     : <UserRounded className="w-4 h-4" />;
   // "12/20 going" when there is a cap, so a reader can see how close it is;
   // "12 people" when there is not. The waitlist is named only once it exists.
@@ -192,7 +194,7 @@ export function signupRow(p: SignupRowProps): ReactNode {
     ? `${p.going}/${p.cap} going`
     : p.going > 0 ? `${p.going} ${p.going === 1 ? 'person' : 'people'}` : '';
   const tail = [p.choice, count, p.waiting > 0 ? `${p.waiting} waiting` : ''].filter(Boolean).join(' · ');
-  const tone = p.state === 'waitlisted' ? 'text-amber-400' : 'text-primary-500';
+  const tone = p.state === 'waitlisted' ? 'text-amber-400' : p.state === 'dropped' ? 'text-gray-500' : 'text-primary-500';
   const className = `w-full flex items-center gap-2 bg-gray-900 px-4 py-3 text-left${
     p.onPress ? ' hover:bg-gray-800 transition-colors disabled:opacity-60' : ''
   }${p.divider ? ' border-b border-gray-800' : ''}`;
@@ -203,7 +205,7 @@ export function signupRow(p: SignupRowProps): ReactNode {
         {label}
         {tail && <span className="text-gray-400"> · {tail}</span>}
       </span>
-      {!p.onPress && (
+      {!p.onPress && p.state !== 'dropped' && (
         <span className="shrink-0 font-body text-xs uppercase tracking-[1.2px] text-gray-600">Preview</span>
       )}
     </>
@@ -252,6 +254,12 @@ export interface CategoryBodyArgs {
    * switch as the scores, results filled in only once confirmed.
    */
   matches?: MatchLike[];
+  /**
+   * Who dropped out, by handle. Their rows sit last and greyed in the
+   * standings — for the editor always, for a reader when the organiser has
+   * `dropped_public` on — and still count for everyone else's tiebreakers.
+   */
+  dropped?: string[];
   /**
    * The reader's own score boxes — or match boxes — on the public page.
    * Absent in the editor, where the Scoring form is where numbers are typed.
@@ -490,6 +498,13 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
     const record = (rec: Record<string, number> | undefined) =>
       scheme ? scheme.outcomes.map(o => rec?.[o.key] ?? 0).join('–') : '';
     const recordTitle = scheme ? scheme.outcomes.map(o => o.label).join(' – ') : '';
+    // Dropped players keep their rows (standings() never saw the flag, so
+    // their opponents' tiebreakers still count them) but rank nobody: the
+    // active rows keep their numbers, the dropped follow greyed.
+    const droppedSet = new Set(args.dropped ?? []);
+    const active  = rows.filter(r => !droppedSet.has(r.handle));
+    const dropped = editor || pack.dropped_public ? rows.filter(r => droppedSet.has(r.handle)) : [];
+    const shown   = [...active, ...dropped];
 
     if (rounds.length === 0) {
       return <EmptySection hint="Add rounds to the schedule to score them." />;
@@ -547,7 +562,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
       </div>
     );
 
-    const table = rows.length > 0 && (
+    const table = shown.length > 0 && (
       <div className="overflow-x-auto">
         <table className="w-full font-body text-sm tabular-nums">
           <thead>
@@ -567,14 +582,16 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, i) => {
+            {shown.map((row, i) => {
               const team = teamName(row.team_id);
+              const out  = droppedSet.has(row.handle);
               return (
-                <tr key={row.handle} className="border-t border-gray-800">
-                  <td className="py-1.5 pr-3 text-gray-500">{i + 1}</td>
-                  <td className="py-1.5 pr-3 text-gray-200 whitespace-nowrap">
+                <tr key={row.handle} className={`border-t border-gray-800${out ? ' text-gray-500' : ''}`}>
+                  <td className="py-1.5 pr-3 text-gray-500">{out ? '–' : i + 1}</td>
+                  <td className={`py-1.5 pr-3 whitespace-nowrap ${out ? 'text-gray-500' : 'text-gray-200'}`}>
                     @{row.handle}
                     {team && <span className="text-gray-500"> · {team}</span>}
+                    {out && <span className="text-xs uppercase tracking-[1.2px] text-gray-600"> · Dropped</span>}
                   </td>
                   {scheme && (
                     <td className="text-right py-1.5 px-2 text-gray-300 whitespace-nowrap" title={recordTitle}>{record(row.record)}</td>
@@ -592,7 +609,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                       </td>
                     );
                   })}
-                  <td className="text-right py-1.5 pl-2 text-white font-medium">{fmt(row.total)}</td>
+                  <td className={`text-right py-1.5 pl-2 font-medium ${out ? 'text-gray-500' : 'text-white'}`}>{fmt(row.total)}</td>
                   {tiebreaks.map(tb => (
                     <td key={tb.key} className="text-right py-1.5 pl-2 text-gray-400">{tbFmt(tb.key, tiebreakValue(row, tb.key))}</td>
                   ))}
@@ -604,7 +621,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
       </div>
     );
 
-    const teamTable = teams.length > 0 && rows.length > 0 && (
+    const teamTable = teams.length > 0 && shown.length > 0 && (
       <div className="flex flex-col gap-1.5">
         <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500">Team standings</p>
         <ul className="grid gap-2 sm:grid-cols-2">

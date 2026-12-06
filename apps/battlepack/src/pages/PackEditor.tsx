@@ -254,7 +254,7 @@ export default function PackEditor() {
         if (cancelled) return;
         if (!p) { setError('That pack does not exist, or you cannot open it.'); return; }
         setPack(p); setRows(r); setSchedule(s); setGames(g); setVenues(l); setSegments(sg); setTeams(t);
-        setGoing(pt.filter(x => !x.waitlisted).length);
+        setGoing(pt.filter(x => !x.waitlisted && !x.dropped_at).length);
         setWaiting(pt.filter(x => x.waitlisted).length);
         setRoster(pt);
         setScores(sc);
@@ -289,12 +289,24 @@ export default function PackEditor() {
     setSchedule(s);
     setSegments(sg);
     setTeams(t);
-    setGoing(pt.filter(x => !x.waitlisted).length);
+    setGoing(pt.filter(x => !x.waitlisted && !x.dropped_at).length);
     setWaiting(pt.filter(x => x.waitlisted).length);
     setRoster(pt);
     setScores(sc);
     setMatches(mt);
   }, [packId]);
+
+  /**
+   * Everyone with a match on the board, for the roster to say what a
+   * removal or a drop does to the results.
+   */
+  const played = useMemo(
+    () => new Set(matches.flatMap(m => [m.player_a, m.player_b].filter((x): x is string => !!x))),
+    [matches],
+  );
+
+  /** Who dropped out, by handle, for the standings to grey and list last. */
+  const droppedHandles = useMemo(() => roster.filter(p => p.dropped_at).map(p => p.handle), [roster]);
 
   /**
    * Scores as the standings want them: by handle, with the team, and only
@@ -366,7 +378,7 @@ export default function PackEditor() {
     if (!activeKey && categories.length) setActiveKey(categories[0].key);
   }, [categories, activeKey]);
 
-  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, teams, factions, rulesets } : null;
+  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, teams, factions, rulesets, played } : null;
   const game  = games.find(g => g.id === pack?.game_id) ?? null;
   const venue = venues.find(v => v.id === pack?.location_id) ?? null;
   // The host may be a club this user administers but which is not in `venues`
@@ -751,7 +763,7 @@ export default function PackEditor() {
    *  page at /:slug, so the organiser and the attendee see one document. */
   const bodyFor = (c: typeof categories[number]) =>
     categoryBody({
-      category: c, pack, rows, segments, schedule, teams, going, waiting, scores: scoreRows, matches: matchRows,
+      category: c, pack, rows, segments, schedule, teams, going, waiting, scores: scoreRows, matches: matchRows, dropped: droppedHandles,
       editing: {
         onSelectSegment: id => { setFocusSegment({ id }); selectCategory('rounds-breaks'); },
         onMoveSegment: (from, to) => { void moveSegmentChecked(from, to); },

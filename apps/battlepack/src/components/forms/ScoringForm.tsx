@@ -179,6 +179,15 @@ export default function ScoringForm({
           onChange={e => onChange({ scores_public: e.target.checked })}
         />
 
+        {pack.scores_public && (
+          <Checkbox
+            label="Show dropped players"
+            helperText="Somebody who drops out keeps their results and sits, greyed, at the bottom of the table. Off, readers do not see them; you always do."
+            checked={pack.dropped_public}
+            onChange={e => onChange({ dropped_public: e.target.checked })}
+          />
+        )}
+
         {matchesMode && (
           <Checkbox
             label="Players can arrange their own matches"

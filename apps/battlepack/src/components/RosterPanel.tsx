@@ -15,15 +15,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  Avatar, Button, Callout, Input, PanelSection, Select, TrashBinMinimalistic, avatarUrl,
+  Avatar, Button, Callout, Input, PanelSection, Select, Sheet, TrashBinMinimalistic, avatarUrl,
 } from '@battleplans/ui';
 import {
-  listParticipants, addParticipant, leavePack, setParticipantChoice, setParticipantWaitlisted,
+  listParticipants, addParticipant, leavePack, setParticipantChoice, setParticipantWaitlisted, setParticipantDropped,
 } from '../lib/packs';
 import type { Choice, Faction, Pack, Participant, Team } from '../lib/packs';
 import { friendlyError } from '@battleplans/ui';
 
-/** The roster and its three writes, injectable so the gallery can drive it from memory. */
+/** The roster and its writes, injectable so the gallery can drive it from memory. */
 export interface RosterOps {
   list:      (packId: string) => Promise<Participant[]>;
   add:       (packId: string, handle: string) => Promise<void>;
@@ -32,6 +32,8 @@ export interface RosterOps {
   setChoice: (packId: string, userId: string, choice: Choice) => Promise<void>;
   /** Move somebody onto or off the waitlist. */
   setWaitlisted: (packId: string, userId: string, waiting: boolean) => Promise<void>;
+  /** Mark somebody as dropped out — results stay, no more pairings, no place held — or put them back. */
+  setDropped: (packId: string, userId: string, dropped: boolean) => Promise<void>;
 }
 
 export const LIVE_ROSTER_OPS: RosterOps = {
@@ -43,6 +45,7 @@ export const LIVE_ROSTER_OPS: RosterOps = {
   remove:    leavePack,
   setChoice: setParticipantChoice,
   setWaitlisted: setParticipantWaitlisted,
+  setDropped: setParticipantDropped,
 };
 
 export interface RosterPanelProps {
@@ -60,10 +63,16 @@ export interface RosterPanelProps {
    * it, because the document shows each team's headcount.
    */
   onRosterChanged?: () => void;
+  /**
+   * Everyone with a match on the board, by user id. Removing one of them
+   * takes their results with them, so the bin asks first and offers the
+   * drop instead. Absent means nothing is known, and the bin acts at once.
+   */
+  played?: Set<string>;
 }
 
 const RosterPanel = ({
-  pack, teams = [], factions = [], rosterOps = LIVE_ROSTER_OPS, onRosterChanged,
+  pack, teams = [], factions = [], rosterOps = LIVE_ROSTER_OPS, onRosterChanged, played,
 }: RosterPanelProps) => {
   const [roster,      setRoster]      = useState<Participant[]>([]);
   const [goer,        setGoer]        = useState('');
@@ -78,6 +87,8 @@ const RosterPanel = ({
    */
   const [offer, setOffer] = useState<Participant[] | null>(null);
   const lastCap = useRef<number | null>(pack.player_cap);
+  /** The person a bin or a drop was pressed on, awaiting the second press in the sheet. */
+  const [confirm, setConfirm] = useState<{ who: Participant; action: 'drop' | 'remove' } | null>(null);
 
   useEffect(() => {
     let stale = false;
@@ -120,8 +131,26 @@ const RosterPanel = ({
     });
   };
 
-  const dropGoer = (who: Participant) =>
-    runRosterChange(() => rosterOps.remove(pack.id, who.user_id));
+  const removeGoer = (who: Participant) => {
+    setConfirm(null);
+    return runRosterChange(() => rosterOps.remove(pack.id, who.user_id));
+  };
+
+  /**
+   * Dropping out keeps the row and the results and takes the person out of
+   * every count and every future pairing. Reinstating is the undo, and only
+   * an organiser has it — see 20261206110000.
+   */
+  const setDropped = (who: Participant, dropped: boolean) => {
+    setConfirm(null);
+    return runRosterChange(() => rosterOps.setDropped(pack.id, who.user_id, dropped));
+  };
+
+  /** The bin. Somebody with results on the board is asked about first. */
+  const pressBin = (who: Participant) => {
+    if (played?.has(who.user_id)) setConfirm({ who, action: 'remove' });
+    else void removeGoer(who);
+  };
 
   /**
    * The organiser's override: ignores the lock and ignores capacity, because
@@ -143,7 +172,7 @@ const RosterPanel = ({
     const now = pack.player_cap;
     lastCap.current = now;
     if (was == null || now == null || now <= was) return;
-    const open = now - roster.filter(g => !g.waitlisted).length;
+    const open = now - roster.filter(g => !g.waitlisted && !g.dropped_at).length;
     const next = roster.filter(g => g.waitlisted).slice(0, Math.max(0, open));
     setOffer(next.length > 0 ? next : null);
     // The roster is read when the cap changes, not watched: a later change
@@ -165,8 +194,10 @@ const RosterPanel = ({
   const asksFaction = factions.length > 0;
   const asksTeam    = pack.team_mode !== 'none' && teams.length > 0;
 
-  // The roster arrives going-first, waitlist after, each in its own order.
-  const goingList   = roster.filter(g => !g.waitlisted);
+  // The roster arrives going first, then the dropped, then the waitlist,
+  // each in its own order.
+  const goingList   = roster.filter(g => !g.waitlisted && !g.dropped_at);
+  const droppedList = roster.filter(g => !g.waitlisted && g.dropped_at);
   const waitingList = roster.filter(g => g.waitlisted);
   const cap = pack.player_cap;
 
@@ -198,7 +229,7 @@ const RosterPanel = ({
                     color="danger"
                     aria-label={`Remove @${g.handle}`}
                     disabled={rosterBusy}
-                    onClick={() => void dropGoer(g)}
+                    onClick={() => pressBin(g)}
                   >
                     <TrashBinMinimalistic className="w-4 h-4" />
                   </Button>
@@ -240,20 +271,34 @@ const RosterPanel = ({
                     )}
                   </div>
                 )}
-                {/* The move across. Shown only once there is a waitlist to
-                    move between — a cap, or somebody already waiting — so an
-                    uncapped event keeps its plain rows. Up ignores the cap:
-                    the organiser is who it is for. */}
-                {(cap != null || waitingList.length > 0) && (
-                  <button
-                    type="button"
-                    disabled={rosterBusy}
-                    onClick={() => void moveWaitlist(g, !g.waitlisted)}
-                    className="self-start font-body text-xs text-gray-400 hover:text-white underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
-                  >
-                    {g.waitlisted ? 'Move up to going' : 'Move to the waitlist'}
-                  </button>
-                )}
+                {/* The links. The move across is shown only once there is a
+                    waitlist to move between — a cap, or somebody already
+                    waiting — so an uncapped event keeps its plain rows; up
+                    ignores the cap, the organiser is who it is for. The drop
+                    is on every going row: a waitlisted person leaves instead,
+                    and a dropped one gets the undo. */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {(cap != null || waitingList.length > 0) && !g.dropped_at && (
+                    <button
+                      type="button"
+                      disabled={rosterBusy}
+                      onClick={() => void moveWaitlist(g, !g.waitlisted)}
+                      className="font-body text-xs text-gray-400 hover:text-white underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
+                    >
+                      {g.waitlisted ? 'Move up to going' : 'Move to the waitlist'}
+                    </button>
+                  )}
+                  {!g.waitlisted && (
+                    <button
+                      type="button"
+                      disabled={rosterBusy}
+                      onClick={() => (g.dropped_at ? void setDropped(g, false) : setConfirm({ who: g, action: 'drop' }))}
+                      className="font-body text-xs text-gray-400 hover:text-white underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
+                    >
+                      {g.dropped_at ? 'Reinstate' : 'Mark as dropped'}
+                    </button>
+                  )}
+                </div>
               </div>
   );
 
@@ -295,6 +340,17 @@ const RosterPanel = ({
         {goingList.length > 0 && (
           <div className="flex flex-col gap-1.5">
             {goingList.map(renderRow)}
+          </div>
+        )}
+
+        {/* Dropped out: still here, because their results are, but counted
+            for nothing and paired no more. Greyed so the eye skips them. */}
+        {droppedList.length > 0 && (
+          <div className="flex flex-col gap-1.5 opacity-60">
+            <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500 pt-1">
+              Dropped out · {droppedList.length}
+            </p>
+            {droppedList.map(renderRow)}
           </div>
         )}
 
@@ -343,10 +399,50 @@ const RosterPanel = ({
                anyone who has already said yes. Only people who can edit this event
                see the list.`}
           {cap != null
-            ? ` Anyone you add goes straight to going, even past the ${cap} ${cap === 1 ? 'place' : 'places'}; readers past it join the waitlist and move up by themselves when a place opens.`
+            ? ` Anyone you add goes straight to going, even past the ${cap} ${cap === 1 ? 'place' : 'places'}; readers past it join the waitlist and move up by themselves when a place opens. Somebody who drops out keeps their results and holds no place.`
             : ''}
         </p>
       </div>
+
+      {/* ── The second press ──────────────────────────────────────────────
+          A drop, or a removal of somebody with results on the board. Both
+          say what stays and what goes before anything does. */}
+      <Sheet open={confirm != null} onClose={() => setConfirm(null)} className="max-w-md"
+        footer={confirm && (
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" className="flex-1" disabled={rosterBusy} onClick={() => setConfirm(null)}>
+              Keep them
+            </Button>
+            {confirm.action === 'remove' && (
+              <Button variant="outline" disabled={rosterBusy} onClick={() => void setDropped(confirm.who, true)}>
+                Drop them instead
+              </Button>
+            )}
+            <Button
+              color="danger"
+              disabled={rosterBusy}
+              onClick={() => (confirm.action === 'drop' ? void setDropped(confirm.who, true) : void removeGoer(confirm.who))}
+            >
+              {confirm.action === 'drop' ? 'Mark as dropped' : 'Remove them'}
+            </Button>
+          </div>
+        )}
+      >
+        {confirm && (
+          <div className="flex flex-col gap-3 p-5">
+            <h2 className="font-heading text-2xl leading-8 text-white">
+              {confirm.action === 'drop' ? `Mark @${confirm.who.handle} as dropped?` : `Remove @${confirm.who.handle}?`}
+            </h2>
+            <p className="font-body text-sm text-gray-400">
+              {confirm.action === 'drop'
+                ? (played?.has(confirm.who.user_id)
+                    ? 'Their results so far stay on the board and still count for their opponents. Any match of theirs in a round nobody has played yet comes off, they are not paired again, and their place opens. You can reinstate them later.'
+                    : 'They have nothing on the board yet. They are not paired, their place opens, and they stay on the list in case they come back — you can reinstate them later.')
+                : 'They have results on the board. Removing them deletes those results and every match they played, which changes their opponents\u2019 records. Marking them as dropped keeps all of that and only takes them out of the running.'}
+            </p>
+          </div>
+        )}
+      </Sheet>
     </>
   );
 };

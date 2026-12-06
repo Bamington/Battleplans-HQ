@@ -182,6 +182,13 @@ export interface Pack {
    */
   matches_arranged: boolean;
   /**
+   * Readers see players who dropped out, greyed at the bottom of the
+   * standings. On by default — the table is a record, and their opponents'
+   * tiebreakers still count the games. The editor always shows them. See
+   * 20261206110000.
+   */
+  dropped_public: boolean;
+  /**
    * The progression cut — MCP's "top 8 after Swiss". From `cut_round` (a
    * ScoringRound id: a segment in periods shape, a schedule item in days
    * shape; no FK, so a deleted round leaves it dangling and the form says
@@ -708,6 +715,11 @@ export interface Participant {
   waitlisted: boolean;
   /** When they went onto the waitlist — the order it moves up in. */
   waitlisted_at: string | null;
+  /**
+   * Set when a going player dropped out: their results stand, they are
+   * not paired again and hold no place. Never set on a waitlisted row.
+   */
+  dropped_at: string | null;
 }
 
 /**
@@ -1458,19 +1470,20 @@ export async function myParticipation(packId: string): Promise<MyParticipation |
   if (!auth.user) return null;
   const { data, error } = await supabase
     .from('battlepack_participants')
-    .select('faction_id, team_id, waitlisted')
+    .select('faction_id, team_id, waitlisted, dropped_at')
     .eq('pack_id', packId)
     .eq('user_id', auth.user.id)
     .maybeSingle();
   if (error) throw error;
   return data
-    ? { faction_id: data.faction_id, team_id: data.team_id, waitlisted: data.waitlisted === true }
+    ? { faction_id: data.faction_id, team_id: data.team_id, waitlisted: data.waitlisted === true, dropped: data.dropped_at != null }
     : null;
 }
 
-/** The reader's own row: what they said, and whether they are going or waiting. */
+/** The reader's own row: what they said, and whether they are going, waiting or dropped out. */
 export interface MyParticipation extends Choice {
   waitlisted: boolean;
+  dropped: boolean;
 }
 
 /**
@@ -1482,6 +1495,20 @@ export interface MyParticipation extends Choice {
 export async function setParticipantWaitlisted(packId: string, userId: string, waiting: boolean): Promise<void> {
   const { error } = await supabase.rpc('battlepack_set_waitlisted', {
     pack: packId, target: userId, waiting,
+  });
+  if (error) throw error;
+}
+
+/**
+ * Mark somebody as dropped out, or put them back.
+ *
+ * A player may drop themselves; only an editor reinstates. Dropping takes
+ * their matches off rounds nobody has played yet and leaves everything
+ * else — see 20261206110000.
+ */
+export async function setParticipantDropped(packId: string, userId: string, dropped: boolean): Promise<void> {
+  const { error } = await supabase.rpc('battlepack_set_dropped', {
+    pack: packId, target: userId, dropped,
   });
   if (error) throw error;
 }
@@ -1807,6 +1834,12 @@ export interface PublicPack {
    * are filled in only once confirmed. Empty otherwise.
    */
   matches?: PublicMatch[];
+  /**
+   * Who dropped out, by handle, behind the same switch as the scores. The
+   * standings grey these rows and list them last — or leave them out when
+   * the organiser has `dropped_public` off.
+   */
+  dropped?: string[];
 }
 
 /**

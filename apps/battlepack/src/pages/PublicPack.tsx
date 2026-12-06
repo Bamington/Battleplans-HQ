@@ -33,7 +33,7 @@ import AddToCalendar from '../components/AddToCalendar';
 import { CATEGORY_TABS, tabLabel, visibleCategories } from '../registry/categories';
 import {
   bannerUrl, getPublicPack, rememberCalendarAdd,
-  joinPack, leavePack, myParticipation, setMyChoice,
+  joinPack, leavePack, myParticipation, setMyChoice, setParticipantDropped,
   listScores, reportScore, scoringRounds,
   listMatches, reportMatch, outcomeLabel, arrangeMatch, listOpponents,
 } from '../lib/packs';
@@ -147,7 +147,7 @@ export default function PublicPack() {
   }, [packId, mine]);
 
   const scoresMatches = data?.pack?.scoring_scheme != null;
-  const arranges = scoresMatches && data?.pack?.matches_arranged === true && mine != null && !mine.waitlisted;
+  const arranges = scoresMatches && data?.pack?.matches_arranged === true && mine != null && !mine.waitlisted && !mine.dropped;
   useEffect(() => {
     if (!arranges) { setOpponents([]); return; }
     let stale = false;
@@ -182,6 +182,12 @@ export default function PublicPack() {
   // Nothing to ask once the organiser has locked choices: a new sign-up is
   // still taken, and they place the person.
   const asks = !data?.pack?.signup_locked && (factionList.length > 0 || teamList.length > 0);
+  /**
+   * Leaving with a match on the board is a DROP, not a delete: the results
+   * stay, the seat does not. It always goes through the sheet, so the
+   * difference is said before it happens.
+   */
+  const dropPath = going && !mine?.waitlisted && !mine?.dropped && myMatches.length > 0;
 
   const toLogin = () => navigate(`/login?next=${encodeURIComponent(`/${canonicalSlug}`)}`);
 
@@ -270,7 +276,7 @@ export default function PublicPack() {
   /** The Key Info row was pressed. */
   async function pressGoing() {
     if (!packId) return;
-    if (asks) {
+    if (asks || dropPath) {
       // Signed out gets sent to sign in before being asked anything, rather
       // than filling a sheet in and losing it on submit.
       const { data: auth } = await supabase.auth.getUser();
@@ -324,6 +330,22 @@ export default function PublicPack() {
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (auth.user) await leavePack(packId, auth.user.id);
+      await refresh();
+      setSheetOpen(false);
+    } catch (e) {
+      setSheetError(friendlyError(e, 'That did not take. Try again.'));
+    } finally {
+      setGoingBusy(false);
+    }
+  }
+
+  /** The sheet's "Drop out": results stay, no more pairings, only the organiser can undo it. */
+  async function dropFromSheet() {
+    if (!packId) return;
+    setGoingBusy(true);
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (auth.user) await setParticipantDropped(packId, auth.user.id, true);
       await refresh();
       setSheetOpen(false);
     } catch (e) {
@@ -390,7 +412,15 @@ export default function PublicPack() {
    * are in the past. And only when the organiser takes sign-ups HERE: an event
    * that registers people on another site, or not at all, has no button.
    */
-  const isPast = !!pack.starts_on && pack.starts_on < new Date().toISOString().slice(0, 10);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  /** Sign-ups close once the event has begun: nobody new joins mid-league. */
+  const isPast = !!pack.starts_on && pack.starts_on < todayIso;
+  /**
+   * But somebody already on the list keeps their row until the LAST day has
+   * gone — a drop-out happens mid-event by definition, and the row is where
+   * it is done. A one-dayer’s last day is its first.
+   */
+  const isOver = !!(pack.ends_on ?? pack.starts_on) && (pack.ends_on ?? pack.starts_on)! < todayIso;
   const takesSignups = pack.registration_mode === 'battlepack';
 
   const goingCount   = data.going ?? 0;
@@ -408,20 +438,20 @@ export default function PublicPack() {
   // The same drawing the editor previews — see signupRow. The hairline is
   // only there when Add to Calendar follows: two PRESSABLE rows butted
   // together need a line between them, the fact rows above do not.
-  const goingRow = takesSignups && !isPast && signupRow({
-    state:   mine ? (mine.waitlisted ? 'waitlisted' : 'going') : 'none',
+  const goingRow = takesSignups && (!isPast || (mine != null && !isOver)) && signupRow({
+    state:   mine ? (mine.dropped ? 'dropped' : mine.waitlisted ? 'waitlisted' : 'going') : 'none',
     going:   goingCount,
     waiting: waitingCount,
     cap:     pack.player_cap,
     choice:  choiceText,
-    onPress: () => void pressGoing(),
+    onPress: mine?.dropped ? undefined : () => void pressGoing(),
     busy:    goingBusy,
     divider: events.length > 0,
   });
 
   // Once the day has passed the button goes, but the section it sat in
   // stays — so say what happened rather than leave the heading bare.
-  const closedRow = takesSignups && isPast ? (
+  const closedRow = takesSignups && isPast && !goingRow ? (
     <p className="font-body text-sm text-gray-500">
       {goingCount > 0 ? `${goingCount} ${goingCount === 1 ? 'person' : 'people'} went.` : 'Sign-ups have closed.'}
     </p>
@@ -505,7 +535,7 @@ export default function PublicPack() {
       </div>
       {scoreError && <Callout flavour="bad" onDismiss={() => setScoreError(null)}>{scoreError}</Callout>}
       {myMatches.length === 0 ? (
-        <p className="font-body text-sm text-gray-500">{arranges ? 'No matches yet. Played somebody? Put it on the board below.' : 'You have not been paired yet.'}</p>
+        <p className="font-body text-sm text-gray-500">{mine.dropped ? 'You dropped out of this event.' : arranges ? 'No matches yet. Played somebody? Put it on the board below.' : 'You have not been paired yet.'}</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {rounds.flatMap(r => myMatches.filter(m => (m.segment_id ?? m.item_id) === r.id).map(m => {
@@ -671,7 +701,7 @@ export default function PublicPack() {
               /* The Registration section gets the same button Key Info has,
                  so a reader who came to that section finds the door there. */
               going: data.going, waiting: data.waiting, signup: goingRow || closedRow || undefined,
-              scores: data.scores, matches: data.matches,
+              scores: data.scores, matches: data.matches, dropped: data.dropped,
               scoring: (scheme ? matchBox : scoreBox) || undefined,
             })}
           </DocumentSection>
@@ -777,13 +807,13 @@ export default function PublicPack() {
                 variant="ghost"
                 color="danger"
                 disabled={goingBusy}
-                onClick={() => void leaveFromSheet()}
+                onClick={() => void (dropPath ? dropFromSheet() : leaveFromSheet())}
               >
-                {mine?.waitlisted ? 'Leave the waitlist' : "I'm not going"}
+                {mine?.waitlisted ? 'Leave the waitlist' : dropPath ? 'Drop out of the event' : "I'm not going"}
               </Button>
             )}
-            <Button className="flex-1" disabled={goingBusy} onClick={() => void submitSheet()}>
-              {goingBusy ? 'Saving…' : going ? 'Save' : full ? 'Join the waitlist' : "I'm going"}
+            <Button className="flex-1" disabled={goingBusy} onClick={() => { if (asks) void submitSheet(); else setSheetOpen(false); }}>
+              {goingBusy ? 'Saving…' : !asks ? 'Keep my place' : going ? 'Save' : full ? 'Join the waitlist' : "I'm going"}
             </Button>
           </div>
         }
@@ -797,6 +827,12 @@ export default function PublicPack() {
           {!going && full && (
             <p className="font-body text-sm text-gray-400">
               Every place is taken. You will move up automatically if one opens.
+            </p>
+          )}
+          {/* Said before the button, not after: a drop is not a leave. */}
+          {dropPath && (
+            <p className="font-body text-sm text-gray-400">
+              You have matches on the board. Drop out and your results so far stay; you will not be paired again, and only the organiser can put you back in.
             </p>
           )}
 

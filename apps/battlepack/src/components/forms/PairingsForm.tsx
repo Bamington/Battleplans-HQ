@@ -190,10 +190,12 @@ export default function PairingsForm({
   }, [ops, pack.location_id]);
 
   const going = useMemo(
-    () => roster.filter(p => !p.waitlisted).sort((a, b) => a.handle.localeCompare(b.handle)),
+    () => roster.filter(p => !p.waitlisted && !p.dropped_at).sort((a, b) => a.handle.localeCompare(b.handle)),
     [roster],
   );
   const byUser = useMemo(() => new Map(roster.map(p => [p.user_id, p])), [roster]);
+  /** Dropped out: their played matches stay on the board, they are not paired again. */
+  const droppedN = roster.filter(p => p.dropped_at && !p.waitlisted).length;
   const handle = (id: string | null) => (id ? byUser.get(id)?.handle ?? '?' : null);
 
   const here     = useMemo(
@@ -238,6 +240,7 @@ export default function PairingsForm({
     `${going.length} players`,
     want > 0 ? `packs suggest ${want} round${want === 1 ? '' : 's'}, the schedule has ${rounds.length}` : null,
     going.length % 2 === 1 ? 'one bye a round' : null,
+    droppedN > 0 ? `${droppedN} dropped out` : null,
   ].filter(Boolean).join(' · ');
 
   const dropDraft = (key: string) => setDrafts(d => { const { [key]: _, ...rest } = d; return rest; });
@@ -868,8 +871,9 @@ export default function PairingsForm({
                   const ga = gpOf(m, 'a');
                   const gb = gpOf(m, 'b');
                   const implied = vp && b && ga != null && gb != null ? impliedOutcome(scheme.outcomes, ga, gb) : null;
-                  // A player who made the match is one of its two seats.
-                  const arranged = m.created_by != null && (m.created_by === m.player_a || m.created_by === m.player_b);
+                  // A player put it on the board themselves: only possible when the
+                  // pack allows it. Off, a match is the organiser's whichever seat they hold.
+                  const arranged = pack.matches_arranged && m.created_by != null && (m.created_by === m.player_a || m.created_by === m.player_b);
                   const status = isReported ? `Reported by @${handle(m.reported_by)}`
                     : m.status === 'confirmed' ? 'Confirmed'
                     : arranged ? `Arranged by @${handle(m.created_by)} — not played yet`
@@ -893,11 +897,13 @@ export default function PairingsForm({
                         <span className="flex-1 min-w-0 flex items-center gap-1.5 font-body text-sm text-gray-200">
                           <Avatar src={avatarUrl(a?.avatar_path ?? null) ?? undefined} alt={a?.handle ?? ''} initials={(a?.handle ?? '?').slice(0, 2).toUpperCase()} size="sm" />
                           <span className="truncate">@{a?.handle ?? '?'}</span>
+                          {a?.dropped_at && <span className="text-xs text-gray-500 shrink-0">dropped</span>}
                           <span className="text-gray-500 shrink-0">vs</span>
                           {b ? (
                             <>
                               <Avatar src={avatarUrl(b.avatar_path) ?? undefined} alt={b.handle} initials={b.handle.slice(0, 2).toUpperCase()} size="sm" />
                               <span className="truncate">@{b.handle}</span>
+                              {b.dropped_at && <span className="text-xs text-gray-500 shrink-0">dropped</span>}
                             </>
                           ) : (
                             <span className="text-gray-400 italic">Bye</span>
