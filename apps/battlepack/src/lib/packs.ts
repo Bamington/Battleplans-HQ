@@ -1788,6 +1788,19 @@ export async function deleteBannerObject(path: string | null | undefined): Promi
 // ── Public read ──────────────────────────────────────────────────────────────
 
 /** Why a slug did not resolve, or that it did. */
+/**
+ * The public host. HARD-CODED, and not window.location.origin: this is the
+ * address an organiser copies into a Facebook post and the one the board
+ * puts in a QR code, so it has to be the canonical one even when the editor
+ * is open on a preview deployment whose hostname stops resolving the moment
+ * that deployment ages out.
+ */
+export const SITE = 'battlepack.app';
+/** A published pack’s page. */
+export const publicUrl = (slug: string) => `https://${SITE}/${slug}`;
+/** The same pack on the wall — see pages/PackBoard.tsx. */
+export const boardUrl = (slug: string) => `${publicUrl(slug)}/board`;
+
 export type PublicPackState = 'published' | 'withdrawn' | 'gone' | 'unknown';
 
 export interface PublicPack {

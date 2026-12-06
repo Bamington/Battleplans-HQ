@@ -5,6 +5,7 @@ import HomePage from './pages/HomePage.tsx';
 import PackEditor from './pages/PackEditor.tsx';
 import ComponentGallery from './pages/ComponentGallery.tsx';
 import PublicPack from './pages/PublicPack.tsx';
+import PackBoard from './pages/PackBoard.tsx';
 import AdminPage from './pages/admin/AdminPage.tsx';
 import ManageUsers from './pages/admin/ManageUsers.tsx';
 import ReviewGames from './pages/admin/ReviewGames.tsx';
@@ -18,6 +19,15 @@ function SlugRoute() {
   const { slug = '' } = useParams();
   return slug.startsWith('@') ? <ProfilePage appName="BattlePack" param="slug" /> : <PublicPack />;
 }
+/**
+ * `/<slug>/board` is the pack on the wall; `/@name/board` is still a store or
+ * club's page called "board". Same branch as SlugRoute, one segment down.
+ */
+function BoardRoute() {
+  const { slug = '' } = useParams();
+  return slug.startsWith('@') ? <LocationNewsPage appName="BattlePack" param="slug" kind="page" /> : <PackBoard />;
+}
+
 
 /**
  * The app's own screens, as a route subtree.
@@ -106,6 +116,9 @@ export default function App() {
             anything else home, and no pack slug can contain a slash. */}
         <Route path="/:slug/news" element={<LocationNewsPage appName="BattlePack" param="slug" />} />
         <Route path="/:slug/news/:post" element={<LocationNewsPage appName="BattlePack" param="slug" />} />
+        {/* The pack on a projector. BEFORE /:slug/:page, which would otherwise
+            take it for a club page; BoardRoute hands "@name/board" back. */}
+        <Route path="/:slug/board" element={<BoardRoute />} />
         {/* One of a store or club's pages: /@name/<page>. */}
         <Route path="/:slug/:page" element={<LocationNewsPage appName="BattlePack" param="slug" kind="page" />} />
       </Routes>

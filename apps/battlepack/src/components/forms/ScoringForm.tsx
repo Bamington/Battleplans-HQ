@@ -31,11 +31,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Avatar, Button, Callout, Checkbox, Input, PanelSection, PickerTile, avatarUrl,
+  Avatar, Button, Callout, Checkbox, ExternalLink, Input, PanelSection, PickerTile, avatarUrl,
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import { CATEGORY_BY_KEY } from '../../registry/categories';
-import { BUNDLED_RULESETS, defaultRuleset, listParticipants, listScores, scoringRounds, setScore } from '../../lib/packs';
+import { BUNDLED_RULESETS, SITE, boardUrl, defaultRuleset, listParticipants, listScores, scoringRounds, setScore } from '../../lib/packs';
 import type { Participant, Score } from '../../lib/packs';
 import PairingsForm, { RoundStrip } from './PairingsForm';
 import type { MatchOps } from './PairingsForm';
@@ -186,6 +186,30 @@ export default function ScoringForm({
             checked={pack.dropped_public}
             onChange={e => onChange({ dropped_public: e.target.checked })}
           />
+        )}
+
+        {pack.scores_public && pack.status === 'published' && pack.slug && (
+          <div className="flex flex-col gap-1">
+            <span className="font-body text-sm font-medium text-white">On a projector</span>
+            <div className="flex items-start gap-2">
+              <p className="flex-1 min-w-0 font-body text-sm text-gray-400 break-all">
+                {SITE}/<span className="text-white">{pack.slug}</span>/board
+              </p>
+              <a
+                href={boardUrl(pack.slug)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open the board in a new tab"
+                aria-label="Open the board in a new tab"
+                className="shrink-0 mt-0.5 text-gray-400 hover:text-primary-500 transition-colors"
+              >
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            </div>
+            <p className="font-body text-xs text-gray-400">
+              Big type for the TV in the room: this round's pairings and the standings, turning every 15 seconds and refreshing itself. Shows exactly what readers see here. Press F for full screen.
+            </p>
+          </div>
         )}
 
         {matchesMode && (

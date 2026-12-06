@@ -32,7 +32,7 @@ import {
   readSelection, syncPackBlocks,
 } from '../lib/tableBlocks';
 import type { BlockSelection, BlockTableScope, StoreTableOption } from '../lib/tableBlocks';
-import { isSlugAvailable, suggestSlugs } from '../lib/packs';
+import { SITE, isSlugAvailable, publicUrl, suggestSlugs } from '../lib/packs';
 import { recurrencePattern } from '../lib/recurrence';
 import type { Pack } from '../lib/packs';
 import type { CategoryDefinition } from '../registry/categories';
@@ -63,16 +63,7 @@ function formatBlockDate(iso: string): string {
   return y && m && d ? `${d}/${m}/${y}` : iso;
 }
 
-/**
- * Where a published pack lives once it is published.
- *
- * Hard-coded, and NOT window.location.origin. This is the address an organiser
- * copies into a Facebook post — it has to be the canonical one even when the
- * editor is being used on a preview deployment, whose hostname stops resolving
- * the moment that deployment ages out.
- */
-const SITE = 'battlepack.app';
-const publicUrl = (slug: string) => `https://${SITE}/${slug}`;
+// SITE and publicUrl live in lib/packs.ts: the board puts the same address in a QR code.
 
 /** How long the URL says "Copied" before going back to saying the URL. */
 const COPIED_MS = 1600;

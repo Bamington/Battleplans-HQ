@@ -88,6 +88,19 @@ What is already decided and should be kept to:
   battlepack tables have no grants for `anon` and should not get any; the
   SECURITY DEFINER function is the single way in and only ever returns
   published packs. See `20260727000100` for why that split exists.
+- **The same pack on a projector is `battlepack.app/<slug>/board`**
+  ([PackBoard.tsx](src/pages/PackBoard.tsx)): this round’s pairings, the
+  standings and the team standings in type a room reads, turning every
+  15 seconds and re-reading `battlepack_by_slug` every 20. It is a READER
+  and nothing more — it shows exactly what the event page shows, gated by
+  the same `scores_public`, with no switch of its own; the organiser finds
+  the address under that switch in Scoring. `BoardRoute` sits BEFORE
+  `/:slug/:page` and hands `/@name/board` back to the club-page machinery,
+  so no reserved word was added. `?round=N` pins a round, `?view=` a page;
+  ← → step, Space pauses, F is full screen. A QR code for the event page
+  sits in the corner (`qrcode`, the app’s one non-React dependency). The
+  canonical host is `SITE` in packs.ts, shared with PublishPanel — never
+  `window.location.origin`, which on a preview deploy is a dead address.
 - **The document is rendered by [packBody.tsx](src/components/packBody.tsx),
   shared between the editor's centre column and the public page.** They show the
   same pack, so they render from the same code — a category that looks one way
@@ -414,7 +427,7 @@ a standings table and a team total are both made of.
   default, like `teams_public`, and for the same reason. Hiding the Scoring
   category switches it off again (`removeCategory`). The organiser always
   sees the table; a participant always sees their own scores, and RLS hands
-  them exactly those rows.
+  them exactly those rows. The board (`/<slug>/board`) follows the same switch.
 - **The form is one round at a time** ([ScoringForm](src/components/forms/ScoringForm.tsx)):
   the right panel is too narrow for a grid, so it is a strip of round chips
   and a number per player, with the full table in the document. Scoring sits
