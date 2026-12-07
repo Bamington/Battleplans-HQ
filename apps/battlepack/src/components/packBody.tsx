@@ -15,9 +15,8 @@
 
 import type { ReactNode } from 'react';
 import {
-  MarkdownBody, AltArrowDown, Calendar, CheckCircle, InfoCircle, ListCheck, MapPin, Pause, Play, Trophy,
+  MarkdownBody, AltArrowDown, Calendar, CheckCircle, InfoCircle, ListCheck, MapPin, MinusCircle, Pause, Play, Trophy,
   UserRounded,
-  eventStyleLabel,
 } from '@battleplans/ui';
 import { EmptySection, ScheduleTable } from './PackDocument';
 import { recurrencePattern } from '../lib/recurrence';
@@ -28,7 +27,7 @@ import { readFaq } from './forms/FaqSectionForm';
 import { readScheduleNotes } from './forms/RoundsBreaksForm';
 import { readTitledList } from './forms/TitledListForm';
 import {
-  bracketLabel, bracketStage, byTable, groupBySegment, outcomeLabel, schemeTiebreakers, scoringRounds, standings, teamStandings, TIEBREAKERS,
+  bracketLabel, bracketStage, byTable, groupBySegment, labelFor, outcomeLabel, schemeTiebreakers, scoringRounds, standings, teamStandings, TIEBREAKERS,
   tiebreakValue, timeSchedule,
 } from '../lib/packs';
 import type {
@@ -129,10 +128,12 @@ export function keyInfoRows(pack: Pack, venue?: LocationOption | null): KeyInfoR
   return [
     ...(where ? [{ icon: <MapPin className="w-4 h-4" />, text: where }] : []),
     ...(when ? [{ icon: <Calendar className="w-4 h-4" />, text: when }] : []),
-    // Type and format are one row: "Competitive · 2000 Points, Matched Play".
-    // Both answer "what am I turning up to", and either can be missing.
-    ...(pack.format || eventStyleLabel(pack.event_style)
-      ? [{ icon: <InfoCircle className="w-4 h-4" />, text: [eventStyleLabel(pack.event_style), pack.format].filter(Boolean).join(' · ') }]
+    // The format alone. The event's STYLE (Competitive, Learn to Play…) used
+    // to share this row; it is a fact about the whole event rather than a
+    // detail of it, so since 0.39.0 it sits in the hero's strip beside the
+    // game — see PackHero's `eventStyle`.
+    ...(pack.format
+      ? [{ icon: <InfoCircle className="w-4 h-4" />, text: pack.format }]
       : []),
   ];
 }
@@ -142,8 +143,8 @@ export function keyInfoRows(pack: Pack, venue?: LocationOption | null): KeyInfoR
 // ── The sign-up row ──────────────────────────────────────────────────────────
 
 export interface SignupRowProps {
-  /** The reader's own standing: not on the list, going, or on the waitlist. */
-  state: 'none' | 'going' | 'waitlisted';
+  /** The reader's own standing: not on the list, going, on the waitlist, or dropped out. */
+  state: 'none' | 'going' | 'waitlisted' | 'dropped';
   going: number;
   waiting: number;
   /** The pack's player cap. Null: no limit, and no waitlist. */
@@ -160,6 +161,12 @@ export interface SignupRowProps {
   busy?: boolean;
   /** A hairline beneath, when another pressable row follows in the card. */
   divider?: boolean;
+  /**
+   * Whether a full event takes a waitlist. Off, the row reads "Full" and
+   * is not pressable, whatever `onPress` says — there is nothing to join.
+   * Defaults to on, which is how every pack behaved before the switch.
+   */
+  waitlist?: boolean;
 }
 
 /** Is the event full — every place taken, so the next sign-up waits. */
@@ -178,23 +185,30 @@ export function isFull(going: number, cap: number | null): boolean {
  * reading the sentence.
  */
 export function signupRow(p: SignupRowProps): ReactNode {
-  const full  = isFull(p.going, p.cap);
+  const full   = isFull(p.going, p.cap);
+  /** Full, with nowhere to wait: the one state a reader cannot press. */
+  const closed = p.state === 'none' && full && p.waitlist === false;
   const label = p.state === 'going' ? "You're going"
     : p.state === 'waitlisted' ? "You're on the waitlist"
+    : p.state === 'dropped' ? 'You dropped out'
+    : closed ? 'Full'
     : full ? 'Join the waitlist'
     : "I'm going";
   const icon = p.state === 'going' ? <CheckCircle className="w-4 h-4" />
     : p.state === 'waitlisted' ? <Pause className="w-4 h-4" />
+    : p.state === 'dropped' ? <MinusCircle className="w-4 h-4" />
+    : closed ? <MinusCircle className="w-4 h-4" />
     : <UserRounded className="w-4 h-4" />;
+  const press = closed ? undefined : p.onPress;
   // "12/20 going" when there is a cap, so a reader can see how close it is;
   // "12 people" when there is not. The waitlist is named only once it exists.
   const count = p.cap != null
     ? `${p.going}/${p.cap} going`
     : p.going > 0 ? `${p.going} ${p.going === 1 ? 'person' : 'people'}` : '';
   const tail = [p.choice, count, p.waiting > 0 ? `${p.waiting} waiting` : ''].filter(Boolean).join(' · ');
-  const tone = p.state === 'waitlisted' ? 'text-amber-400' : 'text-primary-500';
+  const tone = p.state === 'waitlisted' ? 'text-amber-400' : p.state === 'dropped' || closed ? 'text-gray-500' : 'text-primary-500';
   const className = `w-full flex items-center gap-2 bg-gray-900 px-4 py-3 text-left${
-    p.onPress ? ' hover:bg-gray-800 transition-colors disabled:opacity-60' : ''
+    press ? ' hover:bg-gray-800 transition-colors disabled:opacity-60' : ''
   }${p.divider ? ' border-b border-gray-800' : ''}`;
   const inner = (
     <>
@@ -203,14 +217,14 @@ export function signupRow(p: SignupRowProps): ReactNode {
         {label}
         {tail && <span className="text-gray-400"> · {tail}</span>}
       </span>
-      {!p.onPress && (
-        <span className="shrink-0 font-body text-xs uppercase tracking-[1.2px] text-gray-600">Preview</span>
-      )}
     </>
   );
-  return p.onPress
-    ? <button type="button" disabled={p.busy} onClick={p.onPress} className={className}>{inner}</button>
-    : <div className={className} aria-hidden="true">{inner}</div>;
+  // No "Preview" tag on the editor's copy any more (0.39.0): the organiser
+  // asked to see the row exactly as a reader does, and the row IS that —
+  // the only difference is that theirs does not press.
+  return press
+    ? <button type="button" disabled={p.busy} onClick={press} className={className}>{inner}</button>
+    : <div className={className}>{inner}</div>;
 }
 
 export interface CategoryBodyArgs {
@@ -252,6 +266,18 @@ export interface CategoryBodyArgs {
    * switch as the scores, results filled in only once confirmed.
    */
   matches?: MatchLike[];
+  /**
+   * Who dropped out, by handle. Their rows sit last and greyed in the
+   * standings — for the editor always, for a reader when the organiser has
+   * `dropped_public` on — and still count for everyone else's tiebreakers.
+   */
+  dropped?: string[];
+  /**
+   * Which labels are WALK-INS' names rather than handles — drawn without the
+   * `@`. The editor lists its roster's guests; the public read sends them
+   * beside the scores. See `labelFor`.
+   */
+  guests?: string[];
   /**
    * The reader's own score boxes — or match boxes — on the public page.
    * Absent in the editor, where the Scoring form is where numbers are typed.
@@ -310,6 +336,8 @@ export function segmentLabel(segment: ScheduleSegment, index: number): string {
 /** What one category contributes to the document. */
 export function categoryBody(args: CategoryBodyArgs): ReactNode {
   const { category: c, pack, rows, segments, schedule, editing } = args;
+  /** Walk-ins' names, so every player label below can leave off their `@`. */
+  const guestSet = new Set(args.guests ?? []);
   if (c.key === 'rounds-breaks') {
     const notes = readScheduleNotes(rows[c.key]?.content);
 
@@ -389,10 +417,13 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                 )}
                 {day.items.length === 0
                   ? <EmptySection hint="Nothing scheduled for this day yet." />
-                  : <ScheduleTable rows={day.items.map((s, i) => ({
+                  : <ScheduleTable rows={day.items.map((s, i, all) => ({
                       ordinal: s.ordinal,
                       kind: s.kind,
-                      label: s.label ?? SCHEDULE_FALLBACK[s.kind]?.label(s.ordinal) ?? 'Break',
+                      // An unnamed round is the nth ROUND of its day, as
+                      // scoringRounds counts it — the ordinal also counts the
+                      // breaks between, and starts at nought.
+                      label: s.label?.trim() || SCHEDULE_FALLBACK[s.kind]?.label(all.slice(0, i + 1).filter(x => x.kind === 'round').length) || 'Break',
                       time: timed[i] ? formatTimeRange(timed[i].startsAt, timed[i].endsAt) : `${s.duration_minutes} min`,
                       icon: SCHEDULE_FALLBACK[s.kind]?.icon ?? <ListCheck className="w-4 h-4" />,
                       // A row belongs to a day; clicking it opens THAT day,
@@ -451,7 +482,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                   <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
                     {t.members.map(m => (
                       <li key={m.handle} className="font-body text-sm text-gray-300">
-                        @{m.handle}
+                        {labelFor(m.handle, guestSet)}
                         {m.faction && <span className="text-gray-500"> · {m.faction}</span>}
                       </li>
                     ))}
@@ -465,44 +496,31 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
     );
   }
 
-  if (c.key === 'scoring') {
-    // The standings table: every round across, every player down, confirmed
-    // points summed. One drawing for the organiser and a reader; the data
-    // decides what is in it. In the editor a player's unconfirmed report
-    // shows in amber with a mark, so the organiser can see what to confirm —
-    // a reader's rows never carry one.
-    const rounds  = scoringRounds(pack, args.segments, args.schedule);
-    const scheme  = pack.scoring_scheme;
-    const matches = scheme ? (args.matches ?? []) : undefined;
-    const rows    = standings(args.scores ?? [], matches, scheme);
-    const teams   = pack.team_mode !== 'none' ? (args.teams ?? []) : [];
-    const editor  = !!args.editing;
-    const vp      = scheme?.game_points === 'vp';
-    const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/.?0+$/, ''));
-    /** The tiebreaker columns, in the order they break ties. Strength of schedule is a mean and keeps its decimals. */
-    const tiebreaks = scheme ? schemeTiebreakers(scheme).map(k => TIEBREAKERS.find(x => x.key === k)!) : [];
-    const tbFmt = (k: Tiebreaker, v: number) => (k === 'sos' ? v.toFixed(2) : fmt(v));
-    const teamName = (id: string | null) => (id ? teams.find(t => t.id === id)?.name ?? null : null);
-    /** "2–0–1" in the scheme's own order, for a Record column. */
-    const record = (rec: Record<string, number> | undefined) =>
-      scheme ? scheme.outcomes.map(o => rec?.[o.key] ?? 0).join('–') : '';
-    const recordTitle = scheme ? scheme.outcomes.map(o => o.label).join(' – ') : '';
-
-    if (rounds.length === 0) {
-      return <EmptySection hint="Add rounds to the schedule to score them." />;
-    }
-
+  if (c.key === 'pairings') {
     // Who plays whom, round by round, latest round first: during the event
     // people come here for their table, and the current round is the one
     // they want. A pending match shows no result; a confirmed one shows
     // both sides' outcomes and, when recorded, the game points.
-    const byRound = matches
-      ? rounds.map(r => ({ round: r, list: matches.filter(m => m.round_id === r.id).sort(byTable) })).filter(x => x.list.length > 0).reverse()
-      : [];
+    //
+    // Its own section since 0.39.0 — it used to sit above the standings
+    // table. Behind the SAME switch as the standings: one switch, one answer
+    // to "is this event's progress public". Only ever rendered when the pack
+    // scores matches (see `visibleWhen` on the registry entry).
+    const rounds  = scoringRounds(pack, args.segments, args.schedule);
+    const scheme  = pack.scoring_scheme;
+    const editor  = !!args.editing;
+    if (!scheme) return <EmptySection hint="This event scores points, not matches." />;
+    if (rounds.length === 0) return <EmptySection hint="Add rounds to the schedule to pair them." />;
+    if (!editor && !pack.scores_public) {
+      return <p className="font-body text-sm text-gray-500">The organiser has not published the pairings.</p>;
+    }
+    const matches = args.matches ?? [];
+    const vp      = scheme.game_points === 'vp';
+    const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/.?0+$/, ''));
+    const byRound = rounds.map(r => ({ round: r, list: matches.filter(m => m.round_id === r.id).sort(byTable) })).filter(x => x.list.length > 0).reverse();
     /** " · Quarter-finals" on a knockout round, nothing on a Swiss one. */
     const stageTag = (id: string) => { const st = bracketStage(pack, rounds, id); return st ? ` · ${bracketLabel(st.size)}` : ''; };
-    const pairings = byRound.length > 0 && (
-      <div className="flex flex-col gap-3">
+    const list = byRound.length > 0 && (<div className="flex flex-col gap-3">
         {byRound.map(({ round, list }) => (
           <div key={round.id} className="flex flex-col gap-1.5">
             <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500">{round.label} · Pairings{stageTag(round.id)}</p>
@@ -513,7 +531,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                   <li key={`${round.id}-${i}`} className="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 flex items-center gap-3 font-body text-sm">
                     <span className="w-16 shrink-0 text-xs text-gray-500 truncate">{m.table_label ?? ''}</span>
                     <span className="flex-1 min-w-0 flex items-center gap-2 text-gray-200">
-                      <span className="truncate">@{m.a}</span>
+                      <span className="truncate">{labelFor(m.a, guestSet)}</span>
                       {done && (
                         <span className="text-xs text-gray-400 shrink-0">
                           {outcomeLabel(scheme, m.outcome_a)}{vp && m.game_points_a != null ? ` · ${fmt(m.game_points_a)}` : ''}
@@ -524,7 +542,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                     <span className="flex-1 min-w-0 flex items-center gap-2 text-gray-200">
                       {m.b ? (
                         <>
-                          <span className="truncate">@{m.b}</span>
+                          <span className="truncate">{labelFor(m.b, guestSet)}</span>
                           {done && (
                             <span className="text-xs text-gray-400 shrink-0">
                               {outcomeLabel(scheme, m.outcome_b)}{vp && m.game_points_b != null ? ` · ${fmt(m.game_points_b)}` : ''}
@@ -543,8 +561,52 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
         ))}
       </div>
     );
+    return (
+      <div className="flex flex-col gap-3">
+        {editor && !pack.scores_public && (
+          <p className="font-body text-xs text-gray-500">
+            Only you can see these until you switch the standings on, in Scoring. Each player can always see their own matches.
+          </p>
+        )}
+        {list || <EmptySection hint="No matches yet. Pair a round in Pairings." />}
+      </div>
+    );
+  }
 
-    const table = rows.length > 0 && (
+  if (c.key === 'scoring') {
+    // The standings table: every round across, every player down, confirmed
+    // points summed. One drawing for the organiser and a reader; the data
+    // decides what is in it. In the editor a player's unconfirmed report
+    // shows in amber with a mark, so the organiser can see what to confirm —
+    // a reader's rows never carry one.
+    const rounds  = scoringRounds(pack, args.segments, args.schedule);
+    const scheme  = pack.scoring_scheme;
+    const matches = scheme ? (args.matches ?? []) : undefined;
+    const rows    = standings(args.scores ?? [], matches, scheme);
+    const teams   = pack.team_mode !== 'none' ? (args.teams ?? []) : [];
+    const editor  = !!args.editing;
+    const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/.?0+$/, ''));
+    /** The tiebreaker columns, in the order they break ties. Strength of schedule is a mean and keeps its decimals. */
+    const tiebreaks = scheme ? schemeTiebreakers(scheme).map(k => TIEBREAKERS.find(x => x.key === k)!) : [];
+    const tbFmt = (k: Tiebreaker, v: number) => (k === 'sos' ? v.toFixed(2) : fmt(v));
+    const teamName = (id: string | null) => (id ? teams.find(t => t.id === id)?.name ?? null : null);
+    /** "2–0–1" in the scheme's own order, for a Record column. */
+    const record = (rec: Record<string, number> | undefined) =>
+      scheme ? scheme.outcomes.map(o => rec?.[o.key] ?? 0).join('–') : '';
+    const recordTitle = scheme ? scheme.outcomes.map(o => o.label).join(' – ') : '';
+    // Dropped players keep their rows (standings() never saw the flag, so
+    // their opponents' tiebreakers still count them) but rank nobody: the
+    // active rows keep their numbers, the dropped follow greyed.
+    const droppedSet = new Set(args.dropped ?? []);
+    const active  = rows.filter(r => !droppedSet.has(r.handle));
+    const dropped = editor || pack.dropped_public ? rows.filter(r => droppedSet.has(r.handle)) : [];
+    const shown   = [...active, ...dropped];
+
+    if (rounds.length === 0) {
+      return <EmptySection hint="Add rounds to the schedule to score them." />;
+    }
+
+    const table = shown.length > 0 && (
       <div className="overflow-x-auto">
         <table className="w-full font-body text-sm tabular-nums">
           <thead>
@@ -564,14 +626,16 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, i) => {
+            {shown.map((row, i) => {
               const team = teamName(row.team_id);
+              const out  = droppedSet.has(row.handle);
               return (
-                <tr key={row.handle} className="border-t border-gray-800">
-                  <td className="py-1.5 pr-3 text-gray-500">{i + 1}</td>
-                  <td className="py-1.5 pr-3 text-gray-200 whitespace-nowrap">
-                    @{row.handle}
+                <tr key={row.handle} className={`border-t border-gray-800${out ? ' text-gray-500' : ''}`}>
+                  <td className="py-1.5 pr-3 text-gray-500">{out ? '–' : i + 1}</td>
+                  <td className={`py-1.5 pr-3 whitespace-nowrap ${out ? 'text-gray-500' : 'text-gray-200'}`}>
+                    {labelFor(row.handle, guestSet)}
                     {team && <span className="text-gray-500"> · {team}</span>}
+                    {out && <span className="text-xs uppercase tracking-[1.2px] text-gray-600"> · Dropped</span>}
                   </td>
                   {scheme && (
                     <td className="text-right py-1.5 px-2 text-gray-300 whitespace-nowrap" title={recordTitle}>{record(row.record)}</td>
@@ -589,7 +653,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
                       </td>
                     );
                   })}
-                  <td className="text-right py-1.5 pl-2 text-white font-medium">{fmt(row.total)}</td>
+                  <td className={`text-right py-1.5 pl-2 font-medium ${out ? 'text-gray-500' : 'text-white'}`}>{fmt(row.total)}</td>
                   {tiebreaks.map(tb => (
                     <td key={tb.key} className="text-right py-1.5 pl-2 text-gray-400">{tbFmt(tb.key, tiebreakValue(row, tb.key))}</td>
                   ))}
@@ -601,7 +665,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
       </div>
     );
 
-    const teamTable = teams.length > 0 && rows.length > 0 && (
+    const teamTable = teams.length > 0 && shown.length > 0 && (
       <div className="flex flex-col gap-1.5">
         <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500">Team standings</p>
         <ul className="grid gap-2 sm:grid-cols-2">
@@ -626,7 +690,6 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
             Only you can see this table until you switch the standings on, in Scoring. Each player can always see their own scores.
           </p>
         )}
-        {(editor || pack.scores_public) && pairings}
         {(editor || pack.scores_public) && (table || <EmptySection hint={scheme ? 'No results yet.' : 'No scores yet.'} />)}
         {(editor || pack.scores_public) && teamTable}
       </div>
@@ -651,21 +714,16 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
       return (
         <div className="flex flex-col gap-3">
           {blurb}
-          {args.signup ?? (
-            <div className="flex flex-col gap-1.5">
-              <div className="rounded-xl overflow-hidden">
-                {signupRow({
-                  state: 'none', going: args.going ?? 0, waiting: args.waiting ?? 0, cap: pack.player_cap,
-                })}
-              </div>
-              <p className="font-body text-xs text-gray-500">
-                What readers see once the event is published. It sits here and under Key Info.
-                {pack.player_cap != null
-                  ? ` Past ${pack.player_cap} ${pack.player_cap === 1 ? 'place' : 'places'}, sign-ups join the waitlist.`
-                  : ''}
-              </p>
+          {/* The editor gets the same row a reader not yet on the list gets,
+              with nothing around it saying so — that is the point. */}
+          {args.signup ?? (args.editing ? (
+            <div className="rounded-xl overflow-hidden">
+              {signupRow({
+                state: 'none', going: args.going ?? 0, waiting: args.waiting ?? 0, cap: pack.player_cap,
+                waitlist: pack.waitlist_open,
+              })}
             </div>
-          )}
+          ) : null)}
         </div>
       );
     }

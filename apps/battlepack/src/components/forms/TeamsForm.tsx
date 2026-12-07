@@ -6,10 +6,13 @@
  * "Space Marines" is a fact about the game, lives on the game, and is asked for
  * at sign-up whenever the game has a list, with nothing to configure here.
  *
- * Three things are decided in this form, and they are written to two places:
+ * Four things are decided in this form, and they are written to three places:
  *
  *   HOW people get onto a team   → battlepacks.team_mode, through `onChange`
  *   WHICH teams there are        → rows in battlepack_teams, through `ops`
+ *   WHO is on each team          → battlepack_participants.team_id, through
+ *                                  `ops.place` (0.39.0 — it used to be a
+ *                                  picker on each roster row in Registration)
  *   whether choices are LOCKED,
  *   whether members are PUBLIC   → two more pack columns, through `onChange`
  *
@@ -17,29 +20,39 @@
  * id, and because scoring will total by that id. Renaming a team must not
  * orphan the people on it, which a name-keyed list would do.
  *
- * Placing people is NOT done here. The roster lives in the Publish panel under
- * "Who is coming", and each row there has a team picker — this form decides the
- * shape of the thing, that one fills it.
+ * Placing people happens ON THE TEAM: each card lists who is on it as a
+ * badge with an ×, and an Assign player dropdown of everyone going who is not.
+ * The roster in Registration keeps the one picker that is about the player
+ * rather than the event — their faction.
  */
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  Button, Callout, Checkbox, EditableListItem, Input, PanelSection, PickerTile, AddCircle,
+  Badge, Button, Callout, Checkbox, EditableListItem, Input, PanelSection, PickerTile, Select, AddCircle,
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
-import type { Team, TeamMode } from '../../lib/packs';
-import { addTeam, deleteTeam, reorderTeams, updateTeam } from '../../lib/packs';
+import type { Choice, Participant, Team, TeamMode } from '../../lib/packs';
+import {
+  addTeam, deleteTeam, listParticipants, playerLabel, reorderTeams, setParticipantChoice, updateTeam,
+} from '../../lib/packs';
 import { friendlyError } from '@battleplans/ui';
 
-/** The four writes this form makes, injectable so the gallery can drive it from memory. */
+/** The writes this form makes, and the roster it reads, injectable so the gallery can drive it from memory. */
 export interface TeamOps {
   add:     (packId: string, name: string, sortOrder: number) => Promise<void>;
   update:  (id: string, patch: Partial<Pick<Team, 'name' | 'capacity' | 'sort_order'>>) => Promise<void>;
   remove:  (id: string) => Promise<void>;
   reorder: (teams: Team[]) => Promise<void>;
+  /** Who is coming, for the Assign player dropdown and the badges. */
+  roster:  (packId: string) => Promise<Participant[]>;
+  /** Put somebody on a team (or take them off: team_id null). The organiser's override — ignores the lock and the cap. */
+  place:   (packId: string, userId: string, choice: Choice) => Promise<void>;
 }
 
-const LIVE_OPS: TeamOps = { add: addTeam, update: updateTeam, remove: deleteTeam, reorder: reorderTeams };
+const LIVE_OPS: TeamOps = {
+  add: addTeam, update: updateTeam, remove: deleteTeam, reorder: reorderTeams,
+  roster: listParticipants, place: setParticipantChoice,
+};
 
 const MODES: { id: TeamMode; title: string; description: string }[] = [
   { id: 'none',      title: 'No teams',        description: 'Everyone plays for themselves.' },
@@ -48,17 +61,27 @@ const MODES: { id: TeamMode; title: string; description: string }[] = [
 ];
 
 export default function TeamsForm({
-  pack, teams, onChange, reload, ops = LIVE_OPS,
+  pack, teams, factions, onChange, reload, ops = LIVE_OPS,
 }: CategoryFormProps & { ops?: TeamOps }) {
   const [newName, setNewName] = useState('');
   const [busy,    setBusy]    = useState(false);
   const [error,   setError]   = useState<string | null>(null);
+  const [roster,  setRoster]  = useState<Participant[]>([]);
+
+  // Best-effort: a form with teams but no names to assign is a lesser
+  // screen, not a broken one.
+  const loadRoster = useCallback(
+    () => ops.roster(pack.id).then(setRoster).catch(() => {}),
+    [ops, pack.id],
+  );
+  useEffect(() => { void loadRoster(); }, [loadRoster]);
 
   async function run(work: () => Promise<void>) {
     setBusy(true);
     setError(null);
     try {
       await work();
+      await loadRoster();
       await reload();
     } catch (e) {
       setError(friendlyError(e, 'Could not save the teams.'));
@@ -83,6 +106,17 @@ export default function TeamsForm({
     return run(() => ops.reorder(next));
   };
 
+  /**
+   * Put somebody on this team, or take them off it. The faction is carried
+   * across untouched — `place` sets both at once, and this form has no
+   * opinion about what anyone is bringing.
+   */
+  const place = (who: Participant, teamId: string | null) =>
+    run(() => ops.place(pack.id, who.user_id, { faction_id: who.faction_id, team_id: teamId }));
+
+  /** Only people who are going can be on a side; the waitlist and the dropped hold no place. */
+  const going = roster.filter(p => !p.waitlisted && !p.dropped_at);
+
   const hasTeams = pack.team_mode !== 'none';
 
   return (
@@ -92,6 +126,7 @@ export default function TeamsForm({
         {MODES.map(m => (
           <PickerTile
             key={m.id}
+            align="start"
             title={m.title}
             description={m.description}
             selected={pack.team_mode === m.id}
@@ -114,9 +149,13 @@ export default function TeamsForm({
                 index={i}
                 count={teams.length}
                 disabled={busy}
+                members={going.filter(p => p.team_id === t.id)}
+                candidates={going.filter(p => p.team_id !== t.id)}
                 onMove={delta => void move(i, delta)}
                 onRemove={() => void run(() => ops.remove(t.id))}
                 onSave={patch => void run(() => ops.update(t.id, patch))}
+                onAssign={who => void place(who, t.id)}
+                onUnassign={who => void place(who, null)}
               />
             ))}
 
@@ -146,11 +185,12 @@ export default function TeamsForm({
 
           <PanelSection title="Choices" />
           <div className="flex flex-col gap-3">
+            {/* The lock freezes BOTH of a player's own choices — see
+                battlepack_join / battlepack_set_choice — so the sentence
+                names both when the game has factions to pick from. */}
             <Checkbox
               label="Lock choices"
-              helperText={pack.team_mode === 'player'
-                ? 'Players can no longer pick or change their team or faction. You still can, from the Publish panel.'
-                : 'Players can no longer change their faction. You still can, from the Publish panel.'}
+              helperText={`Players can no longer pick or change their team${factions.length > 0 ? ' or faction' : ''} themselves. You still can — assign players above${factions.length > 0 ? ', and set factions from Who is coming in Registration' : ''}.`}
               checked={pack.signup_locked}
               onChange={e => onChange({ signup_locked: e.target.checked })}
             />
@@ -162,11 +202,11 @@ export default function TeamsForm({
             />
           </div>
 
-          {pack.team_mode === 'organiser' && (
+          {pack.team_mode === 'organiser' && teams.length > 0 && going.some(p => p.team_id == null) && (
             <Callout>
-              Place people from the Publish panel, under Who is coming — each
-              person there has a team picker. Until you do, they are signed up
-              and on no side.
+              {going.filter(p => p.team_id == null).length === 1
+                ? '1 person who is going is on no side yet. Assign them to a team above.'
+                : `${going.filter(p => p.team_id == null).length} people who are going are on no side yet. Assign them to a team above.`}
             </Callout>
           )}
         </>
@@ -180,18 +220,25 @@ export default function TeamsForm({
 // ── One team ─────────────────────────────────────────────────────────────────
 
 /**
- * A team's name and capacity, saved on blur. Local drafts rather than
- * optimistic writes, because a name is typed one letter at a time and a
- * round trip per letter would be the wrong unit of work.
+ * A team's name and capacity, saved on blur, and who is on it. Local drafts
+ * for the text rather than optimistic writes, because a name is typed one
+ * letter at a time and a round trip per letter would be the wrong unit of
+ * work; assignments write at once, since a pick is a pick.
  */
-function TeamRow({ team, index, count, disabled, onMove, onRemove, onSave }: {
+function TeamRow({ team, index, count, disabled, members, candidates, onMove, onRemove, onSave, onAssign, onUnassign }: {
   team: Team;
   index: number;
   count: number;
   disabled: boolean;
+  /** Going, and on this team. */
+  members: Participant[];
+  /** Going, and not on this team — on another, or on none. */
+  candidates: Participant[];
   onMove: (delta: -1 | 1) => void;
   onRemove: () => void;
   onSave: (patch: Partial<Pick<Team, 'name' | 'capacity'>>) => void;
+  onAssign: (who: Participant) => void;
+  onUnassign: (who: Participant) => void;
 }) {
   const [name,     setName]     = useState(team.name);
   const [capacity, setCapacity] = useState(team.capacity == null ? '' : String(team.capacity));
@@ -248,6 +295,39 @@ function TeamRow({ team, index, count, disabled, onMove, onRemove, onSave }: {
           onChange={e => setCapacity(e.target.value)}
           onBlur={saveCapacity}
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }}
+        />
+
+        {/* Who is on it, as badges with an × — the × takes them off the
+            team, not off the event. Then everyone going who is not here,
+            to pick from; the value is pinned blank so it reads as a verb. */}
+        {members.length > 0 && (
+          <div className="flex flex-wrap gap-1.5" aria-label={`On ${team.name}`}>
+            {members.map(p => (
+              <Badge
+                key={p.user_id}
+                color="gray"
+                variant="outline"
+                onDismiss={disabled ? undefined : () => onUnassign(p)}
+              >
+                {playerLabel(p)}
+              </Badge>
+            ))}
+          </div>
+        )}
+        <Select
+          id={`team-assign-${team.id}`}
+          size="sm"
+          label="Assign player"
+          value=""
+          disabled={disabled || candidates.length === 0}
+          onChange={e => {
+            const who = candidates.find(p => p.user_id === e.target.value);
+            if (who) onAssign(who);
+          }}
+          options={[
+            { value: '', label: candidates.length === 0 ? 'Everyone going is on this team' : 'Choose a player…' },
+            ...candidates.map(p => ({ value: p.user_id, label: playerLabel(p) + (p.team_id ? ' (on another team)' : '') })),
+          ]}
         />
       </div>
     </EditableListItem>

@@ -4,9 +4,22 @@ These rules apply to every command in this project.
 
 ## Status: the editor works, the public page does not
 
-`/app` lists a store's packs and `/app/<packId>/edit` is the real three-column
+`/app` lists packs and `/app/<packId>/edit` is the real three-column
 editor — category nav, the pack as a document, and a form per category. The
 schema is applied and the registry is populated.
+
+**The home screen has two views, picked in the navbar** (`StoreSelector`
+with `emptyOption`, as BattlePlan's): a store or club ("Viewing"), which is
+every pack held there or hosted by it, read from `battlepacks` under RLS; and
+**Your Profile**, the packs YOU are tied to wherever they are held —
+organising, event admin, going, waitlisted, or saved — from
+`my_battlepacks()` (20261207120000), which reads past RLS on purpose because
+a reader who is merely going to an event cannot see its row. Each row in that
+view carries its reason as a second badge and opens the editor for the first
+two reasons and the public page for the rest. Somebody with no store or club
+has only that view and no picker. The choice is kept in localStorage
+(`battlepack:selected-venue`; `''` is Your Profile, absent is "never
+chosen", which opens on the first store).
 
 The create flow is three steps — Event Basics, Event Rounds, Registration —
 and "Skip for Now" on step 2 skips the ROUNDS, not step 3.
@@ -88,6 +101,19 @@ What is already decided and should be kept to:
   battlepack tables have no grants for `anon` and should not get any; the
   SECURITY DEFINER function is the single way in and only ever returns
   published packs. See `20260727000100` for why that split exists.
+- **The same pack on a projector is `battlepack.app/<slug>/board`**
+  ([PackBoard.tsx](src/pages/PackBoard.tsx)): this round’s pairings, the
+  standings and the team standings in type a room reads, turning every
+  15 seconds and re-reading `battlepack_by_slug` every 20. It is a READER
+  and nothing more — it shows exactly what the event page shows, gated by
+  the same `scores_public`, with no switch of its own; the organiser finds
+  the address under that switch in Scoring. `BoardRoute` sits BEFORE
+  `/:slug/:page` and hands `/@name/board` back to the club-page machinery,
+  so no reserved word was added. `?round=N` pins a round, `?view=` a page;
+  ← → step, Space pauses, F is full screen. A QR code for the event page
+  sits in the corner (`qrcode`, the app’s one non-React dependency). The
+  canonical host is `SITE` in packs.ts, shared with PublishPanel — never
+  `window.location.origin`, which on a preview deploy is a dead address.
 - **The document is rendered by [packBody.tsx](src/components/packBody.tsx),
   shared between the editor's centre column and the public page.** They show the
   same pack, so they render from the same code — a category that looks one way
@@ -231,6 +257,15 @@ It stands alone: a roster is useful for a tournament with no teams at all.
   count. Someone may do either, both or neither; collapsing the two would mean
   either exposing a record promised to be silent, or hiding a sign-up from the
   person running the event.
+- **Saving is a THIRD thing** (`battlepack_saves`, 20261207120000): "Save
+  this event" in Key Info, between the sign-up row and Add to Calendar, puts a
+  published pack on the reader's own My Battlepacks list and tells the
+  organiser nothing. Through the slug like joining (`battlepack_save` /
+  `battlepack_unsave`), signed out returns false, only a published pack can
+  be saved, any pack can be unsaved. Offered on past events too — a league you
+  follow does not stop mattering on its last day. The home list offers "Remove
+  from my list" on a saved row and nothing on a going one: leaving is done on
+  the event's page, where the consequences are explained.
 - **A reader sees the COUNT and nothing else.** `battlepack_by_slug` gained a
   `going` number; the names come from `battlepack_roster`, which answers
   nothing to anyone who cannot edit the pack. An attendee list on a public page
@@ -256,17 +291,71 @@ It stands alone: a roster is useful for a tournament with no teams at all.
   headcount and places; a waitlisted person's choices are kept but count for
   nothing. The organiser's own add ignores the cap (capacity stops players,
   never the organiser), and `battlepack_set_waitlisted` moves anyone either
-  way. The waitlist moves up BY ITSELF — `battlepack_promote_waitlist` runs
-  from a trigger when someone going is deleted and when `player_cap`
-  changes — earliest `waitlisted_at` first, which is stamped afresh on a
-  move down so the person does not bounce straight back. Lowering the cap
-  demotes nobody. Nobody is told when they move up; the page says so next time.
+  way. The waitlist moves up BY ITSELF when someone going leaves —
+  `battlepack_promote_waitlist` runs from a delete trigger, earliest
+  `waitlisted_at` first, which is stamped afresh on a move down so the
+  person does not bounce straight back. A RAISED cap asks instead
+  (20261206100000): RosterPanel offers the people who would fit, in order,
+  and moves them only on a yes — the places may be for somebody who has not
+  signed up yet. Lowering the cap demotes nobody. Nobody is told when they
+  move up; the page says so next time.
+- **Dropping out is a flag, never a delete** (20261206110000).
+  `battlepack_participants.dropped_at` set means was going, has left: the
+  row and every result stay, so opponents’ records and tiebreakers hold;
+  they hold no place (every “going” count reads `not waitlisted and
+  dropped_at is null`), are never paired again, and sit greyed and unranked
+  at the bottom of the standings — for readers only while
+  `battlepacks.dropped_public` (default on, “Show dropped players” in
+  Scoring) is on. `battlepack_set_dropped` is the only writer: a player may
+  drop themselves, only an editor reinstates, a waitlisted person leaves
+  instead (check constraint). Dropping removes their matches in rounds
+  nobody has played yet and NEVER touches a round under way — a pending
+  match there is the organiser’s call. Deleting the row is still
+  `leavePack`, and still cascades scores AND matches; the client offers it
+  only for somebody with nothing on the board (RosterPanel asks first when
+  `played` says otherwise, and offers the drop instead). Nobody moves up
+  off the waitlist for a drop; the cap-raise offer covers it.
+- **A WALK-IN is a participant whose key is not a user's id**
+  (20261206120000). `battlepack_guests` holds a name per event, and the
+  guest's id sits in `battlepack_participants.user_id` — the column keeps
+  its name; a trigger (`battlepack_participants_check_key`) says the key is
+  a user OR a guest of the same pack, in place of the four foreign keys to
+  `auth.users` that went. Scores and matches reference the participant
+  PAIR, so a walk-in is paired, scored, placed, waitlisted and dropped by
+  every existing function unchanged; the organiser does all of it, since
+  there is no session to do it from. Three editor-only doors:
+  `battlepack_add_guest` (straight in, going), `battlepack_rename_guest`,
+  and `battlepack_assign_guest`, which makes the walk-in a user — a MOVE
+  when the user is not on the roster, a MERGE when they are (played round
+  one as a walk-in, signed up at lunch), refused with a sentence when the
+  two rows have a result in the same round or played each other. Removing
+  a walk-in is still the one DELETE; a trigger deletes the guest row with
+  it, and a trigger on `user_profiles` does what the lost foreign key did
+  for a deleted account. Names: trimmed, 1–40 characters, unique per event
+  ignoring case, never an existing handle (the client keys standings by the
+  label) — otherwise the TO's business. Every reader coalesces
+  `user_profiles.handle` with `battlepack_guests.name`; the roster and the
+  opponent list carry a `guest` flag, `battlepack_by_slug` sends `guests`
+  (the labels that are names), and `playerLabel()` / `labelFor()` in
+  packs.ts are the ONE rule for writing a player: `@handle` for an
+  account, the bare name for a walk-in — the `@` is a promise of a profile.
+  A player may arrange a league match against a walk-in (Chris,
+  2026-12-06). Nothing is ever sent to a guest. See
+  [docs/guests-plan.md](docs/guests-plan.md).
 - **The public page and the editor draw the same "I'm going" row** —
   `signupRow()` in packBody.tsx. The public page passes `onPress` and gets
-  a button; the editor passes nothing and gets the PREVIEW (a plain block
-  marked Preview) under Key Info and in the Registration section, so the
-  organiser sees what a reader will. Full: "Join the waitlist"; waiting:
-  "You're on the waitlist" in amber.
+  a button; the editor passes nothing and gets the SAME row, just not
+  pressable, under Key Info and in the Registration section, so the
+  organiser sees exactly what a reader will (it used to carry a "Preview"
+  tag and a hint; Chris asked for the real thing, 2026-12-07). Full:
+  "Join the waitlist"; waiting: "You're on the waitlist" in amber; full
+  with the waitlist switched off: "Full", grey, never pressable.
+- **The cap is "Max Participants", and the waitlist is a switch beside it.**
+  `battlepacks.waitlist_open` (20261207100000, default true) is the
+  "Allow a waitlist" checkbox the Registration form shows once a cap is set.
+  Off, `battlepack_join` refuses a sign-up that would have waited ("This
+  event is full.") and `battlepack_by_slug` sends the flag so the row reads
+  "Full". The organiser's own adds and moves ignore it, like the cap.
 - Deliberately absent: a status axis (going / interested / maybe, which
   would let the count stop meaning anything), and any notification — every path
   that sends mail in this app is built around calendar adds, and pointing it at
@@ -307,7 +396,11 @@ Registration section `link`, and the rest `none`.
 [RegistrationForm](src/components/forms/RegistrationForm.tsx) has no "none"
 tile on purpose: a category that is visible with no mode is the half-answer
 the publish check catches, and the way to say "no registration" is to remove
-the category.
+the category. The two tiles are stacked (`PickerTile align="start"`, like
+every mode picker in the editor since 2026-12-07), and switching from one
+mode to the other ASKS first, in a Modal that says what changes — the button
+goes or the link stops being read — because the roster behind the BattlePack
+mode is not visible from the tile. Picking the first mode asks nothing.
 
 **The middle tab is named for what is under it** — `tabLabel()` in the registry:
 "Schedule" for a lone timetable, "Registration" for sign-up categories alone,
@@ -349,12 +442,20 @@ design is in keeping them apart:
   the organiser thought they had removed.
 - **Capacity stops PLAYERS, never the organiser.** `battlepack_check_choice`
   locks the team row and refuses a full team only when the player is choosing
-  (`strict`); `battlepack_set_participant`, the organiser's override from the
-  Publish panel, ignores both the cap and the lock — the person running the
-  event is who those limits exist to serve.
+  (`strict`); `battlepack_set_participant`, the organiser's override,
+  ignores both the cap and the lock — the person running the event is who
+  those limits exist to serve.
+- **The organiser places people from the TEAM, not from the roster.** Each
+  team card in the Teams form lists its members as dismissable badges and
+  has an "Assign player" Select of everyone going (people already on another
+  team are marked); the × takes them off. Who is coming, in Registration,
+  keeps only the faction picker — the faction is a fact about the player,
+  the team is a fact about the event, and each is set where it belongs
+  (Chris, 2026-12-07). Both write through `setParticipantChoice`.
 - **`signup_locked` freezes players' own choices**, not the roster. Joining
   still works; passing a faction or team while locked raises, and the public
-  page simply stops asking. The organiser's pickers stay live.
+  page simply stops asking. The organiser's pickers stay live, and the lock's
+  helper says "team" first — it is in the Teams form.
 - **Readers see headcounts; names are an organiser's switch.** The same
   `battlepack_teams_json` serves the editor (members always) and
   `battlepack_by_slug` (members only when `teams_public`). The roster rule
@@ -395,12 +496,18 @@ a standings table and a team total are both made of.
   default, like `teams_public`, and for the same reason. Hiding the Scoring
   category switches it off again (`removeCategory`). The organiser always
   sees the table; a participant always sees their own scores, and RLS hands
-  them exactly those rows.
+  them exactly those rows. The board (`/<slug>/board`) follows the same switch.
 - **The form is one round at a time** ([ScoringForm](src/components/forms/ScoringForm.tsx)):
   the right panel is too narrow for a grid, so it is a strip of round chips
   and a number per player, with the full table in the document. Scoring sits
   on its own **Results** tab, which both renderers drop when the category is
   absent, and the category counts as complete when there are rounds to score.
+- **The Points / Matches choice asks, then locks.** The two tiles are
+  stacked; choosing the other one opens a Modal saying what changes (the
+  scheme and any matches go, or the scheme arrives) before `scoring_scheme`
+  is written. Once a score exists, or a match is on the board, the other tile
+  is disabled with a hint saying why — the organiser clears the results
+  first, visibly, rather than the form throwing them away.
 - Deliberately absent: any notification on confirmation.
 
 ## Matches write scores; the scheme says what a win is worth
@@ -480,13 +587,26 @@ section.
   excluded — MCP's rule), opponents' points (Buchholz) and wins. Sort is
   points, then the scheme's `tiebreakers` in its order (default SoS → GP →
   GP difference, as 0.26.0 sorted), then handle.
-- **The form** ([PairingsForm](src/components/forms/PairingsForm.tsx)) is the
-  Matches half of the Scoring panel: ScoringForm owns the mode tiles and the
-  switch and renders it when a scheme exists. Scheme section, then the shared
-  `RoundStrip`, then one card per match (table, A vs B, outcome chips from
-  A's side, game-point boxes, status, Confirm) and two Selects to add one.
-  Clicking a chip CONFIRMS — there is no separate save. The public page's
-  "Your matches" box mirrors it from the reader's side.
+- **The form** ([PairingsForm](src/components/forms/PairingsForm.tsx)) is in
+  two halves, chosen by its `part` prop. The **Scheme** half is rendered by
+  ScoringForm under its mode tiles when a scheme exists (`part="scheme"`).
+  The **Pairings** half is its own category since 2026-12-07 —
+  `pairings` in the registry, a DEPENDENT category: `dependsOn: 'scoring'`
+  and `visibleWhen: pack => pack.scoring_scheme != null`, so it is never
+  added or removed by hand (`addableCategories` skips it, the editor hides
+  its bin) and appears in the nav and the document exactly while Scoring is
+  in Matches mode. `visibleCategories(gameId, rows, pack)` needs the pack
+  for that; without one no dependent shows. Its document section is the
+  per-round pairings list the Scoring section used to carry, gated the same
+  way by `scores_public`. The panel: the shared `RoundStrip`, then one card
+  per match (table, A vs B, outcome chips from A's side, game-point boxes,
+  status, Confirm) and two Selects to add one. Clicking a chip CONFIRMS —
+  there is no separate save. The public page's "Your matches" box mirrors it
+  from the reader's side.
+- **“Arranged by @x” shows only when `matches_arranged` is on.** The
+  creator-is-a-seat test cannot tell an organiser playing in their own
+  event from a player, so with the switch off every match is the
+  organiser’s. Found in the 2026-12-06 dry run.
 
 ## The generators are pure functions; the database writes a round at once
 
@@ -579,8 +699,9 @@ and the database CHECK has to learn a new value before that file does.
   "Event style" in the UI and `event_style` in the schema. A league can be
   casual; a one-day event can be a painting competition.
 - **It is not `format` either**, which stays free text ("2000 Points, Matched
-  Play"). Key Info shows the two on one row — "Competitive · 2000 Points,
-  Matched Play" — because both answer "what am I turning up to".
+  Play"). Key Info shows `format` alone; the style sits in the hero strip
+  beside the game name (`PackHero`'s `eventStyle`, both renderers), because
+  it is a description of the event, not a detail of it (Chris, 2026-12-07).
 - **Optional everywhere.** No tag is drawn for null, and nothing nags for one.
 - It is a Select in Event Basics and step one of the create flow, saved the
   moment it changes. `battlepack_by_slug` names it in its explicit column
@@ -606,9 +727,13 @@ easy to undo by accident:
   allows and deliberately so. A league is refused outright — its periods ARE
   its schedule — and a repeating multi-day event, though expressible, asks
   several questions nobody has answered (which day anchors the series, what an
-  edit to day two means for the copies). Switching type asks before turning a
-  repeat off; it is never dropped silently, because the repeat is not visible
-  from the tile being clicked.
+  edit to day two means for the copies). **Switching type always asks first**
+  (`changeEventType` in PackEditor): the Modal names what the move costs —
+  going to one-day drops every day or round past the first with everything
+  scheduled, paired or scored inside it, in the danger colour; the other
+  directions keep everything and say so; a repeat that has to stop is named
+  too. Nothing is dropped silently, because none of it is visible from the
+  tile being clicked. The three tiles are stacked, title over description.
 - **The rule is written whole or not at all.** A repeating pack must name a
   weekday and an end date, so [EventBasicsForm](src/components/forms/EventBasicsForm.tsx)
   holds a half-made rule in state and saves the moment it is complete — and
@@ -616,6 +741,12 @@ easy to undo by accident:
   back. Changing the rule on a published pack emails everyone holding it, which
   is why the five columns are in `NOTIFYING_PACK_FIELDS` and why that list
   matches `battlepacks_notify_recurrence` column for column.
+
+The segment form ([RoundsBreaksForm](src/components/forms/RoundsBreaksForm.tsx))
+leads with the schedule notes, then a "Modify Rounds" / "Modify Days" Select
+that chooses the one segment card shown, with "Add another round/day" and
+"Add an Event" beneath that card. A Select rather than a chip strip because a
+league has more rounds than a strip in the right panel can hold.
 
 ## A league dates itself
 

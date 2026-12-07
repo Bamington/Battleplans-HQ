@@ -127,6 +127,20 @@ readiness for card building — and say nothing about whether a game is real.
   `set_game_default_ruleset`; the rulesets themselves are rows edited by SQL
   for now. See `apps/battlepack/CLAUDE.md` for how the editor reads them.
 
+## Who can open an app
+
+`my_platform_apps()` is the one gate, and it has four ways in: a platform
+admin opens everything; a profile role (`user` / `beta_tester`) opens what
+`platform_app_roles` grants it; a **named tester** opens the app named in
+`platform_app_testers` (20261207110000); and a venue admin or organiser opens
+an app their venue has switched on in `location_apps`. The tester row is the
+per-person, per-app one — "these three are trying BattleCards, those two
+BattlePack" — and it is ADDITIVE to the role: the Beta Tester role still means
+what the grant table says. Set it from **Manage Users** (the Testing
+multi-select in Edit User, `admin_set_user_test_apps`); `admin_list_users`
+returns it as `test_apps`. Admin "view as" does not touch it, like the venue
+branches: it is about who you are, not what you are acting as.
+
 ## Database migrations
 
 One Supabase database sits behind production **and** every preview deploy.

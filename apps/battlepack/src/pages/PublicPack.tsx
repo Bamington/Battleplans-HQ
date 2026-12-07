@@ -24,8 +24,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  AppFooter, Button, Callout, GAME_BANNERS, GAME_ICONS, Input, Notebook, Select, Sheet, Tabs,
-  supabase,
+  AppFooter, Bookmark, BookmarkBold, Button, Callout, GAME_BANNERS, GAME_ICONS, Input, Notebook,
+  Select, Sheet, Tabs, eventStyleLabel, supabase,
 } from '@battleplans/ui';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
 import { categoryBody, groupIntoRows, isFull, keyInfoRows, signupRow } from '../components/packBody';
@@ -33,9 +33,10 @@ import AddToCalendar from '../components/AddToCalendar';
 import { CATEGORY_TABS, tabLabel, visibleCategories } from '../registry/categories';
 import {
   bannerUrl, getPublicPack, rememberCalendarAdd,
-  joinPack, leavePack, myParticipation, setMyChoice,
+  joinPack, leavePack, myParticipation, setMyChoice, setParticipantDropped,
+  mySave, savePack, unsavePack,
   listScores, reportScore, scoringRounds,
-  listMatches, reportMatch, outcomeLabel, arrangeMatch, listOpponents,
+  listMatches, reportMatch, outcomeLabel, arrangeMatch, listOpponents, listGuestNames, playerLabel,
 } from '../lib/packs';
 import { packCalendarEvents } from '../lib/calendar';
 import type { Choice, Match, MyParticipation, Opponent, PublicPack as PublicPackData, Score } from '../lib/packs';
@@ -94,6 +95,13 @@ export default function PublicPack() {
   const [mine, setMine] = useState<MyParticipation | null>(null);
   const [goingBusy, setGoingBusy] = useState(false);
   /**
+   * Whether this reader has SAVED the event — on their list without signing
+   * up. Read from the table like `mine` is: the policy shows a caller their
+   * own row and nobody else's, and the public read says nothing about it.
+   */
+  const [saved, setSaved] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
+  /**
    * The sign-up sheet. Opened instead of joining outright when the event has
    * something to ask — a faction list, or sides players pick — and skipped
    * entirely when it has not, so a plain tournament keeps its one-tap button.
@@ -121,6 +129,8 @@ export default function PublicPack() {
   /** Every match on the event, so the arrange row can skip people already playing a round. */
   const [allMatches, setAllMatches] = useState<Match[]>([]);
   const [handles, setHandles] = useState<Record<string, string>>({});
+  /** Which of those ids are walk-ins, whose name is written without the `@`. */
+  const [guestIds, setGuestIds] = useState<Set<string>>(new Set());
   /**
    * Arranging a match, when the organiser lets players do that: who may be
    * played, and the round and opponent picked so far.
@@ -140,6 +150,13 @@ export default function PublicPack() {
   }, [packId]);
 
   useEffect(() => {
+    if (!packId) { setSaved(false); return; }
+    let stale = false;
+    mySave(packId).then(v => { if (!stale) setSaved(v); }).catch(() => {});
+    return () => { stale = true; };
+  }, [packId]);
+
+  useEffect(() => {
     if (!packId || !mine) { setMyScores([]); return; }
     let stale = false;
     listScores(packId).then(s => { if (!stale) setMyScores(s); }).catch(() => {});
@@ -147,7 +164,7 @@ export default function PublicPack() {
   }, [packId, mine]);
 
   const scoresMatches = data?.pack?.scoring_scheme != null;
-  const arranges = scoresMatches && data?.pack?.matches_arranged === true && mine != null && !mine.waitlisted;
+  const arranges = scoresMatches && data?.pack?.matches_arranged === true && mine != null && !mine.waitlisted && !mine.dropped;
   useEffect(() => {
     if (!arranges) { setOpponents([]); return; }
     let stale = false;
@@ -171,9 +188,15 @@ export default function PublicPack() {
     const own = me ? all.filter(m => m.player_a === me || m.player_b === me) : [];
     setMyMatches(own);
     const ids = [...new Set(own.flatMap(m => [m.player_a, m.player_b]).filter((x): x is string => !!x))];
-    if (ids.length === 0) { setHandles({}); return; }
+    if (ids.length === 0) { setHandles({}); setGuestIds(new Set()); return; }
     const { data: rows } = await supabase.from('public_profiles').select('id, handle').in('id', ids);
-    setHandles(Object.fromEntries((rows ?? []).map(r => [r.id as string, (r.handle as string) ?? '?'])));
+    const named: Record<string, string> = Object.fromEntries((rows ?? []).map(r => [r.id as string, (r.handle as string) ?? '?']));
+    // A walk-in opponent is not in public_profiles: their name is on the
+    // event, and a participant may read it (20261206130000).
+    const guests = ids.some(x => !(x in named)) ? await listGuestNames(id).catch(() => ({} as Record<string, string>)) : {};
+    for (const [gid, name] of Object.entries(guests)) if (!(gid in named)) named[gid] = name;
+    setHandles(named);
+    setGuestIds(new Set(Object.keys(guests)));
   }
 
   const going = mine != null;
@@ -182,8 +205,32 @@ export default function PublicPack() {
   // Nothing to ask once the organiser has locked choices: a new sign-up is
   // still taken, and they place the person.
   const asks = !data?.pack?.signup_locked && (factionList.length > 0 || teamList.length > 0);
+  /**
+   * Leaving with a match on the board is a DROP, not a delete: the results
+   * stay, the seat does not. It always goes through the sheet, so the
+   * difference is said before it happens.
+   */
+  const dropPath = going && !mine?.waitlisted && !mine?.dropped && myMatches.length > 0;
 
   const toLogin = () => navigate(`/login?next=${encodeURIComponent(`/${canonicalSlug}`)}`);
+
+  /**
+   * Save or unsave. Tells the organiser nothing and asks the reader nothing;
+   * a signed-out reader is sent to sign in and back, the way "I'm going" does.
+   */
+  async function pressSave() {
+    if (saveBusy || !canonicalSlug) return;
+    setSaveBusy(true);
+    try {
+      const ok = saved ? await unsavePack(canonicalSlug) : await savePack(canonicalSlug);
+      if (!ok) { toLogin(); return; }
+      setSaved(!saved);
+    } catch {
+      // Nothing destructive failed — the row simply did not take.
+    } finally {
+      setSaveBusy(false);
+    }
+  }
 
   /** Re-read the public data and this reader's row after any write. */
   async function refresh() {
@@ -270,7 +317,7 @@ export default function PublicPack() {
   /** The Key Info row was pressed. */
   async function pressGoing() {
     if (!packId) return;
-    if (asks) {
+    if (asks || dropPath) {
       // Signed out gets sent to sign in before being asked anything, rather
       // than filling a sheet in and losing it on submit.
       const { data: auth } = await supabase.auth.getUser();
@@ -333,6 +380,22 @@ export default function PublicPack() {
     }
   }
 
+  /** The sheet's "Drop out": results stay, no more pairings, only the organiser can undo it. */
+  async function dropFromSheet() {
+    if (!packId) return;
+    setGoingBusy(true);
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (auth.user) await setParticipantDropped(packId, auth.user.id, true);
+      await refresh();
+      setSheetOpen(false);
+    } catch (e) {
+      setSheetError(friendlyError(e, 'That did not take. Try again.'));
+    } finally {
+      setGoingBusy(false);
+    }
+  }
+
   // Deliberately blank rather than a spinner. The lookup is one round trip and
   // a spinner that shows for 200ms is a flash, not information.
   if (!data) return <div className="min-h-dvh bg-gray-950" />;
@@ -351,7 +414,7 @@ export default function PublicPack() {
   const { pack, game, venue, host, categories: rowList = [], segments = [], schedule = [] } = data;
 
   const rows = Object.fromEntries(rowList.map(r => [r.category_key, r]));
-  const categories = visibleCategories(pack.game_id, rows);
+  const categories = visibleCategories(pack.game_id, rows, pack);
 
   // Shared artwork map first — games.icon / games.image are empty for most of
   // the catalogue, which is why reading the columns alone left rows blank.
@@ -390,7 +453,15 @@ export default function PublicPack() {
    * are in the past. And only when the organiser takes sign-ups HERE: an event
    * that registers people on another site, or not at all, has no button.
    */
-  const isPast = !!pack.starts_on && pack.starts_on < new Date().toISOString().slice(0, 10);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  /** Sign-ups close once the event has begun: nobody new joins mid-league. */
+  const isPast = !!pack.starts_on && pack.starts_on < todayIso;
+  /**
+   * But somebody already on the list keeps their row until the LAST day has
+   * gone — a drop-out happens mid-event by definition, and the row is where
+   * it is done. A one-dayer’s last day is its first.
+   */
+  const isOver = !!(pack.ends_on ?? pack.starts_on) && (pack.ends_on ?? pack.starts_on)! < todayIso;
   const takesSignups = pack.registration_mode === 'battlepack';
 
   const goingCount   = data.going ?? 0;
@@ -408,16 +479,28 @@ export default function PublicPack() {
   // The same drawing the editor previews — see signupRow. The hairline is
   // only there when Add to Calendar follows: two PRESSABLE rows butted
   // together need a line between them, the fact rows above do not.
-  const goingRow = takesSignups && !isPast && signupRow({
-    state:   mine ? (mine.waitlisted ? 'waitlisted' : 'going') : 'none',
+  const goingRow = takesSignups && (!isPast || (mine != null && !isOver)) && signupRow({
+    state:   mine ? (mine.dropped ? 'dropped' : mine.waitlisted ? 'waitlisted' : 'going') : 'none',
     going:   goingCount,
     waiting: waitingCount,
     cap:     pack.player_cap,
+    // A closed waitlist: the row says Full and does not press. The column
+    // arrived in 20261207100000, so an older read gets the old behaviour.
+    waitlist: pack.waitlist_open ?? true,
     choice:  choiceText,
-    onPress: () => void pressGoing(),
+    onPress: mine?.dropped ? undefined : () => void pressGoing(),
     busy:    goingBusy,
-    divider: events.length > 0,
+    // The save row always follows, so the hairline always does.
+    divider: true,
   });
+
+  // Once the day has passed the button goes, but the section it sat in
+  // stays — so say what happened rather than leave the heading bare.
+  const closedRow = takesSignups && isPast && !goingRow ? (
+    <p className="font-body text-sm text-gray-500">
+      {goingCount > 0 ? `${goingCount} ${goingCount === 1 ? 'person' : 'people'} went.` : 'Sign-ups have closed.'}
+    </p>
+  ) : null;
 
   /**
    * The reader's own boxes, one per round, at the top of Standings. Only for
@@ -497,7 +580,7 @@ export default function PublicPack() {
       </div>
       {scoreError && <Callout flavour="bad" onDismiss={() => setScoreError(null)}>{scoreError}</Callout>}
       {myMatches.length === 0 ? (
-        <p className="font-body text-sm text-gray-500">{arranges ? 'No matches yet. Played somebody? Put it on the board below.' : 'You have not been paired yet.'}</p>
+        <p className="font-body text-sm text-gray-500">{mine.dropped ? 'You dropped out of this event.' : arranges ? 'No matches yet. Played somebody? Put it on the board below.' : 'You have not been paired yet.'}</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {rounds.flatMap(r => myMatches.filter(m => (m.segment_id ?? m.item_id) === r.id).map(m => {
@@ -533,7 +616,7 @@ export default function PublicPack() {
                   <span className="text-gray-300">{r.label}</span>
                   {m.table_label && <span className="text-gray-500">· {m.table_label}</span>}
                   <span className="text-gray-200">
-                    · {bye ? <span className="italic text-gray-400">Bye</span> : <>vs @{opp ? handles[opp] ?? '…' : '…'}</>}
+                    · {bye ? <span className="italic text-gray-400">Bye</span> : <>vs {opp && handles[opp] != null ? playerLabel({ handle: handles[opp], guest: guestIds.has(opp) }) : '…'}</>}
                   </span>
                 </div>
                 {!bye && (
@@ -630,7 +713,7 @@ export default function PublicPack() {
                 onChange={e => setArrangeOpp(e.target.value)}
                 options={[
                   { value: '', label: freeOpponents.length === 0 ? 'Nobody is free this round' : 'Opponent…' },
-                  ...freeOpponents.map(o => ({ value: o.user_id, label: `@${o.handle}` })),
+                  ...freeOpponents.map(o => ({ value: o.user_id, label: playerLabel(o) })),
                 ]}
               />
             </div>
@@ -652,6 +735,30 @@ export default function PublicPack() {
     />
   );
 
+  /**
+   * "Save this event" — the event on your My Battlepacks list without saying
+   * you are coming. Same geometry and accent as the calendar row beneath it,
+   * for the same reason: in this card, the colour is what marks a row you can
+   * press. Offered on every published event, past ones included — a league
+   * you follow does not stop mattering on its last day.
+   */
+  const saveRow = (
+    <button
+      type="button"
+      onClick={() => void pressSave()}
+      disabled={saveBusy}
+      aria-pressed={saved}
+      className={`w-full flex items-center gap-2 bg-gray-900 hover:bg-gray-800 transition-colors px-4 py-3 text-left disabled:opacity-60${calendarRow ? ' border-b border-gray-800' : ''}`}
+    >
+      <span className="shrink-0 text-primary-500">
+        {saved ? <BookmarkBold className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+      </span>
+      <span className="flex-1 min-w-0 font-body font-medium text-base leading-6 text-primary-500">
+        {saveBusy ? 'Saving…' : saved ? 'Saved to My Battlepacks' : 'Save this event'}
+      </span>
+    </button>
+  );
+
   /** One tab's sections, paired exactly as the editor pairs them. */
   const sectionsFor = (tabId: string) =>
     groupIntoRows(categories.filter(c => c.tab === tabId && c.key !== 'host-location')).map(group => {
@@ -662,8 +769,8 @@ export default function PublicPack() {
               category: c, pack, rows, segments, schedule, teams: data.teams,
               /* The Registration section gets the same button Key Info has,
                  so a reader who came to that section finds the door there. */
-              going: data.going, waiting: data.waiting, signup: goingRow || undefined,
-              scores: data.scores, matches: data.matches,
+              going: data.going, waiting: data.waiting, signup: goingRow || closedRow || undefined,
+              scores: data.scores, matches: data.matches, dropped: data.dropped, guests: data.guests,
               scoring: (scheme ? matchBox : scoreBox) || undefined,
             })}
           </DocumentSection>
@@ -683,9 +790,7 @@ export default function PublicPack() {
                     event needs a start date and a start date is a Key Info row
                     — but "render the container if it has contents" should not
                     depend on that staying true. */}
-                {(info.length > 0 || calendarRow || goingRow) && (
-                  <KeyInfoCard rows={info} footer={<>{goingRow}{calendarRow}</>} />
-                )}
+                <KeyInfoCard rows={info} footer={<>{goingRow}{saveRow}{calendarRow}</>} />
               </DocumentSection>
             </div>
           </DocumentRow>
@@ -721,6 +826,7 @@ export default function PublicPack() {
                20260818020000. Null when a venue is running its own event. */
             clubName={host?.name ?? null}
             clubIcon={host?.icon ?? null}
+            eventStyle={eventStyleLabel(pack.event_style)}
             subtitle={pack.format}
           />
 
@@ -769,13 +875,13 @@ export default function PublicPack() {
                 variant="ghost"
                 color="danger"
                 disabled={goingBusy}
-                onClick={() => void leaveFromSheet()}
+                onClick={() => void (dropPath ? dropFromSheet() : leaveFromSheet())}
               >
-                {mine?.waitlisted ? 'Leave the waitlist' : "I'm not going"}
+                {mine?.waitlisted ? 'Leave the waitlist' : dropPath ? 'Drop out of the event' : "I'm not going"}
               </Button>
             )}
-            <Button className="flex-1" disabled={goingBusy} onClick={() => void submitSheet()}>
-              {goingBusy ? 'Saving…' : going ? 'Save' : full ? 'Join the waitlist' : "I'm going"}
+            <Button className="flex-1" disabled={goingBusy} onClick={() => { if (asks) void submitSheet(); else setSheetOpen(false); }}>
+              {goingBusy ? 'Saving…' : !asks ? 'Keep my place' : going ? 'Save' : full ? 'Join the waitlist' : "I'm going"}
             </Button>
           </div>
         }
@@ -789,6 +895,12 @@ export default function PublicPack() {
           {!going && full && (
             <p className="font-body text-sm text-gray-400">
               Every place is taken. You will move up automatically if one opens.
+            </p>
+          )}
+          {/* Said before the button, not after: a drop is not a leave. */}
+          {dropPath && (
+            <p className="font-body text-sm text-gray-400">
+              You have matches on the board. Drop out and your results so far stay; you will not be paired again, and only the organiser can put you back in.
             </p>
           )}
 

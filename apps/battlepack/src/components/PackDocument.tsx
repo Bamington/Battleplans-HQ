@@ -72,13 +72,20 @@ export interface PackHeroProps {
    */
   clubName?: string | null;
   clubIcon?: string | null;
+  /**
+   * What kind of event it is for the reader — "Competitive", "Learn to
+   * Play" — as a word in the strip after the game. A fact about the whole
+   * event, which is why it is here with the game and the host rather than
+   * down in Key Info with the format (where it lived until 0.39.0).
+   */
+  eventStyle?: string | null;
   /** Free-form line under the title, e.g. "2000 Points". */
   subtitle?: ReactNode;
   menu?: ReactNode;
 }
 
 export const PackHero = ({
-  name, gameName, gameIcon, gameImage, gameLogo, bannerImage, bannerAspect, clubName, clubIcon, subtitle, menu,
+  name, gameName, gameIcon, gameImage, gameLogo, bannerImage, bannerAspect, clubName, clubIcon, eventStyle, subtitle, menu,
 }: PackHeroProps) => {
   const custom = !!bannerImage;
   /**
@@ -102,6 +109,7 @@ export const PackHero = ({
         {gameName}
       </span>
     ) : null,
+    eventStyle ? <span key="style">{eventStyle}</span> : null,
     subtitle ? <span key="subtitle">{subtitle}</span> : null,
   ].filter(Boolean);
   const image  = bannerImage || gameImage;

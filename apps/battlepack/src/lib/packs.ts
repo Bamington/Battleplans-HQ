@@ -170,6 +170,12 @@ export interface Pack {
    */
   player_cap: number | null;
   /**
+   * Whether a reader signing up past the cap joins the waitlist or is told
+   * the event is full. The organiser's own adds and moves ignore it. True
+   * by default, which is how every pack behaved before the switch existed.
+   */
+  waitlist_open: boolean;
+  /**
    * Readers see the standings. Off by default, like `teams_public` and for
    * the same reason: a page that ranks real people by name is a thing the
    * organiser chose. The editor always shows them. See 20261205030000.
@@ -181,6 +187,13 @@ export interface Pack {
    * Matches mode only; off by default. See 20261205090000.
    */
   matches_arranged: boolean;
+  /**
+   * Readers see players who dropped out, greyed at the bottom of the
+   * standings. On by default — the table is a record, and their opponents'
+   * tiebreakers still count the games. The editor always shows them. See
+   * 20261206110000.
+   */
+  dropped_public: boolean;
   /**
    * The progression cut — MCP's "top 8 after Swiss". From `cut_round` (a
    * ScoringRound id: a segment in periods shape, a schedule item in days
@@ -480,6 +493,74 @@ export async function listPacks(): Promise<PackSummary[]> {
   });
 }
 
+/**
+ * Why a pack is on your personal list — the strongest reason that applies, in
+ * this order. `organising` and `admin` open the editor; the rest open the
+ * public page.
+ */
+export type PackRelation = 'organising' | 'admin' | 'going' | 'waitlisted' | 'saved';
+
+export interface MyPack extends PackSummary {
+  relation: PackRelation;
+}
+
+/**
+ * The personal "My Battlepacks" list — my_battlepacks() (20261207120000).
+ *
+ * Not a read of `battlepacks`: a reader who is merely going to an event, or
+ * has saved one, cannot see its row under RLS. The function reads past that,
+ * keyed on the caller throughout, and says why each pack is there.
+ */
+export async function listMyPacks(): Promise<MyPack[]> {
+  const { data, error } = await supabase.rpc('my_battlepacks');
+  if (error) throw error;
+  const rows = (data ?? []) as {
+    pack: Pack;
+    game_name: string | null;
+    game_slug: string | null;
+    game_icon: string | null;
+    relation: PackRelation;
+  }[];
+  return rows.map(r => ({
+    ...r.pack,
+    game_name: r.game_name,
+    game_slug: r.game_slug,
+    game_icon: r.game_icon,
+    relation: r.relation,
+  }));
+}
+
+/** Whether the signed-in reader has saved this pack. Signed out: false. */
+export async function mySave(packId: string): Promise<boolean> {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return false;
+  const { data, error } = await supabase
+    .from('battlepack_saves')
+    .select('pack_id')
+    .eq('pack_id', packId)
+    .eq('user_id', auth.user.id)
+    .maybeSingle();
+  if (error) throw error;
+  return data != null;
+}
+
+/**
+ * Put a published pack on your list without signing up, and take it off
+ * again. By slug, like joinPack. False means signed out — on a public page
+ * that is a prompt to sign in, not an error.
+ */
+export async function savePack(slug: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('battlepack_save', { lookup: slug });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function unsavePack(slug: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('battlepack_unsave', { lookup: slug });
+  if (error) throw error;
+  return data === true;
+}
+
 export async function getPack(id: string): Promise<Pack | null> {
   const { data, error } = await supabase
     .from('battlepacks')
@@ -708,6 +789,37 @@ export interface Participant {
   waitlisted: boolean;
   /** When they went onto the waitlist — the order it moves up in. */
   waitlisted_at: string | null;
+  /**
+   * Set when a going player dropped out: their results stand, they are
+   * not paired again and hold no place. Never set on a waitlisted row.
+   */
+  dropped_at: string | null;
+  /**
+   * A WALK-IN: somebody with no account, named by the organiser
+   * (20261206120000). `handle` then holds the name they were given and
+   * `user_id` is the guest's id, not a user's. Paired, scored, placed and
+   * dropped like anyone — by the organiser, since there is no session to do
+   * it from. Shown without the `@`, which is a promise of a profile.
+   */
+  guest: boolean;
+}
+
+/**
+ * How a player is written wherever players are listed: `@handle` for an
+ * account, the bare name for a walk-in. The one place that rule lives.
+ */
+export function playerLabel(p: { handle: string; guest?: boolean | null } | null | undefined): string {
+  if (!p) return '?';
+  return p.guest ? p.handle : `@${p.handle}`;
+}
+
+/**
+ * The same rule for a READER, who gets labels rather than rows: the public
+ * read says which labels are walk-ins (`PublicPack.guests`).
+ */
+export function labelFor(handle: string, guests?: ReadonlySet<string> | string[] | null): string {
+  const set = guests instanceof Set ? guests : new Set(guests ?? []);
+  return set.has(handle) ? handle : `@${handle}`;
 }
 
 /**
@@ -1337,7 +1449,10 @@ export async function setPairings(packId: string, roundId: string, pairs: Pairin
 /** Somebody a going participant may arrange a match against: the going roster minus themselves. */
 export interface Opponent {
   user_id: string;
+  /** The handle, or a walk-in's name. */
   handle: string;
+  /** A walk-in: write the handle without the `@`. */
+  guest: boolean;
 }
 
 /**
@@ -1458,19 +1573,20 @@ export async function myParticipation(packId: string): Promise<MyParticipation |
   if (!auth.user) return null;
   const { data, error } = await supabase
     .from('battlepack_participants')
-    .select('faction_id, team_id, waitlisted')
+    .select('faction_id, team_id, waitlisted, dropped_at')
     .eq('pack_id', packId)
     .eq('user_id', auth.user.id)
     .maybeSingle();
   if (error) throw error;
   return data
-    ? { faction_id: data.faction_id, team_id: data.team_id, waitlisted: data.waitlisted === true }
+    ? { faction_id: data.faction_id, team_id: data.team_id, waitlisted: data.waitlisted === true, dropped: data.dropped_at != null }
     : null;
 }
 
-/** The reader's own row: what they said, and whether they are going or waiting. */
+/** The reader's own row: what they said, and whether they are going, waiting or dropped out. */
 export interface MyParticipation extends Choice {
   waitlisted: boolean;
+  dropped: boolean;
 }
 
 /**
@@ -1482,6 +1598,20 @@ export interface MyParticipation extends Choice {
 export async function setParticipantWaitlisted(packId: string, userId: string, waiting: boolean): Promise<void> {
   const { error } = await supabase.rpc('battlepack_set_waitlisted', {
     pack: packId, target: userId, waiting,
+  });
+  if (error) throw error;
+}
+
+/**
+ * Mark somebody as dropped out, or put them back.
+ *
+ * A player may drop themselves; only an editor reinstates. Dropping takes
+ * their matches off rounds nobody has played yet and leaves everything
+ * else — see 20261206110000.
+ */
+export async function setParticipantDropped(packId: string, userId: string, dropped: boolean): Promise<void> {
+  const { error } = await supabase.rpc('battlepack_set_dropped', {
+    pack: packId, target: userId, dropped,
   });
   if (error) throw error;
 }
@@ -1568,6 +1698,54 @@ export async function addParticipant(packId: string, handle: string): Promise<vo
     target_handle: handle.trim().replace(/^@/, ''),
   });
   if (error) throw error;
+}
+
+// ── Walk-ins ─────────────────────────────────────────────────────────────────
+//
+// A player with no account, named by the organiser. One participant row whose
+// key is the guest's id, so every pairing and standing holds — see
+// 20261206120000. Editor only, all three.
+
+/**
+ * Put a walk-in on the roster, going. The name is trimmed, 1–40 characters,
+ * unique in the event ignoring case, and may not be somebody's username;
+ * the database says which in a sentence. Returns the guest's key.
+ */
+export async function addGuest(packId: string, name: string): Promise<string> {
+  const { data, error } = await supabase.rpc('battlepack_add_guest', { pack: packId, name: name.trim() });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Change a walk-in's name. The same rules as adding one. */
+export async function renameGuest(packId: string, guestId: string, name: string): Promise<void> {
+  const { error } = await supabase.rpc('battlepack_rename_guest', { pack: packId, guest: guestId, name: name.trim() });
+  if (error) throw error;
+}
+
+/**
+ * The walk-in turned out to be a user: everything they did becomes that
+ * user's. Not on the roster yet, their row is simply re-keyed; already on it,
+ * the two rows are MERGED — refused, with a sentence, when both have a
+ * result in the same round or they played each other. Returns the user's id.
+ */
+export async function assignGuest(packId: string, guestId: string, handle: string): Promise<string> {
+  const { data, error } = await supabase.rpc('battlepack_assign_guest', {
+    pack: packId, guest: guestId, target_handle: handle.trim().replace(/^@/, ''),
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+/**
+ * The walk-ins on an event, by id. Readable by the editors and by its
+ * participants, who already read every match on it — this is how the public
+ * page names a walk-in opponent from a match row. Empty for anyone else.
+ */
+export async function listGuestNames(packId: string): Promise<Record<string, string>> {
+  const { data, error } = await supabase.from('battlepack_guests').select('id, name').eq('pack_id', packId);
+  if (error) throw error;
+  return Object.fromEntries((data ?? []).map(g => [g.id as string, g.name as string]));
 }
 
 // ── Event admins ────────────────────────────────────────────────────────────
@@ -1761,6 +1939,19 @@ export async function deleteBannerObject(path: string | null | undefined): Promi
 // ── Public read ──────────────────────────────────────────────────────────────
 
 /** Why a slug did not resolve, or that it did. */
+/**
+ * The public host. HARD-CODED, and not window.location.origin: this is the
+ * address an organiser copies into a Facebook post and the one the board
+ * puts in a QR code, so it has to be the canonical one even when the editor
+ * is open on a preview deployment whose hostname stops resolving the moment
+ * that deployment ages out.
+ */
+export const SITE = 'battlepack.app';
+/** A published pack’s page. */
+export const publicUrl = (slug: string) => `https://${SITE}/${slug}`;
+/** The same pack on the wall — see pages/PackBoard.tsx. */
+export const boardUrl = (slug: string) => `${publicUrl(slug)}/board`;
+
 export type PublicPackState = 'published' | 'withdrawn' | 'gone' | 'unknown';
 
 export interface PublicPack {
@@ -1807,6 +1998,18 @@ export interface PublicPack {
    * are filled in only once confirmed. Empty otherwise.
    */
   matches?: PublicMatch[];
+  /**
+   * Who dropped out, by handle, behind the same switch as the scores. The
+   * standings grey these rows and list them last — or leave them out when
+   * the organiser has `dropped_public` off.
+   */
+  dropped?: string[];
+  /**
+   * Which labels in `scores`, `matches`, `teams[].members` and `dropped` are
+   * WALK-INS' names rather than handles, so they are drawn without the `@`.
+   * Sent when either the standings or the teams are public. See `labelFor`.
+   */
+  guests?: string[];
 }
 
 /**

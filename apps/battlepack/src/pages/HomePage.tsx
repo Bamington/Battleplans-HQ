@@ -1,15 +1,23 @@
 /**
  * HomePage.tsx — "My Battlepacks".
  *
- * One column: the organiser's events, a filter and a search, and the button
- * that starts a new pack. Matches the Figma home screen (node 1052:18322),
- * built on the shared <ScrollColumn>, which already provides the header, the
- * before-list slot and the pinned footer that layout needs.
+ * One column: events, a filter and a search, and the button that starts a new
+ * pack. Matches the Figma home screen (node 1052:18322), built on the shared
+ * <ScrollColumn>, which already provides the header, the before-list slot and
+ * the pinned footer that layout needs.
  *
- * The list is not filtered by user here — row level security already restricts
- * battlepacks to the owner, platform admins and the venue's admins. Filtering in
- * both places would let the two disagree, and only one of them cannot be
- * bypassed.
+ * TWO VIEWS, chosen in the navbar the way BattlePlan chooses:
+ *
+ *   - A STORE OR CLUB ("Acting as"): every pack held there or hosted by it.
+ *     Read straight from `battlepacks` and not filtered by user — row level
+ *     security already restricts the table to the owner, platform admins and
+ *     the venue's people, and filtering in both places would let the two
+ *     disagree.
+ *   - YOUR PROFILE: the packs YOU are tied to, whoever holds them — the ones
+ *     you are organising, are an admin of, are going to or waiting for, or
+ *     have saved. That list comes from my_battlepacks(), because a reader
+ *     who is merely going to an event cannot see its row. Somebody with no
+ *     store or club only ever has this view, and sees no picker.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -17,14 +25,15 @@ import { useNavigate } from 'react-router-dom';
 import {
   AppFooter, Button, ButtonPair, Dropdown, DropdownItem, Input, Modal, NewsColumn, ScrollColumn,
   Select, StoreSelector, useAdminLocations,
-  supabase, AddCircle, GAME_ICONS, Magnifer, MenuDots, Shield, TrashBinMinimalistic,
+  supabase, AddCircle, Bookmark, GAME_ICONS, Magnifer, MenuDots, Shield, TrashBinMinimalistic,
   COLUMN_ROW, ColumnTabBar,
 } from '@battleplans/ui';
+import type { BadgeColor } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
 import BattlepackListItem from '../components/BattlepackListItem';
 import NewPackModal from '../components/NewPackModal';
-import { calendarAudienceSize, deletePack, listPacks } from '../lib/packs';
-import type { PackSummary } from '../lib/packs';
+import { calendarAudienceSize, deletePack, listMyPacks, listPacks, unsavePack } from '../lib/packs';
+import type { PackRelation, PackSummary } from '../lib/packs';
 import { friendlyError } from '@battleplans/ui';
 
 declare const __APP_VERSION__: string;
@@ -38,13 +47,37 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all',      label: 'All' },
 ];
 
+/** A row in either view; `relation` is set only in the personal one. */
+type Row = PackSummary & { relation?: PackRelation };
+
+/** The badge the personal list puts beside the status, per reason. */
+const RELATION_TAG: Record<PackRelation, { label: string; color: BadgeColor }> = {
+  organising: { label: 'Organising', color: 'purple' },
+  admin:      { label: 'Event admin', color: 'purple' },
+  going:      { label: 'Going',      color: 'primary' },
+  waitlisted: { label: 'Waitlisted', color: 'warning' },
+  saved:      { label: 'Saved',      color: 'gray' },
+};
+
+/** The two reasons that open the editor rather than the public page. */
+const MANAGES: PackRelation[] = ['organising', 'admin'];
+
 /** Today as yyyy-mm-dd, to compare against the date columns without parsing. */
 const today = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * Which store the home screen is pointed at, kept across reloads.
+ *
+ * As BattlePlan's useSelectedVenue: '' means Your Profile, a real choice
+ * worth keeping; null means nothing has ever been chosen, which is what lets
+ * a first visit open on the first store rather than on the personal view.
+ */
+const STORE_KEY = 'battlepack:selected-venue';
 
 export default function HomePage() {
   const navigate = useNavigate();
 
-  const [packs,   setPacks]   = useState<PackSummary[]>([]);
+  const [packs,   setPacks]   = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState<string | null>(null);
   const [filter,  setFilter]  = useState<Filter>('upcoming');
@@ -84,21 +117,41 @@ export default function HomePage() {
     supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? null));
   }, []);
 
-  const { locations: myStores } = useAdminLocations(userId);
+  const { locations: myStores, loading: storesLoading } = useAdminLocations(userId);
 
-  // Which store they are acting as. It defaults to their first once known —
-  // there is no personal view here, because every pack belongs to a store.
-  const [storeId, setStoreId] = useState('');
-  useEffect(() => {
-    if (!storeId && myStores.length) setStoreId(myStores[0].id);
-  }, [myStores, storeId]);
+  // The stored choice, and the one this page can honour: a store they no
+  // longer administer falls back to the first without overwriting the choice.
+  const [storedId, setStoredId] = useState<string | null>(() => {
+    try { return localStorage.getItem(STORE_KEY); } catch { return null; }
+  });
+  const selectStore = (id: string) => {
+    setStoredId(id);
+    try { localStorage.setItem(STORE_KEY, id); } catch { /* private mode / quota */ }
+  };
+  const storeId =
+    myStores.length === 0 ? ''
+    : storedId === null ? myStores[0].id
+    : storedId === '' ? ''
+    : myStores.some(s => s.id === storedId) ? storedId
+    : myStores[0].id;
+  const viewingStore = storeId !== '';
 
+  // One list per view. Re-read when the view changes rather than holding both:
+  // the personal list is a different question with a different answer shape,
+  // and a stale copy of the other view is not worth its memory.
   useEffect(() => {
-    listPacks()
-      .then(setPacks)
-      .catch(e => setError(friendlyError(e, 'Could not load your packs.')))
-      .finally(() => setLoading(false));
-  }, []);
+    // Until the stores are known the view is not, and loading the wrong list
+    // first would flash the personal view at a store admin.
+    if (userId === null || storesLoading) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    (viewingStore ? listPacks() : listMyPacks())
+      .then(rows => { if (!cancelled) setPacks(rows); })
+      .catch(e => { if (!cancelled) setError(friendlyError(e, 'Could not load your packs.')); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [userId, storesLoading, viewingStore]);
 
   /**
    * Delete the pack, then drop it from the list rather than refetching.
@@ -121,6 +174,17 @@ export default function HomePage() {
     }
   }
 
+  /** Take a saved event off the personal list. Nothing else changes. */
+  async function removeSaved(p: Row) {
+    if (!p.slug) return;
+    try {
+      await unsavePack(p.slug);
+      setPacks(prev => prev.filter(x => x.id !== p.id));
+    } catch (e) {
+      setError(friendlyError(e, 'Could not remove that event from your list.'));
+    }
+  }
+
   const visible = useMemo(() => {
     const now = today();
     const q   = search.trim().toLowerCase();
@@ -139,8 +203,9 @@ export default function HomePage() {
       // stores: a store's packs are the ones held THERE (location_id), but a
       // club's are the ones it HOSTS (host_location_id), wherever they happen.
       // Matching only location_id hides every pack a club runs at a venue it
-      // does not own, which is most of them.
-      .filter(p => !storeId
+      // does not own, which is most of them. The personal list is already
+      // scoped to the person, so it is not filtered here.
+      .filter(p => !viewingStore
         || p.location_id === storeId
         || p.host_location_id === storeId)
       .filter(p => !q || p.name.toLowerCase().includes(q) || (p.game_name ?? '').toLowerCase().includes(q))
@@ -151,7 +216,24 @@ export default function HomePage() {
       .sort((a, b) => filter === 'past'
         ? (b.ends_on ?? b.starts_on ?? '').localeCompare(a.ends_on ?? a.starts_on ?? '')
         : 0);
-  }, [packs, filter, search, storeId]);
+  }, [packs, filter, search, storeId, viewingStore]);
+
+  /** Where a tap goes: your own events open in the editor, the rest on their page. */
+  const open = (p: Row) => {
+    if (viewingStore || !p.relation || MANAGES.includes(p.relation)) {
+      navigate(`/app/${p.id}/edit`);
+    } else if (p.slug) {
+      navigate(`/${p.slug}`);
+    }
+  };
+
+  const emptyCopy = error ?? (
+    packs.length === 0
+      ? viewingStore
+        ? 'No packs at this store yet. Start one with the button below.'
+        : 'Nothing here yet. Save an event, sign up to one, or start your own with the button below.'
+      : 'Nothing matches that filter.'
+  );
 
   return (
     // Same frame as the other apps' home screens: a fixed-height page that owns
@@ -165,14 +247,17 @@ export default function HomePage() {
     // page behind an untinted column.
     <div className="h-dvh overflow-hidden flex flex-col bg-neutral-950">
       <AppNavbar fixed={false}>
-        {/* Which store they are acting as. A single-store admin gets a label
-            rather than a picker — there is nothing to choose between. */}
+        {/* Shown to everyone attached to a store, even single-store admins,
+            because the picker is also how they get back to their own view.
+            Somebody with no store has only that view and needs no picker. */}
         {myStores.length > 0 && (
           <StoreSelector
             locations={myStores}
             selectedId={storeId}
-            onSelect={setStoreId}
-            headerLabel="Acting as"
+            onSelect={selectStore}
+            emptyOption
+            emptyLabel="Your Profile"
+            headerLabel="Viewing"
           />
         )}
       </AppNavbar>
@@ -186,16 +271,13 @@ export default function HomePage() {
             icon={<Shield className="w-12 h-12 text-primary-500" />}
             title="My Battlepacks"
             tabLabel="Packs"
-            description="Events you've created, and their BattlePacks."
-            loading={loading}
+            description={viewingStore
+              ? "Events you've created, and their BattlePacks."
+              : "Events you're running, helping run, going to, or have saved."}
+            loading={loading || storesLoading}
             items={visible}
             getKey={p => p.id}
-            empty={
-              error ??
-              (packs.length === 0
-                ? 'No packs at this store yet. Start one with the button below.'
-                : 'Nothing matches that filter.')
-            }
+            empty={emptyCopy}
             beforeList={
               <div className="w-full flex flex-col gap-1.5">
                 <Select
@@ -211,42 +293,59 @@ export default function HomePage() {
                 />
               </div>
             }
-            renderItem={p => (
-              <BattlepackListItem
-                name={p.name}
-                gameName={p.game_name}
-                /* Shared artwork map first — games.icon is empty for most of
-                   the catalogue, so reading it alone left every row blank. */
-                gameIcon={(p.game_slug && GAME_ICONS[p.game_slug]) || p.game_icon}
-                startsOn={p.starts_on}
-                endsOn={p.ends_on}
-                status={p.status}
-                onOpen={() => navigate(`/app/${p.id}/edit`)}
-                menu={
-                  <Dropdown
-                    align="right"
-                    menuClassName="w-40"
-                    trigger={
-                      <button
-                        type="button"
-                        aria-label={`Actions for ${p.name}`}
-                        className="p-1 rounded text-gray-400 hover:text-white cursor-pointer"
-                      >
-                        <MenuDots className="w-4 h-4" />
-                      </button>
-                    }
-                  >
-                    <DropdownItem
-                      icon={<TrashBinMinimalistic className="w-4 h-4" />}
-                      className="text-red-400"
-                      onClick={() => setPendingDelete(p)}
+            renderItem={p => {
+              const manages = viewingStore || !p.relation || MANAGES.includes(p.relation);
+              return (
+                <BattlepackListItem
+                  name={p.name}
+                  gameName={p.game_name}
+                  /* Shared artwork map first — games.icon is empty for most of
+                     the catalogue, so reading it alone left every row blank. */
+                  gameIcon={(p.game_slug && GAME_ICONS[p.game_slug]) || p.game_icon}
+                  startsOn={p.starts_on}
+                  endsOn={p.ends_on}
+                  status={p.status}
+                  tag={!viewingStore && p.relation ? RELATION_TAG[p.relation] : undefined}
+                  onOpen={() => open(p)}
+                  /* Delete for an event that is yours to delete; "remove from
+                     my list" for one you only saved. An event you are going to
+                     is left or dropped from its own page, where the
+                     consequences are explained. */
+                  menu={(manages || p.relation === 'saved') && (
+                    <Dropdown
+                      align="right"
+                      menuClassName="w-48"
+                      trigger={
+                        <button
+                          type="button"
+                          aria-label={`Actions for ${p.name}`}
+                          className="p-1 rounded text-gray-400 hover:text-white cursor-pointer"
+                        >
+                          <MenuDots className="w-4 h-4" />
+                        </button>
+                      }
                     >
-                      Delete
-                    </DropdownItem>
-                  </Dropdown>
-                }
-              />
-            )}
+                      {manages ? (
+                        <DropdownItem
+                          icon={<TrashBinMinimalistic className="w-4 h-4" />}
+                          className="text-red-400"
+                          onClick={() => setPendingDelete(p)}
+                        >
+                          Delete
+                        </DropdownItem>
+                      ) : (
+                        <DropdownItem
+                          icon={<Bookmark className="w-4 h-4" />}
+                          onClick={() => void removeSaved(p)}
+                        >
+                          Remove from my list
+                        </DropdownItem>
+                      )}
+                    </Dropdown>
+                  )}
+                />
+              );
+            }}
             footer={
               <Button
                 variant="outline"

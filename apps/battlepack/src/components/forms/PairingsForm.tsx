@@ -39,13 +39,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AltArrowDown, AltArrowUp, Avatar, Button, Callout, Checkbox, Input, PanelSection, Select, TrashBinMinimalistic,
+  AltArrowDown, AltArrowUp, Avatar, Button, Callout, Checkbox, Input, PanelSection, Select, Sheet, TrashBinMinimalistic,
   avatarUrl,
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import {
   TIEBREAKERS, bracketLabel, bracketStage, byTable, defaultRuleset, deleteMatch, listMatches, listParticipants, outcomeLabel,
-  schemeOutcome, schemeTiebreakers, scoringRounds, setMatch, setPairings, standings, winningKeys,
+  playerLabel, schemeOutcome, schemeTiebreakers, scoringRounds, setMatch, setPairings, standings, winningKeys,
 } from '../../lib/packs';
 import type {
   Match, MatchInput, MatchLike, Participant, Scheme, SchemeOutcome, ScoringRound, Tiebreaker,
@@ -139,9 +139,15 @@ export function RoundStrip({ rounds, roundId, pending, disabled, onPick }: {
   );
 }
 
+/**
+ * Which half to draw. The Scheme lives in the Scoring category's form and
+ * the Pairings in the Pairings category's (0.39.0); the gallery shows both.
+ */
+export type PairingsPart = 'scheme' | 'pairings' | 'both';
+
 export default function PairingsForm({
-  pack, segments, schedule, games, rulesets, onChange, reload, ops = LIVE_MATCH_OPS,
-}: CategoryFormProps & { ops?: MatchOps }) {
+  pack, segments, schedule, games, rulesets, onChange, reload, ops = LIVE_MATCH_OPS, part = 'both',
+}: CategoryFormProps & { ops?: MatchOps; part?: PairingsPart }) {
   const scheme = pack.scoring_scheme;
   const rounds = useMemo(() => scoringRounds(pack, segments, schedule), [pack, segments, schedule]);
 
@@ -164,6 +170,8 @@ export default function PairingsForm({
   const [error,   setError]   = useState<string | null>(null);
   /** Game-point and table boxes, keyed match:field. Committed on blur. */
   const [drafts,  setDrafts]  = useState<Record<string, string>>({});
+  /** The match the bin was pressed on, awaiting a second press in the sheet. */
+  const [removing, setRemoving] = useState<Match | null>(null);
   /** The two seats of the match being added. */
   const [seatA,   setSeatA]   = useState('');
   const [seatB,   setSeatB]   = useState('');
@@ -188,11 +196,14 @@ export default function PairingsForm({
   }, [ops, pack.location_id]);
 
   const going = useMemo(
-    () => roster.filter(p => !p.waitlisted).sort((a, b) => a.handle.localeCompare(b.handle)),
+    () => roster.filter(p => !p.waitlisted && !p.dropped_at).sort((a, b) => a.handle.localeCompare(b.handle)),
     [roster],
   );
   const byUser = useMemo(() => new Map(roster.map(p => [p.user_id, p])), [roster]);
-  const handle = (id: string | null) => (id ? byUser.get(id)?.handle ?? '?' : null);
+  /** Dropped out: their played matches stay on the board, they are not paired again. */
+  const droppedN = roster.filter(p => p.dropped_at && !p.waitlisted).length;
+  /** How a seat is written: `@handle`, or a walk-in's bare name. */
+  const handle = (id: string | null) => (id ? playerLabel(byUser.get(id)) : null);
 
   const here     = useMemo(
     () => matches.filter(m => roundOfMatch(m) === roundId).sort(byTable),
@@ -236,6 +247,7 @@ export default function PairingsForm({
     `${going.length} players`,
     want > 0 ? `packs suggest ${want} round${want === 1 ? '' : 's'}, the schedule has ${rounds.length}` : null,
     going.length % 2 === 1 ? 'one bye a round' : null,
+    droppedN > 0 ? `${droppedN} dropped out` : null,
   ].filter(Boolean).join(' · ');
 
   const dropDraft = (key: string) => setDrafts(d => { const { [key]: _, ...rest } = d; return rest; });
@@ -395,7 +407,9 @@ export default function PairingsForm({
   const confirmAll = (list: Match[]) => run(async () => {
     for (const m of list) await ops.set(pack.id, inputFor(m, {}));
   });
-  const remove = (m: Match) => run(() => ops.remove(pack.id, m.id));
+  // Two presses, because one was too few: a match carries a reported or
+  // confirmed result, and the bin sits beside fields a thumb is aiming for.
+  const remove = (m: Match) => { setRemoving(null); return run(() => ops.remove(pack.id, m.id)); };
 
   const add = () => {
     if (!roundId || !seatA) return;
@@ -452,7 +466,7 @@ export default function PairingsForm({
     const result = pairRound(entrants(scheme), history, { seed: Math.floor(Math.random() * 2 ** 32), tables });
     const notes: string[] = [];
     if (result.rematches > 0) notes.push(result.rematches === 1 ? 'One rematch could not be avoided.' : `${result.rematches} rematches could not be avoided.`);
-    if (result.floats.length > 0) notes.push(result.floats.length === 1 ? `@${handle(result.floats[0])} plays down a group.` : `${result.floats.length} players play down a group.`);
+    if (result.floats.length > 0) notes.push(result.floats.length === 1 ? `${handle(result.floats[0])} plays down a group.` : `${result.floats.length} players play down a group.`);
     void run(async () => {
       await ops.pair(pack.id, roundId, result.pairings);
       setRollNote(notes.length > 0 ? notes.join(' ') : null);
@@ -522,7 +536,7 @@ export default function PairingsForm({
     void run(async () => {
       await ops.pair(pack.id, roundId, plan.pairings);
       setRollNote(plan.onSeeding.length > 0
-        ? `${plan.onSeeding.map(id => `@${handle(id)}`).join(', ')} through on seeding after a draw.`
+        ? `${plan.onSeeding.map(id => `${handle(id)}`).join(', ')} through on seeding after a draw.`
         : null);
     });
   };
@@ -548,6 +562,7 @@ export default function PairingsForm({
 
   return (
     <>
+      {part !== 'pairings' && (
       <PanelSection title="Scheme">
         <p className="font-body text-xs text-gray-400">
           What a result is worth. Start from a ruleset, then change any label or number.
@@ -736,7 +751,9 @@ export default function PairingsForm({
           </p>
         </div>
       </PanelSection>
+      )}
 
+      {part !== 'scheme' && (<>
       <PanelSection title="Pairings" action={busy ? 'Saving…' : ''}>
         {error && <Callout flavour="bad" onDismiss={() => setError(null)}>{error}</Callout>}
 
@@ -780,7 +797,7 @@ export default function PairingsForm({
                   ) : (
                     <p className="font-body text-xs text-gray-500">
                       {!plan || plan.reason === 'decided'
-                        ? (plan?.champion ? `The bracket is decided — @${handle(plan.champion)} won it. Nobody is left to pair here.` : 'Nobody is in the bracket yet.')
+                        ? (plan?.champion ? `The bracket is decided — ${handle(plan.champion)} won it. Nobody is left to pair here.` : 'Nobody is in the bracket yet.')
                         : plan.reason === 'unplayed' ? `Confirm every match in ${before} first.`
                         : `${before} does not follow the bracket, so pair this round by hand.`}
                     </p>
@@ -864,11 +881,12 @@ export default function PairingsForm({
                   const ga = gpOf(m, 'a');
                   const gb = gpOf(m, 'b');
                   const implied = vp && b && ga != null && gb != null ? impliedOutcome(scheme.outcomes, ga, gb) : null;
-                  // A player who made the match is one of its two seats.
-                  const arranged = m.created_by != null && (m.created_by === m.player_a || m.created_by === m.player_b);
-                  const status = isReported ? `Reported by @${handle(m.reported_by)}`
+                  // A player put it on the board themselves: only possible when the
+                  // pack allows it. Off, a match is the organiser's whichever seat they hold.
+                  const arranged = pack.matches_arranged && m.created_by != null && (m.created_by === m.player_a || m.created_by === m.player_b);
+                  const status = isReported ? `Reported by ${handle(m.reported_by)}`
                     : m.status === 'confirmed' ? 'Confirmed'
-                    : arranged ? `Arranged by @${handle(m.created_by)} — not played yet`
+                    : arranged ? `Arranged by ${handle(m.created_by)} — not played yet`
                     : 'Not played yet';
                   return (
                     <li key={m.id} className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 flex flex-col gap-2">
@@ -888,12 +906,14 @@ export default function PairingsForm({
                         </div>
                         <span className="flex-1 min-w-0 flex items-center gap-1.5 font-body text-sm text-gray-200">
                           <Avatar src={avatarUrl(a?.avatar_path ?? null) ?? undefined} alt={a?.handle ?? ''} initials={(a?.handle ?? '?').slice(0, 2).toUpperCase()} size="sm" />
-                          <span className="truncate">@{a?.handle ?? '?'}</span>
+                          <span className="truncate">{playerLabel(a)}</span>
+                          {a?.dropped_at && <span className="text-xs text-gray-500 shrink-0">dropped</span>}
                           <span className="text-gray-500 shrink-0">vs</span>
                           {b ? (
                             <>
                               <Avatar src={avatarUrl(b.avatar_path) ?? undefined} alt={b.handle} initials={b.handle.slice(0, 2).toUpperCase()} size="sm" />
-                              <span className="truncate">@{b.handle}</span>
+                              <span className="truncate">{playerLabel(b)}</span>
+                              {b.dropped_at && <span className="text-xs text-gray-500 shrink-0">dropped</span>}
                             </>
                           ) : (
                             <span className="text-gray-400 italic">Bye</span>
@@ -905,7 +925,7 @@ export default function PairingsForm({
                           color="danger"
                           aria-label="Remove this match"
                           disabled={busy}
-                          onClick={() => void remove(m)}
+                          onClick={() => setRemoving(m)}
                         >
                           <TrashBinMinimalistic className="w-4 h-4" />
                         </Button>
@@ -922,7 +942,7 @@ export default function PairingsForm({
                               type="button"
                               disabled={busy}
                               aria-pressed={on}
-                              title={`@${a?.handle}: ${o.label}; @${b.handle}: ${outcomeLabel(scheme, o.opposite)}`}
+                              title={`${playerLabel(a)}: ${o.label}; ${playerLabel(b)}: ${outcomeLabel(scheme, o.opposite)}`}
                               onClick={() => decide(m, o.key)}
                               className={[
                                 'px-2.5 py-1 rounded-md font-body text-xs font-medium border transition-colors',
@@ -949,7 +969,7 @@ export default function PairingsForm({
                             <div className="w-14">
                               <Input
                                 id={`match-${m.id}-gpa`}
-                                aria-label={`Game points for @${a?.handle}`}
+                                aria-label={`Game points for ${playerLabel(a)}`}
                                 size="sm"
                                 type="number"
                                 inputMode="decimal"
@@ -968,7 +988,7 @@ export default function PairingsForm({
                                 <div className="w-14">
                                   <Input
                                     id={`match-${m.id}-gpb`}
-                                    aria-label={`Game points for @${b.handle}`}
+                                    aria-label={`Game points for ${playerLabel(b)}`}
                                     size="sm"
                                     type="number"
                                     inputMode="decimal"
@@ -1018,7 +1038,7 @@ export default function PairingsForm({
                       value={seatA}
                       disabled={busy}
                       onChange={e => { setSeatA(e.target.value); if (e.target.value === seatB) setSeatB(''); }}
-                      options={[{ value: '', label: 'Player…' }, ...free.map(p => ({ value: p.user_id, label: `@${p.handle}` }))]}
+                      options={[{ value: '', label: 'Player…' }, ...free.map(p => ({ value: p.user_id, label: playerLabel(p) }))]}
                     />
                   </div>
                   <span className="font-body text-xs text-gray-500">vs</span>
@@ -1031,7 +1051,7 @@ export default function PairingsForm({
                       onChange={e => setSeatB(e.target.value)}
                       options={[
                         { value: '', label: 'Player…' },
-                        ...free.filter(p => p.user_id !== seatA).map(p => ({ value: p.user_id, label: `@${p.handle}` })),
+                        ...free.filter(p => p.user_id !== seatA).map(p => ({ value: p.user_id, label: playerLabel(p) })),
                         { value: 'bye', label: 'Bye' },
                       ]}
                     />
@@ -1040,7 +1060,7 @@ export default function PairingsForm({
                 </div>
                 <p className="font-body text-xs text-gray-500">
                   {free.length === 1
-                    ? `@${free[0].handle} is not at a table yet.`
+                    ? `${playerLabel(free[0])} is not at a table yet.`
                     : `${free.length} of ${going.length} players are not at a table yet.`}
                 </p>
               </div>
@@ -1052,6 +1072,38 @@ export default function PairingsForm({
           </>
         )}
       </PanelSection>
+
+      {/* ── Remove a match ──────────────────────────────────────────────
+          Named, so the organiser knows which one: on a phone the bins
+          are a column of identical icons. */}
+      <Sheet open={removing != null} onClose={() => setRemoving(null)} className="max-w-md"
+        footer={removing && (
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" className="flex-1" disabled={busy} onClick={() => setRemoving(null)}>Keep it</Button>
+            <Button color="danger" className="flex-1" disabled={busy} onClick={() => void remove(removing)}>Remove the match</Button>
+          </div>
+        )}
+      >
+        {removing && (
+          <div className="flex flex-col gap-3 p-5">
+            <h2 className="font-heading text-2xl leading-8 text-white">Remove this match?</h2>
+            <p className="font-body text-sm text-gray-300">
+              {rounds.find(r => r.id === roundOfMatch(removing))?.label ?? 'This round'}
+              {removing.table_label ? ` · ${removing.table_label}` : ''}
+              {' · '}<strong>{handle(removing.player_a)}</strong>
+              {' vs '}{removing.player_b ? <strong>{handle(removing.player_b)}</strong> : <em>Bye</em>}
+            </p>
+            <p className="font-body text-sm text-gray-400">
+              {removing.status === 'confirmed'
+                ? 'Its confirmed result comes off the standings with it.'
+                : removing.status === 'reported'
+                  ? 'The result a player reported goes with it.'
+                  : 'Both players go back to being unseated this round.'}
+            </p>
+          </div>
+        )}
+      </Sheet>
+      </>)}
     </>
   );
 }

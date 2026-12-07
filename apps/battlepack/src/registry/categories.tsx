@@ -55,6 +55,7 @@ import RegistrationForm from '../components/forms/RegistrationForm';
 import RoundsBreaksForm from '../components/forms/RoundsBreaksForm';
 import TeamsForm from '../components/forms/TeamsForm';
 import ScoringForm from '../components/forms/ScoringForm';
+import PairingsForm from '../components/forms/PairingsForm';
 import { scoringRounds } from '../lib/packs';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -121,6 +122,12 @@ export interface CategoryContext {
    * copies when the table cannot be read, so the chips are never missing.
    */
   rulesets: Ruleset[];
+  /**
+   * Everyone with a match on the board, by user id. Optional: only the
+   * roster reads it, to say what removing or dropping somebody will do to
+   * the results. Absent in the gallery and anywhere else that has no board.
+   */
+  played?: Set<string>;
 }
 
 export interface CategoryFormProps extends CategoryContext {
@@ -240,6 +247,17 @@ export interface CategoryDefinition {
   row?: string;
   /** Show a URL field alongside the prose, stored as `content.url`. */
   hasUrl?: boolean;
+  /**
+   * A category that FOLLOWS another rather than being chosen.
+   *
+   * Pairings exists exactly when Scoring is visible and the pack scores
+   * matches: nobody adds it, nobody removes it, no row is written for it.
+   * `dependsOn` names the category it rides on; `visibleWhen` is the state
+   * of the pack that brings it out. Both renderers ask the same question, so
+   * the editor and the public page agree about whether the section exists.
+   */
+  dependsOn?: string;
+  visibleWhen?: (pack: Pack) => boolean;
   /**
    * Owns the rule for whether every REQUIRED FIELD in this category is filled.
    * Drives the COMPLETE badge in the left nav and gates publishing.
@@ -500,6 +518,30 @@ export const CATEGORY_REGISTRY: CategoryDefinition[] = [
     // so rather than letting the category sit green and empty.
     isComplete: ({ pack, segments, schedule }) => scoringRounds(pack, segments, schedule).length > 0,
   },
+  {
+    key: 'pairings',
+    label: 'Pairings',
+    // With Scoring, which it is the other half of: who played whom is read
+    // beside the table it produces.
+    tab: 'results',
+    // Optional in name only — see dependsOn. Never offered by Add Category,
+    // never removable; it appears when the event scores matches and goes
+    // when it stops.
+    requirement: 'optional',
+    gameId: null,
+    // The matches are rows in battlepack_matches, which the form writes and
+    // then reloads; the cut is two columns on the pack.
+    storage: 'core',
+    // Straight after Scoring in the nav and on the Results tab.
+    order: 96,
+    icon: <UsersGroupRounded className="w-6 h-6" />,
+    dependsOn: 'scoring',
+    visibleWhen: pack => pack.scoring_scheme != null,
+    Form: props => <PairingsForm {...props} part="pairings" />,
+    formHint: "Who plays whom each round. Pair a round from the standings, or seat people by hand; click a result to confirm it.",
+    // Pairings follow Scoring's completeness: there is nothing to pair without rounds.
+    isComplete: ({ pack, segments, schedule }) => scoringRounds(pack, segments, schedule).length > 0,
+  },
 ];
 
 export const CATEGORY_BY_KEY: Record<string, CategoryDefinition> =
@@ -524,15 +566,30 @@ export const CATEGORY_BY_KEY: Record<string, CategoryDefinition> =
 export function visibleCategories(
   gameId: string | null,
   rows: Record<string, PackCategoryRow>,
+  /**
+   * The pack, for categories that follow its state (`visibleWhen`). Optional
+   * because the Add Category picker has no interest in them; without it a
+   * dependent category is never shown.
+   */
+  pack?: Pick<Pack, 'scoring_scheme'> | null,
 ): CategoryDefinition[] {
-  return CATEGORY_REGISTRY
+  const chosen = CATEGORY_REGISTRY
     .filter(c => c.gameId === null || c.gameId === gameId)
+    .filter(c => !c.dependsOn)
     .filter(c => {
       if (c.requirement === 'mandatory') return true;
       const row = rows[c.key];
       if (row) return !row.hidden;
       return c.requirement === 'default';
-    })
+    });
+  // A dependent category rides on another: present when that one is, and
+  // the pack is in the state that brings it out. Rows are ignored for it —
+  // nothing writes one, and a stray one must not be able to hide it.
+  const present = new Set(chosen.map(c => c.key));
+  const following = CATEGORY_REGISTRY.filter(c =>
+    c.dependsOn && present.has(c.dependsOn) && (c.gameId === null || c.gameId === gameId)
+    && !!pack && (c.visibleWhen?.(pack as Pack) ?? true));
+  return [...chosen, ...following]
     .sort((a, b) => (rows[a.key]?.sort_order ?? a.order) - (rows[b.key]?.sort_order ?? b.order));
 }
 
@@ -549,7 +606,8 @@ export function addableCategories(
 ): { category: CategoryDefinition; hasContent: boolean }[] {
   const visible = new Set(visibleCategories(gameId, rows).map(c => c.key));
   return CATEGORY_REGISTRY
-    .filter(c => (c.gameId === null || c.gameId === gameId) && !visible.has(c.key))
+    // A dependent category is never picked by hand — it comes with its parent.
+    .filter(c => (c.gameId === null || c.gameId === gameId) && !visible.has(c.key) && !c.dependsOn)
     .map(c => ({ category: c, hasContent: rows[c.key]?.content != null }));
 }
 
@@ -563,5 +621,5 @@ export function addableCategories(
  * on screen to explain why.
  */
 export function incompleteCategories(ctx: CategoryContext): CategoryDefinition[] {
-  return visibleCategories(ctx.pack.game_id, ctx.rows).filter(c => !c.isComplete(ctx));
+  return visibleCategories(ctx.pack.game_id, ctx.rows, ctx.pack).filter(c => !c.isComplete(ctx));
 }

@@ -9,18 +9,26 @@
  *   link        the old shape. Prose, and usually a link to wherever sign-ups
  *               happen. Nothing is collected here.
  *   battlepack  sign-ups taken on the event page. The roster lives in this
- *               form, with the faction and team pickers, because who is
- *               coming is part of registration and not of publishing.
+ *               form, with the faction picker, because who is coming is part
+ *               of registration and not of publishing. (Teams are assigned
+ *               in the Teams category, since 0.39.0.)
  *
  * There is no "none" tile: a pack that takes no registration has no
  * Registration category, and removing the category sets the mode back to
  * none (see removeCategory in PackEditor). A category that is visible with no
  * mode — added through Add Category — asks for one and counts as incomplete
  * until it has one.
+ *
+ * SWITCHING MODES ASKS FIRST once a mode is set. Each direction changes what
+ * the event page offers and hides something the organiser has typed or
+ * collected — the link, or the roster — and the tile they pressed shows none
+ * of that. The first choice, on a category with no mode yet, goes straight in.
  */
 
 import { useEffect, useState } from 'react';
-import { Callout, Input, PanelSection, PickerTile, RichTextEditor } from '@battleplans/ui';
+import {
+  Button, ButtonPair, Callout, Checkbox, Input, Modal, PanelSection, PickerTile, RichTextEditor,
+} from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import { CATEGORY_BY_KEY } from '../../registry/categories';
 import { saveCategoryContent } from '../../lib/packs';
@@ -30,10 +38,24 @@ import RosterPanel from '../RosterPanel';
 import type { RosterOps } from '../RosterPanel';
 import type { SaveSection } from './SectionForm';
 
-const MODES: { id: RegistrationMode; title: string; description: string }[] = [
+const MODES: { id: Exclude<RegistrationMode, 'none'>; title: string; description: string }[] = [
   { id: 'link',       title: 'Link out',      description: 'Sign-ups happen somewhere else. Say where.' },
   { id: 'battlepack', title: 'On BattlePack', description: 'People say they are going on the event page.' },
 ];
+
+/** What a switch does, said before it is made. */
+const SWITCH_COPY: Record<Exclude<RegistrationMode, 'none'>, { title: string; body: string; confirm: string }> = {
+  battlepack: {
+    title:   'Take sign-ups on BattlePack?',
+    body:    'Readers get an I\u2019m going button on the event page and under Key Info, and the people who press it appear in Who is coming below. The link you entered is kept but no longer shown.',
+    confirm: 'Take sign-ups here',
+  },
+  link: {
+    title:   'Send people to a link instead?',
+    body:    'The I\u2019m going button comes off the event page and readers are sent to your link. Anyone already on the roster is kept, but hidden until you switch back, and nobody new can sign up here.',
+    confirm: 'Link out',
+  },
+};
 
 interface SectionValue {
   body: string;
@@ -41,7 +63,7 @@ interface SectionValue {
 }
 
 const RegistrationForm = ({
-  pack, rows, teams, factions, onChange, reload,
+  pack, rows, teams, factions, played, onChange, reload,
   save: saveFn = saveCategoryContent,
   rosterOps,
 }: CategoryFormProps & { save?: SaveSection; rosterOps?: RosterOps }) => {
@@ -50,6 +72,21 @@ const RegistrationForm = ({
   const stored: SectionValue = { body: content?.body ?? '', url: content?.url ?? '' };
 
   const mode = pack.registration_mode;
+
+  /** The mode a tile asked for, waiting on the dialog. */
+  const [pendingMode, setPendingMode] = useState<Exclude<RegistrationMode, 'none'> | null>(null);
+  const pick = (next: Exclude<RegistrationMode, 'none'>) => {
+    if (next === mode) return;
+    // No mode yet: nothing on the page or in the pack changes shape, so
+    // there is nothing to warn about.
+    if (mode === 'none') { onChange({ registration_mode: next }); return; }
+    setPendingMode(next);
+  };
+  const confirmSwitch = () => {
+    const next = pendingMode;
+    setPendingMode(null);
+    if (next) onChange({ registration_mode: next });
+  };
 
   // The cap, held locally while it is typed and committed on blur like every
   // single-line field in the editor. Blank is no limit.
@@ -72,6 +109,8 @@ const RegistrationForm = ({
     await reload();
   });
 
+  const switching = pendingMode ? SWITCH_COPY[pendingMode] : null;
+
   return (
     <div className="flex flex-col gap-4">
       <PanelSection
@@ -84,14 +123,17 @@ const RegistrationForm = ({
 
         <div className="flex flex-col gap-1.5">
           <span className="block font-body text-sm font-medium text-white">How people sign up</span>
-          <div role="radiogroup" aria-label="How people sign up" className="flex items-stretch gap-1.5">
+          {/* Stacked: two tiles side by side in a narrow panel truncated both
+              titles, and a list reads as the choice it is. */}
+          <div role="radiogroup" aria-label="How people sign up" className="flex flex-col gap-1.5">
             {MODES.map(m => (
               <PickerTile
                 key={m.id}
+                align="start"
                 title={m.title}
                 description={m.description}
                 selected={mode === m.id}
-                onSelect={() => onChange({ registration_mode: m.id })}
+                onSelect={() => pick(m.id)}
               />
             ))}
           </div>
@@ -105,13 +147,16 @@ const RegistrationForm = ({
 
         {/* The blurb is wanted either way: a link needs saying what it is, and
             sign-ups taken here still want "by Friday" or "bring your list". */}
-        <RichTextEditor
-          value={value.body}
-          onChange={body => setValue({ ...value, body })}
-          placeholder={mode === 'battlepack'
-            ? 'e.g. Sign up by Friday so we can sort the tables.'
-            : definition?.placeholder ?? 'Write this section…'}
-        />
+        <div className="flex flex-col gap-1.5">
+          <span className="block font-body text-sm font-medium text-white">Signup Instructions (optional)</span>
+          <RichTextEditor
+            value={value.body}
+            onChange={body => setValue({ ...value, body })}
+            placeholder={mode === 'battlepack'
+              ? 'e.g. Sign up by Friday so we can sort the tables.'
+              : definition?.placeholder ?? 'Write this section…'}
+          />
+        </div>
 
         {/* The link is its own field rather than something to remember to
             paste into the prose, so the document can render it as a proper
@@ -133,20 +178,32 @@ const RegistrationForm = ({
           <>
             {/* The cap. A number, not a switch and a number: an empty field
                 is the plainest way to say "no limit", and most events have
-                none. Past it, readers join a waitlist that moves up by
-                itself — the organiser is never refused, see RosterPanel. */}
+                none. What happens past it is the switch beneath — the
+                organiser is never refused either way, see RosterPanel. */}
             <Input
-              label="Places"
+              label="Max Participants"
               type="number"
               inputMode="numeric"
               min={1}
               placeholder="No limit"
-              helperText="How many can be going. Once the places are taken, readers join a waitlist and move up automatically when someone drops out."
+              helperText="How many can be going. Blank for no limit. Add places later and you are asked about anyone waiting."
               value={capText}
               onChange={e => setCapText(e.target.value)}
               onBlur={commitCap}
               onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
             />
+            {/* Only meaningful with a cap: an uncapped event is never full,
+                so there is nothing to wait for. */}
+            {pack.player_cap != null && (
+              <Checkbox
+                label="Allow a waitlist"
+                helperText={pack.waitlist_open
+                  ? 'Once the places are taken, readers join a waitlist and move up automatically when someone drops out.'
+                  : 'Once the places are taken, the event page says Full and nobody else can sign up. You can still add people yourself.'}
+                checked={pack.waitlist_open}
+                onChange={e => onChange({ waitlist_open: e.target.checked })}
+              />
+            )}
             <p className="font-body text-xs text-gray-500">
               Readers get an <strong className="text-gray-300">I'm going</strong> button
               under Key Info and in this section — the document shows it as they will see it.
@@ -166,11 +223,27 @@ const RegistrationForm = ({
           teams={teams}
           factions={factions}
           rosterOps={rosterOps}
+          played={played}
           /* Placing somebody changes a team's headcount, which the document
              shows — so the roster tells the editor and the editor re-reads. */
           onRosterChanged={() => { void reload(); }}
         />
       )}
+
+      {/* The stop before a switch. Says what the page will offer and what is
+          put away, so the tile is never a surprise to the readers. */}
+      <Modal open={switching != null} onClose={() => setPendingMode(null)} className="max-w-sm">
+        <div className="flex flex-col gap-4 p-5">
+          <h2 className="font-heading text-xl text-white">{switching?.title}</h2>
+          <p className="font-body text-sm text-gray-300">{switching?.body}</p>
+          <ButtonPair>
+            <Button onClick={confirmSwitch}>{switching?.confirm ?? 'Switch'}</Button>
+            <Button variant="outline" color="secondary" onClick={() => setPendingMode(null)}>
+              Keep it as it is
+            </Button>
+          </ButtonPair>
+        </div>
+      </Modal>
     </div>
   );
 };

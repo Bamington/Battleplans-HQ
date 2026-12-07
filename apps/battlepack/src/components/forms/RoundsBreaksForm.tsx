@@ -381,6 +381,19 @@ const RoundsBreaksForm = ({
 
       {error && <Callout flavour="bad" onDismiss={() => setError(null)}>{error}</Callout>}
 
+      {/* First, because it is the first thing in the document's Schedule
+          section too, and the panel should not disagree with what it is
+          editing. Optional: most days need no preamble, and an empty one
+          renders nothing. */}
+      <div className="flex flex-col gap-1.5">
+        <span className="block font-body text-sm font-medium text-white">Schedule Notes</span>
+        <RichTextEditor
+          value={notes}
+          onChange={setNotes}
+          placeholder="e.g. Rounds start on the hour — please be at your table five minutes early."
+        />
+      </div>
+
       {/* ── The days, or the league's timeline ─────────────────────────────
           A one-day event shows only the button, because a chip labelled "Day 1"
           over the only day names a distinction that does not exist. The moment
@@ -411,69 +424,22 @@ const RoundsBreaksForm = ({
           />
         )}
 
+        {/* WHICH ONE TO EDIT, as a dropdown. The chips before it wrapped to
+            three lines on a six-round league and still said nothing about
+            which was open; a Select names it and takes one line. An Event
+            says so in its label, since it is not play. */}
         {(many || periods) && (
-          <>
-            <span className="block font-body text-sm font-medium text-white">{periods ? 'Rounds' : 'Days'}</span>
-            <div className="flex flex-wrap gap-1.5">
-              {days.map((d, i) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  disabled={busy}
-                  aria-pressed={d.id === day?.id}
-                  onClick={() => setDayId(d.id)}
-                  className={[
-                    'px-3 py-1.5 rounded-lg font-body text-sm font-medium transition-colors',
-                    d.id === day?.id
-                      ? 'bg-primary-900 text-primary-200 border border-primary-700'
-                      : d.kind === 'event'
-                        // An Event is not play, and the strip says so before it
-                        // is opened — otherwise a break week is indistinguishable
-                        // from the round beside it.
-                        ? 'bg-gray-800 text-gray-400 border border-dashed border-gray-600 hover:text-white'
-                        : 'bg-gray-800 text-gray-400 border border-gray-700 hover:text-white',
-                  ].join(' ')}
-                >
-                  {segmentName(d, i)}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
-        {/* Directly under the chips it extends, rather than below the editor
-            for whichever one is open — the button adds to the strip, so it
-            belongs with the strip. */}
-        {(many || periods) && (
-          <div className="flex flex-wrap gap-1.5">
-            <Button
-              size="sm"
-              variant="outline"
-              color="secondary"
-              disabled={busy}
-              leftIcon={<AddCircle className="w-4 h-4" />}
-              onClick={() => addDay('round')}
-            >
-              {`Add another ${unit}`}
-            </Button>
-
-            {/* A LEAGUE'S ONE PIECE OF AUTHORED TIME. Everything else lays
-                itself out; this is the painting week, the launch night, the
-                fortnight the shop is shut — and it PUSHES the rounds after it
-                later, because it occupies that stretch of the calendar. */}
-            {periods && (
-              <Button
-                size="sm"
-                variant="outline"
-                color="secondary"
-                disabled={busy}
-                leftIcon={<AddCircle className="w-4 h-4" />}
-                onClick={() => addDay('event')}
-              >
-                Add an Event
-              </Button>
-            )}
-          </div>
+          <Select
+            size="sm"
+            label={periods ? 'Modify Rounds' : 'Modify Days'}
+            value={day?.id ?? ''}
+            disabled={busy}
+            onChange={e => setDayId(e.target.value || null)}
+            options={days.map((d, i) => ({
+              value: d.id,
+              label: d.kind === 'event' ? `${segmentName(d, i)} (event)` : segmentName(d, i),
+            }))}
+          />
         )}
 
         {day && (many || periods) && (
@@ -644,19 +610,42 @@ const RoundsBreaksForm = ({
             )}
           </div>
         )}
-      </div>
 
+        {/* Under the card for whichever one is open: adding is the next
+            thing after editing the last one, and the button lands where the
+            eye already is. */}
+        {(many || periods) && (
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              size="sm"
+              variant="outline"
+              color="secondary"
+              disabled={busy}
+              leftIcon={<AddCircle className="w-4 h-4" />}
+              onClick={() => addDay('round')}
+            >
+              {`Add another ${unit}`}
+            </Button>
 
-      {/* Above the rows, because that is where it lands in the document and the
-          panel should not disagree with what it is editing. Optional: most days
-          need no preamble, and an empty one renders nothing. */}
-      <div className="flex flex-col gap-1.5">
-        <span className="block font-body text-sm font-medium text-white">Schedule Notes</span>
-        <RichTextEditor
-          value={notes}
-          onChange={setNotes}
-          placeholder="e.g. Rounds start on the hour — please be at your table five minutes early."
-        />
+            {/* A LEAGUE'S ONE PIECE OF AUTHORED TIME. Everything else lays
+                itself out; this is the painting week, the launch night, the
+                fortnight the shop is shut — and it PUSHES the rounds after it
+                later, because it occupies that stretch of the calendar. */}
+            {periods && (
+              <Button
+                size="sm"
+                variant="outline"
+                color="secondary"
+                disabled={busy}
+                leftIcon={<AddCircle className="w-4 h-4" />}
+                onClick={() => addDay('event')}
+              >
+                Add an Event
+              </Button>
+            )}
+          </div>
+        )}
+
       </div>
 
       {/* Silent for a league, which keeps no clock — and it asks about the DAY

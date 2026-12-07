@@ -28,6 +28,13 @@ type UserRow = {
   /** "Your Name" — private display name, shown to admins here. */
   username:   string | null;
   created_at: string;
+  /** Apps this person has been let into by name, ahead of launch (slugs). */
+  test_apps:  string[];
+};
+
+type AppRow = {
+  slug: string;
+  name: string;
 };
 
 type LocationRow = {
@@ -65,6 +72,7 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
   const navigate = useNavigate();
   const [users, setUsers]         = useState<UserRow[]>([]);
   const [locations, setLocations] = useState<LocationRow[]>([]);
+  const [apps, setApps]           = useState<AppRow[]>([]);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState<string | null>(null);
   const [query, setQuery]         = useState('');
@@ -84,6 +92,7 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
   const [editBeta, setEditBeta]               = useState(false);
   const [editLocationIds, setEditLocationIds] = useState<Set<string>>(new Set());
   const [origLocationIds, setOrigLocationIds] = useState<Set<string>>(new Set());
+  const [editTestApps, setEditTestApps]       = useState<string[]>([]);
   const [saving, setSaving]                   = useState(false);
   const [editError, setEditError]             = useState<string | null>(null);
 
@@ -95,6 +104,7 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
   useEffect(() => {
     fetchUsers();
     fetchLocations();
+    fetchApps();
   }, []);
 
   async function fetchUsers() {
@@ -116,6 +126,16 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
     if (data) setLocations(data as LocationRow[]);
   }
 
+  // The app registry — what a person can be let into. Readable by anyone
+  // signed in; which of them a given person may open is my_platform_apps().
+  async function fetchApps() {
+    const { data } = await supabase
+      .from('platform_apps')
+      .select('slug, name')
+      .order('display_order');
+    if (data) setApps(data as AppRow[]);
+  }
+
   // ── Edit ────────────────────────────────────────────────────────────────────
 
   function openEdit(user: UserRow) {
@@ -127,6 +147,7 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
     );
     setEditLocationIds(adminOf);
     setOrigLocationIds(adminOf);
+    setEditTestApps(user.test_apps ?? []);
     setEditError(null);
   }
 
@@ -165,6 +186,21 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
       }
     }
 
+    // Per-app testing — one call replaces the set, only when it changed.
+    const sameApps = editTestApps.length === editTarget.test_apps.length
+      && editTestApps.every(s => editTarget.test_apps.includes(s));
+    if (!sameApps) {
+      const { error: appsError } = await supabase.rpc('admin_set_user_test_apps', {
+        target_user_id: editTarget.id,
+        app_slugs: editTestApps,
+      });
+      if (appsError) {
+        setEditError(friendlyError(appsError, 'Couldn’t change which apps they are testing.'));
+        setSaving(false);
+        return;
+      }
+    }
+
     // Update location admins — only touch locations where membership changed
     const added   = [...editLocationIds].filter(id => !origLocationIds.has(id));
     const removed = [...origLocationIds].filter(id => !editLocationIds.has(id));
@@ -187,7 +223,7 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
       setLocations(prev => prev.map(l => l.id === locId ? { ...l, admins: next } : l));
     }
 
-    setUsers(prev => prev.map(u => u.id === editTarget.id ? { ...u, role: newRole } : u));
+    setUsers(prev => prev.map(u => u.id === editTarget.id ? { ...u, role: newRole, test_apps: [...editTestApps].sort() } : u));
     setSaving(false);
     setEditTarget(null);
   }
@@ -290,6 +326,11 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
                     {u.username && <span className="text-white"> ({u.username})</span>}
                   </span>
                   <span className="font-body text-xs text-neutral-500 truncate">{u.email}</span>
+                  {u.test_apps?.length > 0 && (
+                    <span className="font-body text-xs text-yellow-500/80 truncate">
+                      Testing {u.test_apps.map(s => apps.find(a => a.slug === s)?.name ?? s).join(', ')}
+                    </span>
+                  )}
                 </div>
 
                 {/* Role badge */}
@@ -385,6 +426,23 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
                 />
               </div>
             </div>
+
+            {/* Per-app testing. A person, not a role: "these three are trying
+                BattleCards, those two BattlePack". Additive to whatever the
+                role already grants, which is why it sits apart from it. */}
+            {apps.length > 0 && (
+              <div className="flex flex-col gap-1">
+                <p className="font-body text-xs text-neutral-500 uppercase tracking-wider">Testing</p>
+                <MultiSelectDropdown
+                  label=""
+                  helperText="Apps this person can open ahead of launch, whatever their role."
+                  placeholder="No apps"
+                  options={apps.map(a => a.name)}
+                  selected={apps.filter(a => editTestApps.includes(a.slug)).map(a => a.name)}
+                  onChange={names => setEditTestApps(apps.filter(a => names.includes(a.name)).map(a => a.slug))}
+                />
+              </div>
+            )}
 
             {/* Location admin */}
             {locations.length > 0 && (

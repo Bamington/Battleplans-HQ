@@ -83,6 +83,7 @@ import ChecklistSectionForm, { readChecklist } from '../components/forms/Checkli
 import FaqSectionForm, { readFaq } from '../components/forms/FaqSectionForm';
 import TitledListForm, { readTitledList } from '../components/forms/TitledListForm';
 import type { SaveSection } from '../components/forms/SectionForm';
+import PairingsForm from '../components/forms/PairingsForm';
 import type { ScheduleOps } from '../components/forms/RoundsBreaksForm';
 import type { TeamOps } from '../components/forms/TeamsForm';
 import { CATEGORY_REGISTRY, visibleCategories } from '../registry/categories';
@@ -171,7 +172,7 @@ const EventBasicsFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   });
   const [log, setLog] = useState<string[]>([]);
 
@@ -312,7 +313,7 @@ const RoundsBreaksFormDemo = () => {
     days_of_week: [], week_of_month: null, until_date: null,
     round_length_weeks: roundWeeks, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   };
 
   const [items, setItems] = useState<ScheduleItem[]>([
@@ -581,6 +582,22 @@ const TeamsFormDemo = () => {
   const [nextId, setNextId]   = useState(3);
   const teamsRef = useRef(teams);
   const putTeams = (next: Team[]) => { teamsRef.current = next; setTeams(next); };
+  // Who is going, for the Assign player dropdown on each card. Headcounts
+  // and member lists follow from this, so placing somebody moves both.
+  const [teamRoster, setTeamRoster] = useState<Participant[]>([
+    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: 'f1', faction_name: 'Space Marines', team_id: 't1', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: 't1', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: 'f2', faction_name: 'Orks', team_id: 't2', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u7', handle: 'Dave W.',     avatar_path: null, joined_at: '2026-12-02T09:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: true },
+  ]);
+  const teamRosterRef = useRef(teamRoster);
+  const putTeamRoster = (next: Participant[]) => { teamRosterRef.current = next; setTeamRoster(next); };
+  /** The teams as the editor's read returns them: count and members from the roster. */
+  const withMembers = (list: Team[]) => list.map(t => {
+    const on = teamRoster.filter(p => p.team_id === t.id && !p.waitlisted && !p.dropped_at);
+    return { ...t, count: on.length, members: on.map(p => ({ handle: p.handle, faction: p.faction_name })) };
+  });
 
   const pack: Pack = {
     id: 'demo', name: 'Grand Alliance', game_id: 'g1', location_id: null, host_location_id: null,
@@ -590,10 +607,14 @@ const TeamsFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: mode, signup_locked: locked, teams_public: open,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   };
 
   const ops: TeamOps = {
+    roster: async () => teamRosterRef.current,
+    place: async (_packId, userId, choice) => {
+      putTeamRoster(teamRosterRef.current.map(p => (p.user_id === userId ? { ...p, ...choice } : p)));
+    },
     add: async (_packId, name, sortOrder) => {
       putTeams([...teamsRef.current, { id: `t${nextId}`, name, sort_order: sortOrder, capacity: null, count: 0, members: [] }]);
       setNextId(n => n + 1);
@@ -624,7 +645,7 @@ const TeamsFormDemo = () => {
             onTypeChange={() => {}}
             games={[]}
             venues={[]}
-            teams={teams}
+            teams={withMembers(teams)}
             factions={DEMO_FACTIONS}
             rulesets={BUNDLED_RULESETS}
             categoryKey="teams"
@@ -645,17 +666,20 @@ const TeamsFormDemo = () => {
           {categoryBody({
             category: teamsCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule: [],
             // A reader gets names only once the organiser has switched them on.
-            teams: teams.map(t => (open ? t : { ...t, members: null })),
+            teams: withMembers(teams).map(t => (open ? t : { ...t, members: null })),
+            guests: ['Dave W.'],
           })}
         </div>
       </div>
 
       <GalleryNote>
         The mode comes first because it decides whether the rest of the form
-        exists: with No teams there is nothing to name. Places only ever stops
-        a PLAYER choosing a side — the organiser places people from the roster in
-        the Registration category and is never refused — which is why the row above says full
-        rather than greying out. Show who is on each team flips the document
+        exists: with No teams there is nothing to name. Each card lists who is
+        on the team as a badge (the × takes them off) and offers Assign player
+        for everyone going who is not — pick latecomer or Dave W. and the
+        document's headcount moves. Places only ever stops a PLAYER choosing a
+        side — the organiser is never refused — which is why the row above says
+        full rather than greying out. Show who is on each team flips the document
         between headcounts and names; the names are real people's whereabouts,
         so they are off until the organiser says otherwise.
       </GalleryNote>
@@ -672,7 +696,7 @@ const AddCategoryModalDemo = () => {
     tickets: { pack_id: 'demo', category_key: 'tickets', hidden: true, sort_order: null, content: null },
   });
 
-  const visible = visibleCategories('g1', rows);
+  const visible = visibleCategories('g1', rows, null);
 
   return (
     <div className="w-full flex flex-col gap-3">
@@ -742,7 +766,7 @@ const SectionFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   };
 
   const [which, setWhich] = useState('faq');
@@ -838,7 +862,7 @@ const DEMO_PACK: Pack = {
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
   days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
 };
 
 /**
@@ -1148,7 +1172,7 @@ const demoPack = (over: Partial<Pack>): Pack => ({
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
   days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
   team_mode: 'none', signup_locked: false, teams_public: false,
-  registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
+  registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   ...over,
 });
 
@@ -1237,10 +1261,10 @@ const ScoringFormDemo = () => {
     { id: 't2', name: 'Forces of Evil', sort_order: 1, capacity: null, count: 1 },
   ];
   const roster: Participant[] = [
-    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: 't1', waitlisted: false, waitlisted_at: null },
-    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: 't2', waitlisted: false, waitlisted_at: null },
-    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: 't1', waitlisted: false, waitlisted_at: null },
-    { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z' },
+    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: 't1', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: 't2', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: 't1', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z', dropped_at: null, guest: false },
   ];
   const [scores, setScores] = useState<Score[]>([
     { id: 's1', pack_id: 'demo', user_id: 'u2', segment_id: null, item_id: 'it-1', points: 14, status: 'confirmed', confirmed_at: '2026-06-13T12:00:00Z', match_id: null },
@@ -1296,6 +1320,7 @@ const ScoringFormDemo = () => {
             onChange={patch => {
               if (typeof patch.scores_public === 'boolean') setPack(p => ({ ...p, scores_public: patch.scores_public as boolean }));
               if (typeof patch.matches_arranged === 'boolean') setPack(p => ({ ...p, matches_arranged: patch.matches_arranged as boolean }));
+              if (typeof patch.dropped_public === 'boolean') setPack(p => ({ ...p, dropped_public: patch.dropped_public as boolean }));
             }}
             reload={async () => {}}
             ops={ops}
@@ -1362,20 +1387,23 @@ const PairingsFormDemo = () => {
     { id: 'it-4', pack_id: 'demo', segment_id: 'sg-1', ordinal: 4, kind: 'round', label: null, duration_minutes: 150 },
   ];
   const roster: Participant[] = [
-    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null },
-    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null },
-    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null },
-    { user_id: 'u5', handle: 'tablesmith',  avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null },
-    { user_id: 'u6', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z' },
+    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u5', handle: 'tablesmith',  avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: '2026-06-13T13:00:00Z', guest: false },
+    { user_id: 'u6', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z', dropped_at: null, guest: false },
+    // A walk-in: no account, named by the organiser, written without the @.
+    { user_id: 'u7', handle: 'Dave W.',     avatar_path: null, joined_at: '2026-06-13T09:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: true },
   ];
   const [matches, setMatches] = useState<Match[]>([
     { id: 'm1', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '1', player_a: 'u2', player_b: 'u3', outcome_a: 'win', outcome_b: 'loss', game_points_a: 14, game_points_b: 9, status: 'confirmed', reported_by: null, confirmed_at: '2026-06-13T12:00:00Z', created_by: null },
     { id: 'm2', pack_id: 'demo', segment_id: null, item_id: 'it-1', table_label: '2', player_a: 'u4', player_b: 'u5', outcome_a: 'draw', outcome_b: 'draw', game_points_a: 11, game_points_b: 11, status: 'reported', reported_by: 'u4', confirmed_at: null, created_by: null },
     { id: 'm3', pack_id: 'demo', segment_id: null, item_id: 'it-3', table_label: '1', player_a: 'u2', player_b: 'u4', outcome_a: null, outcome_b: null, game_points_a: null, game_points_b: null, status: 'pending', reported_by: null, confirmed_at: null, created_by: 'u2' },
+    { id: 'm4', pack_id: 'demo', segment_id: null, item_id: 'it-3', table_label: '2', player_a: 'u3', player_b: 'u7', outcome_a: null, outcome_b: null, game_points_a: null, game_points_b: null, status: 'pending', reported_by: null, confirmed_at: null, created_by: null },
   ]);
   const matchesRef = useRef(matches);
   const putMatches = (next: Match[]) => { matchesRef.current = next; setMatches(next); };
-  const [nextId, setNextId] = useState(4);
+  const [nextId, setNextId] = useState(5);
 
   const ops: MatchOps = useMemo(() => ({
     roster: async () => roster,
@@ -1423,7 +1451,8 @@ const PairingsFormDemo = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [nextId, pack.scoring_scheme]);
 
-  const scoringCategory = CATEGORY_REGISTRY.find(c => c.key === 'scoring')!;
+  const scoringCategory  = CATEGORY_REGISTRY.find(c => c.key === 'scoring')!;
+  const pairingsCategory = CATEGORY_REGISTRY.find(c => c.key === 'pairings')!;
   const byUser = new Map(roster.map(p => [p.user_id, p]));
   const scheme = pack.scoring_scheme;
   // What the database derives on confirm: one confirmed score per player.
@@ -1474,28 +1503,74 @@ const PairingsFormDemo = () => {
             reload={async () => {}}
             matchOps={ops}
           />
+          {/* The Pairings category's form, as the editor shows it beneath
+              Scoring in the nav. The two share the in-memory matches. */}
+          {pack.scoring_scheme && (
+            <div className="mt-5 pt-5 border-t border-gray-700">
+              <PairingsForm
+                pack={pack}
+                rows={{}}
+                schedule={schedule}
+                segments={DEMO_SEGMENTS}
+                onSegmentChange={() => {}}
+                onTypeChange={() => {}}
+                games={DEMO_GAMES}
+                venues={[]}
+                teams={[]}
+                factions={[]}
+                rulesets={BUNDLED_RULESETS}
+                categoryKey="pairings"
+                onChange={patch => setPack(p => ({ ...p, ...(patch as Partial<Pack>) }))}
+                reload={async () => {}}
+                ops={ops}
+                part="pairings"
+              />
+            </div>
+          )}
         </div>
 
         <div className="flex-1 min-w-0 bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 flex flex-col gap-6">
           <div>
             <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500 mb-2">
-              As the editor's document renders it
+              As the editor's document renders it — Standings, then Pairings
             </p>
-            {categoryBody({
-              category: scoringCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
-              scores: scoreRows, matches: matchRows,
-              editing: { onSelectSegment: () => {}, onMoveSegment: () => {} },
-            })}
+            <div className="flex flex-col gap-6">
+              {categoryBody({
+                category: scoringCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
+                scores: scoreRows, matches: matchRows,
+                dropped: ['tablesmith'],
+                guests: ['Dave W.'],
+                editing: { onSelectSegment: () => {}, onMoveSegment: () => {} },
+              })}
+              {categoryBody({
+                category: pairingsCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
+                scores: scoreRows, matches: matchRows,
+                dropped: ['tablesmith'],
+                guests: ['Dave W.'],
+                editing: { onSelectSegment: () => {}, onMoveSegment: () => {} },
+              })}
+            </div>
           </div>
           <div>
             <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500 mb-2">
               As a reader sees it
             </p>
-            {categoryBody({
-              category: scoringCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
-              scores: pack.scores_public ? scoreRows : [],
-              matches: pack.scores_public ? readerRows : [],
-            })}
+            <div className="flex flex-col gap-6">
+              {categoryBody({
+                category: scoringCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
+                scores: pack.scores_public ? scoreRows : [],
+                matches: pack.scores_public ? readerRows : [],
+                dropped: ['tablesmith'],
+                guests: ['Dave W.'],
+              })}
+              {categoryBody({
+                category: pairingsCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
+                scores: pack.scores_public ? scoreRows : [],
+                matches: pack.scores_public ? readerRows : [],
+                dropped: ['tablesmith'],
+                guests: ['Dave W.'],
+              })}
+            </div>
           </div>
         </div>
       </div>
@@ -1525,13 +1600,16 @@ const RegistrationFormDemo = () => {
     setRow(r => ({ ...r, content }));
   };
 
-  // Three going and one waiting against a cap of three, so the waitlist has
-  // something to show and "Move up" something to do.
+  // Three going, one dropped and one waiting against a cap of three, so the
+  // waitlist has something to show, "Move up" something to do, and the drop its undo.
   const [roster, setRoster] = useState<Participant[]>([
-    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null },
-    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null },
-    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null },
-    { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z' },
+    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: true,  waitlisted_at: '2026-12-01T00:00:00Z', dropped_at: null, guest: false },
+    { user_id: 'u6', handle: 'earlyleaver', avatar_path: null, joined_at: '2026-11-28T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: '2026-12-02T00:00:00Z', guest: false },
+    // A walk-in: the Walk-in tag, no @, and Rename / Link to a username in its row.
+    { user_id: 'u7', handle: 'Dave W.',     avatar_path: null, joined_at: '2026-12-02T09:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: true },
   ]);
   // In a ref as well as state: the panel writes and immediately re-reads, and
   // ops built in one render would otherwise close over that render's list.
@@ -1548,8 +1626,48 @@ const RegistrationFormDemo = () => {
       putRoster([...rosterRef.current, {
         user_id: `u-${name}`, handle: name, avatar_path: null,
         joined_at: new Date().toISOString(), added_by: 'u1',
-        faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null,
+        faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false,
       }]);
+    },
+    // A walk-in: the same rules the database keeps — a name, unique in the
+    // event ignoring case, not a username.
+    addGuest: async (_packId, name) => {
+      const n = name.trim().replace(/^@/, '');
+      if (!n) throw new Error('Give the walk-in a name.');
+      if (rosterRef.current.some(g => g.handle.toLowerCase() === n.toLowerCase())) {
+        throw new Error(rosterRef.current.find(g => g.handle.toLowerCase() === n.toLowerCase())!.guest
+          ? `There is already a walk-in called "${n}" in this event.`
+          : 'That is somebody\u2019s username. Add them by username instead.');
+      }
+      const id = `g-${n.toLowerCase()}`;
+      putRoster([...rosterRef.current, {
+        user_id: id, handle: n, avatar_path: null,
+        joined_at: new Date().toISOString(), added_by: 'u1',
+        faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: true,
+      }]);
+      return id;
+    },
+    renameGuest: async (_packId, guestId, name) => {
+      const n = name.trim();
+      if (!n) throw new Error('Give the walk-in a name.');
+      putRoster(rosterRef.current.map(g => (g.user_id === guestId ? { ...g, handle: n } : g)));
+    },
+    // Not on the roster: the row is re-keyed. On it: merged, the user's
+    // choices kept where set. Nothing here to clash in a round.
+    assignGuest: async (_packId, guestId, handle) => {
+      const h = handle.trim().replace(/^@/, '');
+      if (h.toLowerCase() === 'nobody') throw new Error('No user with that username.');
+      const guest = rosterRef.current.find(g => g.user_id === guestId);
+      if (!guest) throw new Error('That walk-in is not part of this event.');
+      const user = rosterRef.current.find(g => !g.guest && g.handle.toLowerCase() === h.toLowerCase());
+      if (user) {
+        putRoster(rosterRef.current.filter(g => g.user_id !== guestId).map(g => (g.user_id === user.user_id
+          ? { ...g, faction_id: g.faction_id ?? guest.faction_id, faction_name: g.faction_name ?? guest.faction_name, team_id: g.team_id ?? guest.team_id }
+          : g)));
+        return user.user_id;
+      }
+      putRoster(rosterRef.current.map(g => (g.user_id === guestId ? { ...g, user_id: `u-${h}`, handle: h, guest: false } : g)));
+      return `u-${h}`;
     },
     remove: async (_packId, userId) => {
       putRoster(rosterRef.current.filter(g => g.user_id !== userId));
@@ -1557,6 +1675,11 @@ const RegistrationFormDemo = () => {
     setChoice: async (_packId, userId, choice: Choice) => {
       putRoster(rosterRef.current.map(g => (g.user_id === userId
         ? { ...g, ...choice, faction_name: DEMO_FACTIONS.find(x => x.id === choice.faction_id)?.name ?? null }
+        : g)));
+    },
+    setDropped: async (_packId, userId, dropped) => {
+      putRoster(rosterRef.current.map(g => (g.user_id === userId
+        ? { ...g, dropped_at: dropped ? new Date().toISOString() : null }
         : g)));
     },
     // Down stamps the time so the order holds; up clears it. No automatic
@@ -1588,6 +1711,7 @@ const RegistrationFormDemo = () => {
             teams={teams}
             factions={DEMO_FACTIONS}
             rulesets={BUNDLED_RULESETS}
+            played={new Set(['u2', 'u6'])}
             categoryKey="registration"
             reload={async () => {}}
             onChange={patch => {
@@ -1595,6 +1719,7 @@ const RegistrationFormDemo = () => {
                 setPack(p => ({ ...p, registration_mode: patch.registration_mode as RegistrationMode }));
               }
               if ('player_cap' in patch) setPack(p => ({ ...p, player_cap: typeof patch.player_cap === 'number' ? patch.player_cap : null }));
+              if (typeof patch.waitlist_open === 'boolean') setPack(p => ({ ...p, waitlist_open: patch.waitlist_open as boolean }));
             }}
             save={save}
             rosterOps={rosterOps}
@@ -1692,7 +1817,7 @@ const PublishPanelDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'organiser', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   });
   const [blocked, setBlocked] = useState(true);
 
@@ -1770,7 +1895,7 @@ const AddToCalendarDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   };
   const venue: LocationOption = { id: 'v1', name: 'The Gaming Arena', address: '12 Dice Lane, Leeds' };
   const schedule: ScheduleItem[] = [
@@ -2026,6 +2151,25 @@ const ComponentGallery = () => {
             startsOn="2026-02-07"
             status="unpublished"
           />
+
+          {/* The personal list says why each event is on it. */}
+          <BattlepackListItem
+            name="Burrow Crusade League"
+            gameName="Warhammer 40,000"
+            startsOn="2026-11-02"
+            endsOn="2026-12-14"
+            status="published"
+            tag={{ label: 'Going', color: 'primary' }}
+          />
+          <BattlepackListItem
+            name="Realmgate Weekender"
+            gameName="Age of Sigmar"
+            startsOn="2027-01-16"
+            endsOn="2027-01-17"
+            status="published"
+            tag={{ label: 'Saved', color: 'gray' }}
+            menu={<MenuDots className="w-4 h-4" />}
+          />
         </div>
 
         <GalleryNote>
@@ -2074,6 +2218,7 @@ const ComponentGallery = () => {
             gameIcon={GAME_ICONS['warhammer-40-000']}
             gameImage={GAME_BANNERS['warhammer-40-000']}
             gameLogo={GAME_BANNERS['warhammer-40-000']}
+            eventStyle="Casual"
             subtitle="2000 Points"
           />
         </div>
