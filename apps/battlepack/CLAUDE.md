@@ -4,9 +4,22 @@ These rules apply to every command in this project.
 
 ## Status: the editor works, the public page does not
 
-`/app` lists a store's packs and `/app/<packId>/edit` is the real three-column
+`/app` lists packs and `/app/<packId>/edit` is the real three-column
 editor — category nav, the pack as a document, and a form per category. The
 schema is applied and the registry is populated.
+
+**The home screen has two views, picked in the navbar** (`StoreSelector`
+with `emptyOption`, as BattlePlan's): a store or club ("Viewing"), which is
+every pack held there or hosted by it, read from `battlepacks` under RLS; and
+**Your Profile**, the packs YOU are tied to wherever they are held —
+organising, event admin, going, waitlisted, or saved — from
+`my_battlepacks()` (20261207120000), which reads past RLS on purpose because
+a reader who is merely going to an event cannot see its row. Each row in that
+view carries its reason as a second badge and opens the editor for the first
+two reasons and the public page for the rest. Somebody with no store or club
+has only that view and no picker. The choice is kept in localStorage
+(`battlepack:selected-venue`; `''` is Your Profile, absent is "never
+chosen", which opens on the first store).
 
 The create flow is three steps — Event Basics, Event Rounds, Registration —
 and "Skip for Now" on step 2 skips the ROUNDS, not step 3.
@@ -244,6 +257,15 @@ It stands alone: a roster is useful for a tournament with no teams at all.
   count. Someone may do either, both or neither; collapsing the two would mean
   either exposing a record promised to be silent, or hiding a sign-up from the
   person running the event.
+- **Saving is a THIRD thing** (`battlepack_saves`, 20261207120000): "Save
+  this event" in Key Info, between the sign-up row and Add to Calendar, puts a
+  published pack on the reader's own My Battlepacks list and tells the
+  organiser nothing. Through the slug like joining (`battlepack_save` /
+  `battlepack_unsave`), signed out returns false, only a published pack can
+  be saved, any pack can be unsaved. Offered on past events too — a league you
+  follow does not stop mattering on its last day. The home list offers "Remove
+  from my list" on a saved row and nothing on a going one: leaving is done on
+  the event's page, where the consequences are explained.
 - **A reader sees the COUNT and nothing else.** `battlepack_by_slug` gained a
   `going` number; the names come from `battlepack_roster`, which answers
   nothing to anyone who cannot edit the pack. An attendee list on a public page

@@ -24,8 +24,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  AppFooter, Button, Callout, GAME_BANNERS, GAME_ICONS, Input, Notebook, Select, Sheet, Tabs,
-  eventStyleLabel, supabase,
+  AppFooter, Bookmark, BookmarkBold, Button, Callout, GAME_BANNERS, GAME_ICONS, Input, Notebook,
+  Select, Sheet, Tabs, eventStyleLabel, supabase,
 } from '@battleplans/ui';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
 import { categoryBody, groupIntoRows, isFull, keyInfoRows, signupRow } from '../components/packBody';
@@ -34,6 +34,7 @@ import { CATEGORY_TABS, tabLabel, visibleCategories } from '../registry/categori
 import {
   bannerUrl, getPublicPack, rememberCalendarAdd,
   joinPack, leavePack, myParticipation, setMyChoice, setParticipantDropped,
+  mySave, savePack, unsavePack,
   listScores, reportScore, scoringRounds,
   listMatches, reportMatch, outcomeLabel, arrangeMatch, listOpponents, listGuestNames, playerLabel,
 } from '../lib/packs';
@@ -94,6 +95,13 @@ export default function PublicPack() {
   const [mine, setMine] = useState<MyParticipation | null>(null);
   const [goingBusy, setGoingBusy] = useState(false);
   /**
+   * Whether this reader has SAVED the event — on their list without signing
+   * up. Read from the table like `mine` is: the policy shows a caller their
+   * own row and nobody else's, and the public read says nothing about it.
+   */
+  const [saved, setSaved] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
+  /**
    * The sign-up sheet. Opened instead of joining outright when the event has
    * something to ask — a faction list, or sides players pick — and skipped
    * entirely when it has not, so a plain tournament keeps its one-tap button.
@@ -138,6 +146,13 @@ export default function PublicPack() {
     if (!packId) { setMine(null); return; }
     let stale = false;
     myParticipation(packId).then(v => { if (!stale) setMine(v); }).catch(() => {});
+    return () => { stale = true; };
+  }, [packId]);
+
+  useEffect(() => {
+    if (!packId) { setSaved(false); return; }
+    let stale = false;
+    mySave(packId).then(v => { if (!stale) setSaved(v); }).catch(() => {});
     return () => { stale = true; };
   }, [packId]);
 
@@ -198,6 +213,24 @@ export default function PublicPack() {
   const dropPath = going && !mine?.waitlisted && !mine?.dropped && myMatches.length > 0;
 
   const toLogin = () => navigate(`/login?next=${encodeURIComponent(`/${canonicalSlug}`)}`);
+
+  /**
+   * Save or unsave. Tells the organiser nothing and asks the reader nothing;
+   * a signed-out reader is sent to sign in and back, the way "I'm going" does.
+   */
+  async function pressSave() {
+    if (saveBusy || !canonicalSlug) return;
+    setSaveBusy(true);
+    try {
+      const ok = saved ? await unsavePack(canonicalSlug) : await savePack(canonicalSlug);
+      if (!ok) { toLogin(); return; }
+      setSaved(!saved);
+    } catch {
+      // Nothing destructive failed — the row simply did not take.
+    } finally {
+      setSaveBusy(false);
+    }
+  }
 
   /** Re-read the public data and this reader's row after any write. */
   async function refresh() {
@@ -457,7 +490,8 @@ export default function PublicPack() {
     choice:  choiceText,
     onPress: mine?.dropped ? undefined : () => void pressGoing(),
     busy:    goingBusy,
-    divider: events.length > 0,
+    // The save row always follows, so the hairline always does.
+    divider: true,
   });
 
   // Once the day has passed the button goes, but the section it sat in
@@ -701,6 +735,30 @@ export default function PublicPack() {
     />
   );
 
+  /**
+   * "Save this event" — the event on your My Battlepacks list without saying
+   * you are coming. Same geometry and accent as the calendar row beneath it,
+   * for the same reason: in this card, the colour is what marks a row you can
+   * press. Offered on every published event, past ones included — a league
+   * you follow does not stop mattering on its last day.
+   */
+  const saveRow = (
+    <button
+      type="button"
+      onClick={() => void pressSave()}
+      disabled={saveBusy}
+      aria-pressed={saved}
+      className={`w-full flex items-center gap-2 bg-gray-900 hover:bg-gray-800 transition-colors px-4 py-3 text-left disabled:opacity-60${calendarRow ? ' border-b border-gray-800' : ''}`}
+    >
+      <span className="shrink-0 text-primary-500">
+        {saved ? <BookmarkBold className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+      </span>
+      <span className="flex-1 min-w-0 font-body font-medium text-base leading-6 text-primary-500">
+        {saveBusy ? 'Saving…' : saved ? 'Saved to My Battlepacks' : 'Save this event'}
+      </span>
+    </button>
+  );
+
   /** One tab's sections, paired exactly as the editor pairs them. */
   const sectionsFor = (tabId: string) =>
     groupIntoRows(categories.filter(c => c.tab === tabId && c.key !== 'host-location')).map(group => {
@@ -732,9 +790,7 @@ export default function PublicPack() {
                     event needs a start date and a start date is a Key Info row
                     — but "render the container if it has contents" should not
                     depend on that staying true. */}
-                {(info.length > 0 || calendarRow || goingRow) && (
-                  <KeyInfoCard rows={info} footer={<>{goingRow}{calendarRow}</>} />
-                )}
+                <KeyInfoCard rows={info} footer={<>{goingRow}{saveRow}{calendarRow}</>} />
               </DocumentSection>
             </div>
           </DocumentRow>

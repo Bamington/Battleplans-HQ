@@ -2151,6 +2151,25 @@ const ComponentGallery = () => {
             startsOn="2026-02-07"
             status="unpublished"
           />
+
+          {/* The personal list says why each event is on it. */}
+          <BattlepackListItem
+            name="Burrow Crusade League"
+            gameName="Warhammer 40,000"
+            startsOn="2026-11-02"
+            endsOn="2026-12-14"
+            status="published"
+            tag={{ label: 'Going', color: 'primary' }}
+          />
+          <BattlepackListItem
+            name="Realmgate Weekender"
+            gameName="Age of Sigmar"
+            startsOn="2027-01-16"
+            endsOn="2027-01-17"
+            status="published"
+            tag={{ label: 'Saved', color: 'gray' }}
+            menu={<MenuDots className="w-4 h-4" />}
+          />
         </div>
 
         <GalleryNote>

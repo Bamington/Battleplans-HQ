@@ -25,6 +25,7 @@
 
 import type { ReactNode } from 'react';
 import { Badge, Notebook } from '@battleplans/ui';
+import type { BadgeColor } from '@battleplans/ui';
 
 export interface BattlepackListItemProps {
   name: string;
@@ -36,6 +37,11 @@ export interface BattlepackListItemProps {
   endsOn?: string | null;
   /** Draft packs read differently from live ones, so the row says which. */
   status?: 'draft' | 'published' | 'unpublished';
+  /**
+   * A second badge beside the status, for the personal list: why this event
+   * is on it — Organising, Going, Saved. The store view passes none.
+   */
+  tag?: { label: string; color: BadgeColor };
   /** Optional right-aligned menu (⋯). */
   menu?: ReactNode;
   onOpen?: () => void;
@@ -61,6 +67,7 @@ const BattlepackListItem = ({
   startsOn,
   endsOn,
   status = 'draft',
+  tag,
   menu,
   onOpen,
 }: BattlepackListItemProps) => {
@@ -103,8 +110,9 @@ const BattlepackListItem = ({
           {starts && <p className="font-body text-sm leading-5 text-gray-50">Starts {starts}</p>}
           {ends   && <p className="font-body text-sm leading-5 text-gray-50">Ends {ends}</p>}
 
-          <span className="mt-1">
+          <span className="mt-1 flex items-center gap-1.5">
             <Badge color={badge.color}>{badge.label}</Badge>
+            {tag && <Badge color={tag.color}>{tag.label}</Badge>}
           </span>
         </button>
 

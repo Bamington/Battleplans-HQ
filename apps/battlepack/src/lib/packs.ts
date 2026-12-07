@@ -493,6 +493,74 @@ export async function listPacks(): Promise<PackSummary[]> {
   });
 }
 
+/**
+ * Why a pack is on your personal list — the strongest reason that applies, in
+ * this order. `organising` and `admin` open the editor; the rest open the
+ * public page.
+ */
+export type PackRelation = 'organising' | 'admin' | 'going' | 'waitlisted' | 'saved';
+
+export interface MyPack extends PackSummary {
+  relation: PackRelation;
+}
+
+/**
+ * The personal "My Battlepacks" list — my_battlepacks() (20261207120000).
+ *
+ * Not a read of `battlepacks`: a reader who is merely going to an event, or
+ * has saved one, cannot see its row under RLS. The function reads past that,
+ * keyed on the caller throughout, and says why each pack is there.
+ */
+export async function listMyPacks(): Promise<MyPack[]> {
+  const { data, error } = await supabase.rpc('my_battlepacks');
+  if (error) throw error;
+  const rows = (data ?? []) as {
+    pack: Pack;
+    game_name: string | null;
+    game_slug: string | null;
+    game_icon: string | null;
+    relation: PackRelation;
+  }[];
+  return rows.map(r => ({
+    ...r.pack,
+    game_name: r.game_name,
+    game_slug: r.game_slug,
+    game_icon: r.game_icon,
+    relation: r.relation,
+  }));
+}
+
+/** Whether the signed-in reader has saved this pack. Signed out: false. */
+export async function mySave(packId: string): Promise<boolean> {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return false;
+  const { data, error } = await supabase
+    .from('battlepack_saves')
+    .select('pack_id')
+    .eq('pack_id', packId)
+    .eq('user_id', auth.user.id)
+    .maybeSingle();
+  if (error) throw error;
+  return data != null;
+}
+
+/**
+ * Put a published pack on your list without signing up, and take it off
+ * again. By slug, like joinPack. False means signed out — on a public page
+ * that is a prompt to sign in, not an error.
+ */
+export async function savePack(slug: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('battlepack_save', { lookup: slug });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function unsavePack(slug: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('battlepack_unsave', { lookup: slug });
+  if (error) throw error;
+  return data === true;
+}
+
 export async function getPack(id: string): Promise<Pack | null> {
   const { data, error } = await supabase
     .from('battlepacks')
