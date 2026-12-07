@@ -23,6 +23,14 @@
  *     />
  *     <PickerTile title="League" description="…" disabled disabledHint="Coming soon" />
  *   </div>
+ *
+ * STACKED, in a narrow panel, the tiles go one under another and read as a
+ * list: pass align="start" so the title and description sit against the left
+ * edge like list text, rather than centred like a card in a row.
+ *
+ *   <div role="radiogroup" aria-label="How teams work" className="flex flex-col gap-1.5">
+ *     <PickerTile align="start" title="No teams" description="Everyone plays for themselves." … />
+ *   </div>
  */
 
 export interface PickerTileProps {
@@ -34,6 +42,12 @@ export interface PickerTileProps {
   /** Tooltip explaining why it is unavailable. Only used when `disabled`. */
   disabledHint?: string;
   onSelect?: () => void;
+  /**
+   * Where the text sits. `center` for a row of tiles side by side (the
+   * default); `start` for tiles stacked one under another, where centred
+   * text reads as a card and left-aligned text reads as the list it is.
+   */
+  align?: 'center' | 'start';
   className?: string;
 }
 
@@ -44,6 +58,7 @@ const PickerTile = ({
   disabled = false,
   disabledHint,
   onSelect,
+  align = 'center',
   className = '',
 }: PickerTileProps) => (
   <button
@@ -54,8 +69,9 @@ const PickerTile = ({
     title={disabled ? disabledHint : undefined}
     onClick={disabled ? undefined : onSelect}
     className={[
-      'flex-1 min-w-0 flex flex-col items-center justify-center gap-2 p-1.5',
-      'rounded border text-center transition-colors',
+      'flex-1 min-w-0 flex flex-col justify-center gap-2',
+      align === 'start' ? 'items-start text-left px-3 py-2' : 'items-center text-center p-1.5',
+      'rounded border transition-colors',
       disabled
         ? 'border-neutral-800 opacity-40 cursor-not-allowed'
         : selected

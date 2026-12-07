@@ -71,12 +71,17 @@ export const LIVE_ROSTER_OPS: RosterOps = {
 export interface RosterPanelProps {
   pack: Pack;
   /**
-   * The event's sides and the game's faction list, for the pickers on each
-   * row. Either empty hides its picker: a pack with no teams asks nobody which
-   * side, an "Any game" pack asks nobody what they are bringing.
+   * The game's faction list, for the picker on each row. Empty hides it: an
+   * "Any game" pack asks nobody what they are bringing.
+   */
+  factions?: Faction[];
+  /**
+   * The event's sides. Accepted and unused since 0.39.0 — a player's TEAM is
+   * assigned in the Teams category, beside the team it goes on, so the row
+   * here keeps the one picker that is about the player rather than the
+   * event. Kept on the props so callers need not change.
    */
   teams?: Team[];
-  factions?: Faction[];
   rosterOps?: RosterOps;
   /**
    * Somebody was placed, added or removed. The editor re-reads the teams on
@@ -92,7 +97,7 @@ export interface RosterPanelProps {
 }
 
 const RosterPanel = ({
-  pack, teams = [], factions = [], rosterOps = LIVE_ROSTER_OPS, onRosterChanged, played,
+  pack, factions = [], rosterOps = LIVE_ROSTER_OPS, onRosterChanged, played,
 }: RosterPanelProps) => {
   const [roster,      setRoster]      = useState<Participant[]>([]);
   const [goer,        setGoer]        = useState('');
@@ -240,7 +245,6 @@ const RosterPanel = ({
     runRosterChange(() => rosterOps.setWaitlisted(pack.id, who.user_id, waiting));
 
   const asksFaction = factions.length > 0;
-  const asksTeam    = pack.team_mode !== 'none' && teams.length > 0;
 
   // The roster arrives going first, then the dropped, then the waitlist,
   // each in its own order.
@@ -249,7 +253,7 @@ const RosterPanel = ({
   const waitingList = roster.filter(g => g.waitlisted);
   const cap = pack.player_cap;
 
-  /** One person's row: name, the two pickers, and the move across. */
+  /** One person's row: name, the faction picker, and the links beneath. */
   const renderRow = (g: Participant) => (
               <div
                 key={g.user_id}
@@ -286,42 +290,22 @@ const RosterPanel = ({
                     <TrashBinMinimalistic className="w-4 h-4" />
                   </Button>
                 </div>
-                {/* The organiser's pickers. Shown only when there is something
-                    to pick: a game with no faction list and a pack with no
-                    teams get the plain row. A full team is still offered
-                    here — capacity stops PLAYERS choosing it, not the TO. */}
-                {(asksFaction || asksTeam) && (
-                  <div className="grid gap-1.5 sm:grid-cols-2">
-                    {asksFaction && (
-                      <Select
-                        size="sm"
-                        aria-label={`Faction for ${playerLabel(g)}`}
-                        value={g.faction_id ?? ''}
-                        disabled={rosterBusy}
-                        onChange={e => void place(g, { faction_id: e.target.value || null })}
-                        options={[
-                          { value: '', label: 'No faction yet' },
-                          ...factions.map(f => ({ value: f.id, label: f.name })),
-                        ]}
-                      />
-                    )}
-                    {asksTeam && (
-                      <Select
-                        size="sm"
-                        aria-label={`Team for ${playerLabel(g)}`}
-                        value={g.team_id ?? ''}
-                        disabled={rosterBusy}
-                        onChange={e => void place(g, { team_id: e.target.value || null })}
-                        options={[
-                          { value: '', label: 'No team yet' },
-                          ...teams.map(t => ({
-                            value: t.id,
-                            label: t.capacity != null ? `${t.name} (${t.count}/${t.capacity})` : t.name,
-                          })),
-                        ]}
-                      />
-                    )}
-                  </div>
+                {/* The organiser's faction picker, full width. Shown only
+                    when there is something to pick: a game with no faction
+                    list gets the plain row. Teams are placed in the Teams
+                    category, so there is no second picker here. */}
+                {asksFaction && (
+                  <Select
+                    size="sm"
+                    aria-label={`Faction for ${playerLabel(g)}`}
+                    value={g.faction_id ?? ''}
+                    disabled={rosterBusy}
+                    onChange={e => void place(g, { faction_id: e.target.value || null })}
+                    options={[
+                      { value: '', label: 'No faction yet' },
+                      ...factions.map(f => ({ value: f.id, label: f.name })),
+                    ]}
+                  />
                 )}
                 {/* The links. The move across is shown only once there is a
                     waitlist to move between — a cap, or somebody already
@@ -442,29 +426,26 @@ const RosterPanel = ({
           </div>
         )}
 
-        <div className="flex items-end gap-1.5">
-          <div className="flex-1 min-w-0">
-            <Input
-              // Explicit, because Input derives one from the LABEL when it is
-              // not given an id, and another username field may share a panel.
-              id="pack-participant-handle"
-              label={addMode === 'guest' ? 'Add a walk-in' : roster.length > 0 ? 'Add someone else coming' : 'Add someone coming'}
-              placeholder={addMode === 'guest' ? 'Their name, as the room should see it' : '@username'}
-              value={goer}
-              disabled={rosterBusy}
-              onChange={e => { setGoer(e.target.value); setRosterError(null); }}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void signUp(); } }}
-            />
-          </div>
-          <Button size="sm" disabled={rosterBusy || !goer.trim()} onClick={() => void signUp()}>
-            Add
-          </Button>
-        </div>
+        {/* Full width, with the button on the row beneath: the label is
+            long ("Add someone else coming") and a field beside a button was
+            two words wide. */}
+        <Input
+          // Explicit, because Input derives one from the LABEL when it is
+          // not given an id, and another username field may share a panel.
+          id="pack-participant-handle"
+          label={addMode === 'guest' ? 'Add a walk-in' : roster.length > 0 ? 'Add someone else coming' : 'Add someone coming'}
+          placeholder={addMode === 'guest' ? 'Their name, as the room should see it' : '@username'}
+          value={goer}
+          disabled={rosterBusy}
+          onChange={e => { setGoer(e.target.value); setRosterError(null); }}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void signUp(); } }}
+        />
 
-        {/* The other kind of add. A walk-in has no account to resolve, so the
-            field takes a name instead; one field, two modes, because a panel
-            with two "add" fields is the hazard EventAdminsPanel already is. */}
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        {/* The other kind of add, and the button. A walk-in has no account
+            to resolve, so the field takes a name instead; one field, two
+            modes, because a panel with two "add" fields is the hazard
+            EventAdminsPanel already is. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <button
             type="button"
             disabled={rosterBusy}
@@ -473,12 +454,15 @@ const RosterPanel = ({
           >
             {addMode === 'guest' ? 'Add by username instead' : 'Add a walk-in instead'}
           </button>
-          {addMode === 'guest' && (
-            <span className="font-body text-xs text-gray-500">
-              Somebody without an account. They show on the pairings and standings as typed, wherever readers can see them, and you can link them to a username later.
-            </span>
-          )}
+          <Button size="sm" disabled={rosterBusy || !goer.trim()} onClick={() => void signUp()}>
+            Add
+          </Button>
         </div>
+        {addMode === 'guest' && (
+          <span className="font-body text-xs text-gray-500">
+            Somebody without an account. They show on the pairings and standings as typed, wherever readers can see them, and you can link them to a username later.
+          </span>
+        )}
 
         {rosterError && (
           <Callout flavour="bad" onDismiss={() => setRosterError(null)}>{rosterError}</Callout>

@@ -296,10 +296,14 @@ const EventBasicsForm = ({
           contents, which is why it sits above the dates it governs. */}
       <div className="flex flex-col gap-1.5">
         <span className="block font-body text-sm font-medium text-white">Event Type</span>
-        <div role="radiogroup" aria-label="Event type" className="flex items-stretch gap-1.5">
+        {/* Stacked, one under another: three titles side by side in a 256px
+            panel truncated to "One D…" and said nothing. Every change asks
+            first — the editor owns the dialog, see changeEventType. */}
+        <div role="radiogroup" aria-label="Event type" className="flex flex-col gap-1.5">
           {EVENT_TYPES.map(t => (
             <PickerTile
               key={t.id}
+              align="start"
               title={t.title}
               description={t.description}
               selected={eventStyle === t.id}
@@ -518,7 +522,7 @@ const EventBasicsForm = ({
         value={pack.event_style ?? ''}
         onChange={e => onChange({ event_style: (e.target.value || null) as EventStyle | null })}
         options={[{ value: '', label: 'Not specified' }, ...EVENT_STYLES]}
-        helperText="Shown as a tag wherever the event is listed."
+        helperText="Shown beside the game at the top of the event page, and as a tag wherever the event is listed."
       />
 
       {/* The host and the venue are their own category now — Host & Location,

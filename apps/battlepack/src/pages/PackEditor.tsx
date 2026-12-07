@@ -28,6 +28,7 @@ import {
   GAME_BANNERS, GAME_ICONS,
   StoreSelector,
   AddCircle, Pen2, Rocket, Shield,
+  eventStyleLabel,
 } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
 import CategoryListItem from '../components/CategoryListItem';
@@ -120,11 +121,20 @@ const NOTIFYING_PACK_FIELDS = [
 /** "1 person" / "4 people" — the sentence reads badly with a bare count. */
 const people = (n: number) => (n === 1 ? '1 person' : `${n} people`);
 
-/** Something that would destroy days, held until the organiser confirms it. */
+/**
+ * A change of shape, held until the organiser confirms it.
+ *
+ * Every change of event type asks (0.39.0) — not only the ones that destroy
+ * days. The others are reversible by choosing again, but each one moves
+ * something the organiser is not looking at (clock times, a second day, the
+ * repeat), and the dialog is where that is said.
+ */
 interface ConfirmDays {
   title: string;
   body: string;
   confirmLabel: string;
+  /** Red for a change that loses something; the accent for one that does not. */
+  tone?: 'danger' | 'primary';
   run: () => Promise<void>;
 }
 
@@ -344,7 +354,7 @@ export default function PackEditor() {
   }, [roster, matches]);
 
   const categories = useMemo(
-    () => (pack ? visibleCategories(pack.game_id, rows) : []),
+    () => (pack ? visibleCategories(pack.game_id, rows, pack) : []),
     [pack, rows],
   );
 
@@ -583,6 +593,10 @@ export default function PackEditor() {
   const changeEventType = useCallback(async (next: PackTimeline) => {
     if (!pack) return;
     const days = [...segments].sort((a, b) => a.ordinal - b.ordinal);
+    // The same derivation the form uses for the selected tile.
+    const current: PackTimeline =
+      pack.schedule_shape === 'periods' ? 'league' : days.length > 1 ? 'multi-day' : 'one-day';
+    if (next === current) return;
 
     /**
      * A repeat only survives on a one-day event.
@@ -624,31 +638,49 @@ export default function PackEditor() {
       }
     };
 
+    // ALWAYS ASKED. Each direction moves something the tile does not show —
+    // days, clock times, the repeat, the round length — so the dialog says
+    // what, in the words of the thing being changed. The lossy direction is
+    // red; the rest use the accent, because choosing again undoes them.
     const losing = next === 'one-day' ? days.length - 1 : 0;
-    if (losing > 0) {
+    const unit   = current === 'league' ? 'round' : 'day';
+    const repeatNote = stopRepeating
+      ? ` ${describeRecurrence(pack.starts_on, pack) ?? 'This event repeats.'} Only a one-day event can repeat, so that stops.`
+      : '';
+
+    if (next === 'one-day') {
       setConfirmDays({
-        title: `Drop ${losing === 1 ? 'the second day' : `${losing} days`}?`,
-        body: `Becoming a one-day event removes ${losing === 1 ? 'it' : 'them'} and everything scheduled inside. That cannot be undone.`,
+        title: 'Make this a one-day event?',
+        body: losing > 0
+          ? `The ${losing === 1 ? `second ${unit}` : `other ${losing} ${unit}s`} ${losing === 1 ? 'is' : 'are'} removed, with everything scheduled inside — rounds, breaks, and any matches or scores in them. That cannot be undone. The first ${unit} becomes the day${current === 'league' ? ', and gets a start and end time to set' : ''}.`
+          : `The round becomes a day, with a start and end time to set. Rounds and breaks can then be timetabled inside it.`,
         confirmLabel: 'Make it one day',
+        tone: losing > 0 ? 'danger' : 'primary',
         run: apply,
       });
       return;
     }
 
-    // ASKED, NEVER SILENT. A repeat is not visible from the tile they just
-    // clicked, so switching type would otherwise take a setting away without
-    // anything on screen mentioning it. Same stop the lost days get.
-    if (stopRepeating) {
+    if (next === 'multi-day') {
       setConfirmDays({
-        title: 'Stop it repeating?',
-        body: `${describeRecurrence(pack.starts_on, pack) ?? 'This event repeats.'} Only a one-day event can repeat, so becoming ${next === 'league' ? 'a league' : 'a multi-day event'} turns that off.`,
-        confirmLabel: 'Change it anyway',
+        title: 'Make this a multi-day event?',
+        body: current === 'league'
+          ? `Each round becomes a day with a date and times of its own, and the round length no longer applies. Matches and scores stay with the round they were in.${repeatNote}`
+          : `A second day is added, and each day gets a timetable of its own in Schedule. Nothing already scheduled moves.${repeatNote}`,
+        confirmLabel: 'Make it multi-day',
+        tone: 'primary',
         run: apply,
       });
       return;
     }
 
-    await apply();
+    setConfirmDays({
+      title: 'Make this a league?',
+      body: `A league has no clock: start and end times come off, and each day becomes a round laid out end to end from the start date, every round the same length. The rounds and breaks timetabled inside a day are no longer shown; players arrange their own games instead.${repeatNote}`,
+      confirmLabel: 'Make it a league',
+      tone: 'primary',
+      run: apply,
+    });
   }, [pack, segments, reload]);
 
   async function renamePack(next: string) {
@@ -936,8 +968,9 @@ export default function PackEditor() {
               active={c.key === activeKey}
               onSelect={() => selectCategory(c.key)}
               editing={editingList}
-              /* Mandatory categories cannot be removed — no handler, no bin. */
-              onRemove={c.requirement === 'mandatory' ? undefined : () => requestRemove(c.key)}
+              /* Mandatory categories cannot be removed — no handler, no bin.
+                 Nor can one that follows another (Pairings rides on Scoring). */
+              onRemove={c.requirement === 'mandatory' || c.dependsOn ? undefined : () => requestRemove(c.key)}
             />
           ))}
 
@@ -993,6 +1026,9 @@ export default function PackEditor() {
                  could never say. */
               clubName={host?.name ?? null}
               clubIcon={host?.icon ?? null}
+              /* Competitive, Learn to Play… — a word about the whole event,
+                 so it sits with the game rather than in Key Info. */
+              eventStyle={eventStyleLabel(pack.event_style)}
               /* The format reads as a second fact about the event, so it sits
                  beside the game in the same muted style rather than competing. */
               subtitle={pack.format}
@@ -1211,7 +1247,7 @@ export default function PackEditor() {
             <p className="font-body text-sm text-gray-300">{confirmDays?.body}</p>
             <ButtonPair>
               <Button
-                color="danger"
+                color={confirmDays?.tone ?? 'danger'}
                 onClick={() => {
                   const job = confirmDays;
                   setConfirmDays(null);

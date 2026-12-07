@@ -139,9 +139,15 @@ export function RoundStrip({ rounds, roundId, pending, disabled, onPick }: {
   );
 }
 
+/**
+ * Which half to draw. The Scheme lives in the Scoring category's form and
+ * the Pairings in the Pairings category's (0.39.0); the gallery shows both.
+ */
+export type PairingsPart = 'scheme' | 'pairings' | 'both';
+
 export default function PairingsForm({
-  pack, segments, schedule, games, rulesets, onChange, reload, ops = LIVE_MATCH_OPS,
-}: CategoryFormProps & { ops?: MatchOps }) {
+  pack, segments, schedule, games, rulesets, onChange, reload, ops = LIVE_MATCH_OPS, part = 'both',
+}: CategoryFormProps & { ops?: MatchOps; part?: PairingsPart }) {
   const scheme = pack.scoring_scheme;
   const rounds = useMemo(() => scoringRounds(pack, segments, schedule), [pack, segments, schedule]);
 
@@ -556,6 +562,7 @@ export default function PairingsForm({
 
   return (
     <>
+      {part !== 'pairings' && (
       <PanelSection title="Scheme">
         <p className="font-body text-xs text-gray-400">
           What a result is worth. Start from a ruleset, then change any label or number.
@@ -744,7 +751,9 @@ export default function PairingsForm({
           </p>
         </div>
       </PanelSection>
+      )}
 
+      {part !== 'scheme' && (<>
       <PanelSection title="Pairings" action={busy ? 'Saving…' : ''}>
         {error && <Callout flavour="bad" onDismiss={() => setError(null)}>{error}</Callout>}
 
@@ -1094,6 +1103,7 @@ export default function PairingsForm({
           </div>
         )}
       </Sheet>
+      </>)}
     </>
   );
 }

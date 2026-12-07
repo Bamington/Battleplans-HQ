@@ -1056,6 +1056,23 @@ const PickerTileGalleryDemo = () => {
         ))}
       </div>
 
+      {/* The same three, stacked and left-aligned — how a narrow editor panel
+          shows them. */}
+      <div role="radiogroup" aria-label="Timeline, stacked" className="w-72 flex flex-col gap-1.5">
+        {TILES.map(t => (
+          <PickerTile
+            key={t.id}
+            align="start"
+            title={t.title}
+            description={t.description}
+            selected={choice === t.id}
+            disabled={!t.enabled}
+            disabledHint="Not available yet"
+            onSelect={() => setChoice(t.id)}
+          />
+        ))}
+      </div>
+
       <GalleryNote>
         A row of mutually exclusive choices where the explanation is the thing
         that decides the answer — "One-Day Tournament" says far less on its own

@@ -170,6 +170,12 @@ export interface Pack {
    */
   player_cap: number | null;
   /**
+   * Whether a reader signing up past the cap joins the waitlist or is told
+   * the event is full. The organiser's own adds and moves ignore it. True
+   * by default, which is how every pack behaved before the switch existed.
+   */
+  waitlist_open: boolean;
+  /**
    * Readers see the standings. Off by default, like `teams_public` and for
    * the same reason: a page that ranks real people by name is a thing the
    * organiser chose. The editor always shows them. See 20261205030000.

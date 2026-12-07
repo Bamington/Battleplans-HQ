@@ -25,7 +25,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   AppFooter, Button, Callout, GAME_BANNERS, GAME_ICONS, Input, Notebook, Select, Sheet, Tabs,
-  supabase,
+  eventStyleLabel, supabase,
 } from '@battleplans/ui';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
 import { categoryBody, groupIntoRows, isFull, keyInfoRows, signupRow } from '../components/packBody';
@@ -381,7 +381,7 @@ export default function PublicPack() {
   const { pack, game, venue, host, categories: rowList = [], segments = [], schedule = [] } = data;
 
   const rows = Object.fromEntries(rowList.map(r => [r.category_key, r]));
-  const categories = visibleCategories(pack.game_id, rows);
+  const categories = visibleCategories(pack.game_id, rows, pack);
 
   // Shared artwork map first — games.icon / games.image are empty for most of
   // the catalogue, which is why reading the columns alone left rows blank.
@@ -451,6 +451,9 @@ export default function PublicPack() {
     going:   goingCount,
     waiting: waitingCount,
     cap:     pack.player_cap,
+    // A closed waitlist: the row says Full and does not press. The column
+    // arrived in 20261207100000, so an older read gets the old behaviour.
+    waitlist: pack.waitlist_open ?? true,
     choice:  choiceText,
     onPress: mine?.dropped ? undefined : () => void pressGoing(),
     busy:    goingBusy,
@@ -767,6 +770,7 @@ export default function PublicPack() {
                20260818020000. Null when a venue is running its own event. */
             clubName={host?.name ?? null}
             clubIcon={host?.icon ?? null}
+            eventStyle={eventStyleLabel(pack.event_style)}
             subtitle={pack.format}
           />
 

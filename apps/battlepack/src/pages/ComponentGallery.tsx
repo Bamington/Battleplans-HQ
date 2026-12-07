@@ -83,6 +83,7 @@ import ChecklistSectionForm, { readChecklist } from '../components/forms/Checkli
 import FaqSectionForm, { readFaq } from '../components/forms/FaqSectionForm';
 import TitledListForm, { readTitledList } from '../components/forms/TitledListForm';
 import type { SaveSection } from '../components/forms/SectionForm';
+import PairingsForm from '../components/forms/PairingsForm';
 import type { ScheduleOps } from '../components/forms/RoundsBreaksForm';
 import type { TeamOps } from '../components/forms/TeamsForm';
 import { CATEGORY_REGISTRY, visibleCategories } from '../registry/categories';
@@ -171,7 +172,7 @@ const EventBasicsFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   });
   const [log, setLog] = useState<string[]>([]);
 
@@ -312,7 +313,7 @@ const RoundsBreaksFormDemo = () => {
     days_of_week: [], week_of_month: null, until_date: null,
     round_length_weeks: roundWeeks, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   };
 
   const [items, setItems] = useState<ScheduleItem[]>([
@@ -581,6 +582,22 @@ const TeamsFormDemo = () => {
   const [nextId, setNextId]   = useState(3);
   const teamsRef = useRef(teams);
   const putTeams = (next: Team[]) => { teamsRef.current = next; setTeams(next); };
+  // Who is going, for the Assign player dropdown on each card. Headcounts
+  // and member lists follow from this, so placing somebody moves both.
+  const [teamRoster, setTeamRoster] = useState<Participant[]>([
+    { user_id: 'u2', handle: 'brushwright', avatar_path: null, joined_at: '2026-11-29T00:00:00Z', added_by: null, faction_id: 'f1', faction_name: 'Space Marines', team_id: 't1', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u3', handle: 'dicegoblin',  avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: 't1', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u4', handle: 'shopfloor',   avatar_path: null, joined_at: '2026-11-30T00:00:00Z', added_by: 'u1', faction_id: 'f2', faction_name: 'Orks', team_id: 't2', waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u5', handle: 'latecomer',   avatar_path: null, joined_at: '2026-12-01T00:00:00Z', added_by: null, faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: false },
+    { user_id: 'u7', handle: 'Dave W.',     avatar_path: null, joined_at: '2026-12-02T09:00:00Z', added_by: 'u1', faction_id: null, faction_name: null, team_id: null, waitlisted: false, waitlisted_at: null, dropped_at: null, guest: true },
+  ]);
+  const teamRosterRef = useRef(teamRoster);
+  const putTeamRoster = (next: Participant[]) => { teamRosterRef.current = next; setTeamRoster(next); };
+  /** The teams as the editor's read returns them: count and members from the roster. */
+  const withMembers = (list: Team[]) => list.map(t => {
+    const on = teamRoster.filter(p => p.team_id === t.id && !p.waitlisted && !p.dropped_at);
+    return { ...t, count: on.length, members: on.map(p => ({ handle: p.handle, faction: p.faction_name })) };
+  });
 
   const pack: Pack = {
     id: 'demo', name: 'Grand Alliance', game_id: 'g1', location_id: null, host_location_id: null,
@@ -590,10 +607,14 @@ const TeamsFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: mode, signup_locked: locked, teams_public: open,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   };
 
   const ops: TeamOps = {
+    roster: async () => teamRosterRef.current,
+    place: async (_packId, userId, choice) => {
+      putTeamRoster(teamRosterRef.current.map(p => (p.user_id === userId ? { ...p, ...choice } : p)));
+    },
     add: async (_packId, name, sortOrder) => {
       putTeams([...teamsRef.current, { id: `t${nextId}`, name, sort_order: sortOrder, capacity: null, count: 0, members: [] }]);
       setNextId(n => n + 1);
@@ -624,7 +645,7 @@ const TeamsFormDemo = () => {
             onTypeChange={() => {}}
             games={[]}
             venues={[]}
-            teams={teams}
+            teams={withMembers(teams)}
             factions={DEMO_FACTIONS}
             rulesets={BUNDLED_RULESETS}
             categoryKey="teams"
@@ -645,17 +666,20 @@ const TeamsFormDemo = () => {
           {categoryBody({
             category: teamsCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule: [],
             // A reader gets names only once the organiser has switched them on.
-            teams: teams.map(t => (open ? t : { ...t, members: null })),
+            teams: withMembers(teams).map(t => (open ? t : { ...t, members: null })),
+            guests: ['Dave W.'],
           })}
         </div>
       </div>
 
       <GalleryNote>
         The mode comes first because it decides whether the rest of the form
-        exists: with No teams there is nothing to name. Places only ever stops
-        a PLAYER choosing a side — the organiser places people from the roster in
-        the Registration category and is never refused — which is why the row above says full
-        rather than greying out. Show who is on each team flips the document
+        exists: with No teams there is nothing to name. Each card lists who is
+        on the team as a badge (the × takes them off) and offers Assign player
+        for everyone going who is not — pick latecomer or Dave W. and the
+        document's headcount moves. Places only ever stops a PLAYER choosing a
+        side — the organiser is never refused — which is why the row above says
+        full rather than greying out. Show who is on each team flips the document
         between headcounts and names; the names are real people's whereabouts,
         so they are off until the organiser says otherwise.
       </GalleryNote>
@@ -672,7 +696,7 @@ const AddCategoryModalDemo = () => {
     tickets: { pack_id: 'demo', category_key: 'tickets', hidden: true, sort_order: null, content: null },
   });
 
-  const visible = visibleCategories('g1', rows);
+  const visible = visibleCategories('g1', rows, null);
 
   return (
     <div className="w-full flex flex-col gap-3">
@@ -742,7 +766,7 @@ const SectionFormDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   };
 
   const [which, setWhich] = useState('faq');
@@ -838,7 +862,7 @@ const DEMO_PACK: Pack = {
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
   days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
 };
 
 /**
@@ -1148,7 +1172,7 @@ const demoPack = (over: Partial<Pack>): Pack => ({
   schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
   days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
   team_mode: 'none', signup_locked: false, teams_public: false,
-  registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
+  registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   ...over,
 });
 
@@ -1427,7 +1451,8 @@ const PairingsFormDemo = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [nextId, pack.scoring_scheme]);
 
-  const scoringCategory = CATEGORY_REGISTRY.find(c => c.key === 'scoring')!;
+  const scoringCategory  = CATEGORY_REGISTRY.find(c => c.key === 'scoring')!;
+  const pairingsCategory = CATEGORY_REGISTRY.find(c => c.key === 'pairings')!;
   const byUser = new Map(roster.map(p => [p.user_id, p]));
   const scheme = pack.scoring_scheme;
   // What the database derives on confirm: one confirmed score per player.
@@ -1478,32 +1503,74 @@ const PairingsFormDemo = () => {
             reload={async () => {}}
             matchOps={ops}
           />
+          {/* The Pairings category's form, as the editor shows it beneath
+              Scoring in the nav. The two share the in-memory matches. */}
+          {pack.scoring_scheme && (
+            <div className="mt-5 pt-5 border-t border-gray-700">
+              <PairingsForm
+                pack={pack}
+                rows={{}}
+                schedule={schedule}
+                segments={DEMO_SEGMENTS}
+                onSegmentChange={() => {}}
+                onTypeChange={() => {}}
+                games={DEMO_GAMES}
+                venues={[]}
+                teams={[]}
+                factions={[]}
+                rulesets={BUNDLED_RULESETS}
+                categoryKey="pairings"
+                onChange={patch => setPack(p => ({ ...p, ...(patch as Partial<Pack>) }))}
+                reload={async () => {}}
+                ops={ops}
+                part="pairings"
+              />
+            </div>
+          )}
         </div>
 
         <div className="flex-1 min-w-0 bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 flex flex-col gap-6">
           <div>
             <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500 mb-2">
-              As the editor's document renders it
+              As the editor's document renders it — Standings, then Pairings
             </p>
-            {categoryBody({
-              category: scoringCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
-              scores: scoreRows, matches: matchRows,
-              dropped: ['tablesmith'],
-              guests: ['Dave W.'],
-              editing: { onSelectSegment: () => {}, onMoveSegment: () => {} },
-            })}
+            <div className="flex flex-col gap-6">
+              {categoryBody({
+                category: scoringCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
+                scores: scoreRows, matches: matchRows,
+                dropped: ['tablesmith'],
+                guests: ['Dave W.'],
+                editing: { onSelectSegment: () => {}, onMoveSegment: () => {} },
+              })}
+              {categoryBody({
+                category: pairingsCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
+                scores: scoreRows, matches: matchRows,
+                dropped: ['tablesmith'],
+                guests: ['Dave W.'],
+                editing: { onSelectSegment: () => {}, onMoveSegment: () => {} },
+              })}
+            </div>
           </div>
           <div>
             <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500 mb-2">
               As a reader sees it
             </p>
-            {categoryBody({
-              category: scoringCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
-              scores: pack.scores_public ? scoreRows : [],
-              matches: pack.scores_public ? readerRows : [],
-              dropped: ['tablesmith'],
-              guests: ['Dave W.'],
-            })}
+            <div className="flex flex-col gap-6">
+              {categoryBody({
+                category: scoringCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
+                scores: pack.scores_public ? scoreRows : [],
+                matches: pack.scores_public ? readerRows : [],
+                dropped: ['tablesmith'],
+                guests: ['Dave W.'],
+              })}
+              {categoryBody({
+                category: pairingsCategory, pack, rows: {}, segments: DEMO_SEGMENTS, schedule, teams: [],
+                scores: pack.scores_public ? scoreRows : [],
+                matches: pack.scores_public ? readerRows : [],
+                dropped: ['tablesmith'],
+                guests: ['Dave W.'],
+              })}
+            </div>
           </div>
         </div>
       </div>
@@ -1652,6 +1719,7 @@ const RegistrationFormDemo = () => {
                 setPack(p => ({ ...p, registration_mode: patch.registration_mode as RegistrationMode }));
               }
               if ('player_cap' in patch) setPack(p => ({ ...p, player_cap: typeof patch.player_cap === 'number' ? patch.player_cap : null }));
+              if (typeof patch.waitlist_open === 'boolean') setPack(p => ({ ...p, waitlist_open: patch.waitlist_open as boolean }));
             }}
             save={save}
             rosterOps={rosterOps}
@@ -1749,7 +1817,7 @@ const PublishPanelDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'organiser', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   });
   const [blocked, setBlocked] = useState(true);
 
@@ -1827,7 +1895,7 @@ const AddToCalendarDemo = () => {
     schedule_shape: 'days', recurrence: 'none', interval_weeks: 1,
     days_of_week: [], week_of_month: null, until_date: null, round_length_weeks: 1, created_at: '', updated_at: '',
     team_mode: 'none', signup_locked: false, teams_public: false,
-    registration_mode: 'none', address_override: null, player_cap: null, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
+    registration_mode: 'none', address_override: null, player_cap: null, waitlist_open: true, scores_public: false, matches_arranged: false, dropped_public: true, cut_round: null, cut_top: null, scoring_scheme: null,
   };
   const venue: LocationOption = { id: 'v1', name: 'The Gaming Arena', address: '12 Dice Lane, Leeds' };
   const schedule: ScheduleItem[] = [
@@ -2131,6 +2199,7 @@ const ComponentGallery = () => {
             gameIcon={GAME_ICONS['warhammer-40-000']}
             gameImage={GAME_BANNERS['warhammer-40-000']}
             gameLogo={GAME_BANNERS['warhammer-40-000']}
+            eventStyle="Casual"
             subtitle="2000 Points"
           />
         </div>
