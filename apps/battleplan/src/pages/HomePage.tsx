@@ -1548,7 +1548,8 @@ function EventItem({ event, venueName }: {
   /**
    * Where it runs. Passed only by the organiser's own column, which spans
    * venues; the venue's column omits it because everything in it is already
-   * at the venue you are looking at.
+   * at the venue you are looking at — except an event it is running somewhere
+   * else, which carries its own `heldAt` and says so beside the game.
    */
   venueName?: string | null;
 }) {
@@ -1569,14 +1570,21 @@ function EventItem({ event, venueName }: {
       <div className="flex flex-col flex-1 min-w-0 justify-center">
         <span className="font-heading text-lg text-white leading-6 line-clamp-2">{event.name}</span>
         <span className="font-body text-sm font-bold text-neutral-300 leading-5 opacity-50 truncate">
-          {venueName ?? event.game?.name ?? 'No game'}
+          {event.heldAt
+            // 'Other' is the catch-all for a game that isn't listed: say nothing.
+            ? [event.game?.slug === 'other' ? null : event.game?.name, `at ${event.heldAt}`].filter(Boolean).join(' · ')
+            : venueName ?? event.game?.name ?? 'No game'}
         </span>
         <span className="font-body text-sm text-neutral-50 leading-5 truncate">
           {formatEventDates(event.starts_on, event.ends_on)}
         </span>
-        <span className="font-body text-sm text-neutral-50 leading-5 truncate">
-          {formatEventHold(event.hold)}
-        </span>
+        {/* The tables an event takes are its venue's. Held elsewhere, there
+            is nothing of this location's to report. */}
+        {!event.heldAt && (
+          <span className="font-body text-sm text-neutral-50 leading-5 truncate">
+            {formatEventHold(event.hold)}
+          </span>
+        )}
       </div>
 
       {/* Only drafts are marked. A published event is the normal case and needs
@@ -1651,7 +1659,7 @@ function UpcomingEventsCard({ locationId, userId, kind }: { locationId: string; 
       icon={<Trophy className="w-12 h-12 text-primary-500" />}
       title="Upcoming Events"
       tabLabel="Events"
-      description={`BattlePacks running at your ${orgNoun(kind)}.`}
+      description={kind === 'club' ? 'BattlePacks your club is running.' : `BattlePacks running at your ${orgNoun(kind)}.`}
       items={events}
       loading={loading}
       empty="Nothing booked in yet. Events you publish in BattlePack show up here."
