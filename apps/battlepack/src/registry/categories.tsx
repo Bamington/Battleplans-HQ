@@ -56,7 +56,8 @@ import RoundsBreaksForm from '../components/forms/RoundsBreaksForm';
 import TeamsForm from '../components/forms/TeamsForm';
 import ScoringForm from '../components/forms/ScoringForm';
 import PairingsForm from '../components/forms/PairingsForm';
-import { scoringRounds } from '../lib/packs';
+import { linkedPages, scoringRounds } from '../lib/packs';
+import type { LinkedPage } from '../lib/packs';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -122,6 +123,12 @@ export interface CategoryContext {
    * copies when the table cannot be read, so the chips are never missing.
    */
   rulesets: Ruleset[];
+  /**
+   * The published pages of the host club and the venue, for the Resources
+   * picker and the rows it adds to the document. Optional: empty or absent
+   * means there is nothing to pick, and the picker is not drawn.
+   */
+  pages?: LinkedPage[];
   /**
    * Everyone with a match on the board, by user id. Optional: only the
    * roster reads it, to say what removing or dropping somebody will do to
@@ -476,7 +483,10 @@ export const CATEGORY_REGISTRY: CategoryDefinition[] = [
     storage: 'section',
     order: 85,
     icon: <Folder className="w-6 h-6" />,
-    isComplete: ctx => titledListFilled(readTitledList(ctx.rows['resources']?.content)),
+    // A linked page is a resource: a pack that points at the club's hobby
+    // standards and lists nothing else has said what there is to read.
+    isComplete: ctx => titledListFilled(readTitledList(ctx.rows['resources']?.content))
+      || linkedPages(ctx.rows['resources']?.content, ctx.pages).length > 0,
     Form: TitledListForm,
     hasUrl: true,
     itemNoun: 'resource',

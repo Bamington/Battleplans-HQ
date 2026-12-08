@@ -416,6 +416,33 @@ and in the calendar entry (`keyInfoRows`, `calendar.ts`) and is never written
 to `locations`; blank means the venue's own, which is why that is the
 placeholder.
 
+## Resources can point at a club's or store's pages
+
+A club writes its hobby standards once, as a page on its profile (Manage
+Pages in BattlePlan — `location_content`, kind `page`; see the root
+`CLAUDE.md`). An event that plays by them points at the page (0.41.0,
+20261208120000) rather than carrying a copy.
+
+- **By reference, on the Resources row.** The pick is `pages: [id]` beside
+  `items` in that category's jsonb — no table, no new write path. The form
+  ([TitledListForm](src/components/forms/TitledListForm.tsx)) shows a
+  `MultiSelectDropdown` above the list, only for Resources and only when
+  there is something to pick.
+- **The pages on offer are the host club's and the venue's, published ones
+  only** — `battlepack_page_options`, which answers editors and nobody
+  else. The editor re-reads it when the host or venue changes.
+- **The stored ids are never trusted.** `battlepack_pages_json` (the
+  `pages` key of `battlepack_by_slug`) answers a page only while it is
+  published, belongs to the event's CURRENT host or venue, and that profile
+  is one the reader may see. Unpublish a page or change the host and it
+  drops off the event with nothing to tidy; `linkedPages()` in packs.ts is
+  the one reading both renderers use.
+- **The row shows the page's own title**, read live, and "From <club>". It
+  links to `/@name/<slug>`, which this app routes. Pages come before the
+  organiser's own entries.
+- A linked page alone makes Resources complete, and counts as content when
+  the category is removed.
+
 ## Factions and Teams are two different things
 
 A participant row carries two nullable labels (20261204000000), and the whole

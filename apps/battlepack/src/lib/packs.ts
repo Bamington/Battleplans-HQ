@@ -1954,6 +1954,48 @@ export const boardUrl = (slug: string) => `${publicUrl(slug)}/board`;
 
 export type PublicPackState = 'published' | 'withdrawn' | 'gone' | 'unknown';
 
+/**
+ * A page a club or store has written (Manage Pages in BattlePlan) that an
+ * event points at — hobby standards, game aids, how to find us.
+ *
+ * BY REFERENCE: the event keeps the page's id and nothing else, so the title
+ * and the text are always the club's current ones.
+ */
+export interface LinkedPage {
+  id: string;
+  title: string;
+  slug: string;
+  location_slug: string;
+  location_name: string;
+}
+
+/** Where a linked page lives. Every app routes `/@name/<slug>`. */
+export const linkedPageHref = (page: LinkedPage) => `/@${page.location_slug}/${page.slug}`;
+
+/** The page ids kept on the Resources row, beside its items. */
+export function readLinkedPageIds(content: unknown): string[] {
+  const pages = (content as { pages?: unknown } | null | undefined)?.pages;
+  return Array.isArray(pages) ? pages.filter((x): x is string => typeof x === 'string') : [];
+}
+
+/** The chosen pages, in the order chosen, less any the database no longer answers. */
+export function linkedPages(content: unknown, known: LinkedPage[] | undefined): LinkedPage[] {
+  if (!known?.length) return [];
+  return readLinkedPageIds(content)
+    .map(id => known.find(p => p.id === id))
+    .filter((p): p is LinkedPage => Boolean(p));
+}
+
+/**
+ * The published pages of this event's host club and venue: what its organiser
+ * may point the event at. Empty for anyone who cannot edit the pack.
+ */
+export async function listPageOptions(packId: string): Promise<LinkedPage[]> {
+  const { data, error } = await supabase.rpc('battlepack_page_options', { p_pack: packId });
+  if (error) throw error;
+  return (data as LinkedPage[] | null) ?? [];
+}
+
 export interface PublicPack {
   state: PublicPackState;
   /** What the organiser typed, for the canonical URL. */
@@ -1987,6 +2029,8 @@ export interface PublicPack {
   teams?: Team[];
   /** What a player may say they are bringing. Empty for an "Any game" pack. */
   factions?: Faction[];
+  /** The club's or store's pages this event points at, already narrowed to what a reader may see. */
+  pages?: LinkedPage[];
   /**
    * CONFIRMED scores, by handle, and only once the organiser has switched the
    * standings on. Empty otherwise. The standings are worked out from these by
