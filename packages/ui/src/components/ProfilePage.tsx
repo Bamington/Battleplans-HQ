@@ -170,7 +170,9 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
         )}
       </header>
 
-      <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-8 flex flex-col gap-8">
+      {/* A store or club's page runs its cover edge to edge and lays out its
+          own column, so it gets the full width; everything else is the column. */}
+      <main className={!loading && !profile && place ? 'flex-1 w-full flex flex-col' : 'flex-1 w-full max-w-2xl mx-auto px-4 py-8 flex flex-col gap-8'}>
         {loading ? (
           <p className="py-16 text-center font-body text-sm text-neutral-400">Loading…</p>
         ) : !profile && place ? (

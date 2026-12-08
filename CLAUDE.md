@@ -190,6 +190,12 @@ draft/published switch owned by one location.
   `photos`…) that a page's slug steps around. Before adding a new address
   under a profile, check the word is on that list — and if it isn't, check no
   page already has it.
+- **A post or page may attach PDFs**, kept in the public `location-files`
+  bucket under `<location id>/` (PDF only, 10 MB — checked in the editor by
+  `locationFileProblem`, enforced by the bucket). Nothing uploads before
+  Save: the editor links a chosen file at a placeholder address and the save
+  uploads each one still in the text. A file is never overwritten, because its
+  address has been shared; removing the link does not delete the file.
 - **Admins reach it from BattlePlan's user menu** — Manage News and Manage
   Pages, beside Edit Store/Club Profile, while that location is selected.
 

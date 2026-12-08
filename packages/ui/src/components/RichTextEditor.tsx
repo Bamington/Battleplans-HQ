@@ -10,6 +10,11 @@
  * nothing selected the address itself is inserted as the link. Off by default,
  * so editors whose text is shown somewhere links make no sense are unchanged.
  *
+ * With `onAttachFile` it gains an Attach button too: pick a file and it is
+ * linked where the cursor is, by its name (or on the selected words). The
+ * editor doesn't upload anything — the caller is handed the file and answers
+ * with the address to link, or with a sentence saying why not.
+ *
  * USAGE:
  *   <RichTextEditor
  *     value={markdown}
@@ -17,6 +22,8 @@
  *     placeholder="Write something…"
  *   />
  *   <RichTextEditor value={body} onChange={setBody} allowLinks />
+ *   <RichTextEditor value={body} onChange={setBody} allowLinks
+ *     attachAccept=".pdf" onAttachFile={file => ({ href: keep(file) })} />
  */
 
 import { useEffect, useCallback, useRef, useState } from 'react';
@@ -38,6 +45,13 @@ export interface RichTextEditorProps {
   className?: string;
   /** Show the Link button. */
   allowLinks?: boolean;
+  /**
+   * Show the Attach button. Called with the chosen file; answer with the
+   * address to link it at, or with an error sentence to show instead.
+   */
+  onAttachFile?: (file: File) => { href: string } | { error: string };
+  /** The file picker's `accept`, e.g. "application/pdf,.pdf". */
+  attachAccept?: string;
 }
 
 /** What someone typed, as an address a browser will follow. '' if it's nothing. */
@@ -88,7 +102,11 @@ const RichTextEditor = ({
   placeholder = '',
   className = '',
   allowLinks = false,
+  onAttachFile,
+  attachAccept,
 }: RichTextEditorProps) => {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
   // null = the link row is closed; a string = the address being typed.
   const [linkUrl, setLinkUrl] = useState<string | null>(null);
   // Every markdown string this editor has handed to onChange since it last
@@ -147,16 +165,39 @@ const RichTextEditor = ({
 
   if (!editor) return null;
 
+  // New linked words, then a plain space with the cursor after it — so what is
+  // typed next is ordinary text and not more of the link.
+  const insertLinked = (text: string, href: string) => {
+    editor.chain().focus().insertContent([
+      { type: 'text', text, marks: [{ type: 'link', attrs: { href } }] },
+      { type: 'text', text: ' ' },
+    ]).run();
+  };
+
   const applyLink = () => {
     const href = toHref(linkUrl ?? '');
     if (!href) { setLinkUrl(null); return; }
     if (editor.state.selection.empty && !editor.isActive('link')) {
       // Nothing selected: the address is its own text.
-      editor.chain().focus().insertContent({ type: 'text', text: (linkUrl ?? '').trim(), marks: [{ type: 'link', attrs: { href } }] }).run();
+      insertLinked((linkUrl ?? '').trim(), href);
     } else {
       editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
     }
     setLinkUrl(null);
+  };
+  const attach = (file: File) => {
+    const answer = onAttachFile?.(file);
+    if (!answer) return;
+    if ('error' in answer) { setAttachError(answer.error); return; }
+    setAttachError(null);
+    setLinkUrl(null);
+    if (editor.state.selection.empty) {
+      // Nothing selected: the file's name, without its extension, is the link.
+      const text = file.name.replace(/\.[a-z0-9]+$/i, '') || file.name;
+      insertLinked(text, answer.href);
+    } else {
+      editor.chain().focus().extendMarkRange('link').setLink({ href: answer.href }).run();
+    }
   };
   const removeLink = () => {
     editor.chain().focus().extendMarkRange('link').unsetLink().run();
@@ -285,7 +326,40 @@ const RichTextEditor = ({
             </ToolbarBtn>
           </>
         )}
+
+        {onAttachFile && (
+          <>
+            {!allowLinks && <ToolbarDivider />}
+            <ToolbarBtn onClick={() => fileInput.current?.click()} title="Attach a file">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden="true">
+                <path d="M13.2 7.6l-5 5a3.3 3.3 0 01-4.7-4.7l5.4-5.4a2.2 2.2 0 013.1 3.1L6.7 10.9a1.1 1.1 0 01-1.6-1.6l4.7-4.6" />
+              </svg>
+            </ToolbarBtn>
+            <input
+              ref={fileInput}
+              type="file"
+              accept={attachAccept}
+              className="hidden"
+              aria-label="Attach a file"
+              onChange={e => {
+                const file = e.target.files?.[0];
+                // Cleared so choosing the same file twice still fires.
+                e.target.value = '';
+                if (file) attach(file);
+              }}
+            />
+          </>
+        )}
       </div>
+
+      {attachError && (
+        <div className="flex items-start gap-2 px-3 py-2 border-b border-gray-600 bg-gray-800" role="alert">
+          <p className="flex-1 font-body text-xs text-red-400">{attachError}</p>
+          <button type="button" onClick={() => setAttachError(null)} className="font-body text-xs font-medium text-gray-300 hover:text-white">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {allowLinks && linkUrl !== null && (
         <div className="flex flex-wrap items-center gap-2 px-2 py-1.5 border-b border-gray-600 bg-gray-800">

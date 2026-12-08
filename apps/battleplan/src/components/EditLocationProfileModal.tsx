@@ -28,7 +28,7 @@ import {
   supabase, Modal, Button, Input, AvatarPicker, BannerPicker, Checkbox, Tabs,
   RichTextEditor, SearchSelect, EditableListItem, Badge,
   normaliseHandle, validateHandle, isHandleAvailable, HANDLE_MAX_LENGTH,
-  COVER_MIN_ASPECT, COVER_MAX_HEIGHT, ABOUT_MAX_WORDS, RULES_MAX_WORDS, countWords,
+  COVER_MIN_ASPECT, ABOUT_MAX_WORDS, RULES_MAX_WORDS, countWords,
   type PendingBanner,
 } from '@battleplans/ui';
 import { friendlyError } from '@battleplans/ui';
@@ -96,10 +96,12 @@ const newLinkKey = () => `link-${++linkSeq}`;
 
 async function uploadImage(locationId: string, blob: Blob): Promise<string> {
   // A fresh name every time: no CDN staleness, and the old file is left alone.
-  const path = `${locationId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  // A logo with see-through areas arrives as a PNG and must stay one.
+  const png  = blob.type === 'image/png';
+  const path = `${locationId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${png ? 'png' : 'jpg'}`;
   const { error } = await supabase.storage
     .from(ICON_BUCKET)
-    .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+    .upload(path, blob, { contentType: png ? 'image/png' : 'image/jpeg', upsert: false });
   if (error) throw error;
   return supabase.storage.from(ICON_BUCKET).getPublicUrl(path).data.publicUrl;
 }
@@ -300,6 +302,7 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
     <div className="flex flex-col gap-4">
       <AvatarPicker
         label="Logo"
+        keepTransparency
         currentUrl={currentLogoUrl}
         initials={initialsOf(name || location.name)}
         onChange={setPendingLogo}
@@ -365,7 +368,7 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
         currentUrl={form.cover_url}
         currentAspect={form.cover_aspect}
         minAspect={COVER_MIN_ASPECT}
-        hint={`A banner across the top of your page, up to ${COVER_MAX_HEIGHT}px tall — taller images are cropped to fit. ${isClub ? 'A photo from one of your events works well.' : 'Your shopfront or gaming room works well.'}`}
+        hint={`A banner across the full width of your page. It’s filled from the middle of your image, so keep what matters near the centre. ${isClub ? 'A photo from one of your events works well.' : 'Your shopfront or gaming room works well.'}`}
         onChange={setPendingCover}
         disabled={busy}
       />
