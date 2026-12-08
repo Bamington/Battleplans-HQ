@@ -12,7 +12,7 @@
  *
  * ADDING A COMPONENT: when you create a component in this app, add a
  * <GallerySection> for it below showing every meaningful variant and state, and
- * add a matching entry to LOCAL_NAV. If the component belongs in packages/ui
+ * add it to a page in LOCAL_PAGES — a section on no page is not shown at all. If the component belongs in packages/ui
  * instead, add its demo to packages/ui/src/gallery/SharedSections.tsx.
  *
  * A NOTE ON STUBBED DATA: BattleBox splits cleanly in two. The list rows and
@@ -31,9 +31,9 @@ import {
   GallerySection,
   GalleryNote,
   SharedGallerySections,
-  SHARED_GALLERY_NAV,
+  SHARED_GALLERY_PAGES,
   Button,
-  type GalleryNavItem,
+  type GalleryPage,
 } from '@battleplans/ui';
 import { Widget2, Gallery, ListCheck, Shield, Bookmark, Filter, Pen2, AddCircle, MenuDots, Clipboard } from '@battleplans/ui';
 
@@ -299,7 +299,7 @@ const DEMO_PACK_ADDED: PaintPack = {
 
 // ── Local nav ────────────────────────────────────────────────────────────────
 
-/** Sidebar entries for this app's own sections, appended after the shared ones. */
+/** This app's own gallery pages, listed before the shared ones. */
 const DEMO_SUGGESTIONS: Suggestion[] = [
   { key: 'a', name: 'RX-78-2 Gundam', count: 1, selected: true, existing: null, useExisting: false },
   { key: 'b', name: 'Zaku II', count: 2, selected: false, existing: null, useExisting: false },
@@ -308,33 +308,45 @@ const DEMO_SUGGESTIONS: Suggestion[] = [
   { key: 'manual', name: '', count: 1, selected: true, existing: null, useExisting: false },
 ];
 
-const LOCAL_NAV: GalleryNavItem[] = [
-  { href: '#nav-navbar',              label: 'Navbar',                icon: <Widget2 className="w-5 h-5" /> },
-  { href: '#nav-box-item',            label: 'Box Item',              icon: <Bookmark className="w-5 h-5" /> },
-  { href: '#nav-model-item',          label: 'Model Item',            icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-painter-field',       label: 'Painter Field',         icon: <Pen2 className="w-5 h-5" /> },
-  { href: '#nav-friend-model',        label: 'Friend Model',          icon: <Bookmark className="w-5 h-5" /> },
-  { href: '#nav-recipe-item',         label: 'Recipe Item',           icon: <Clipboard className="w-5 h-5" /> },
-  { href: '#nav-shopping-list',       label: 'Shopping List',         icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-painting-desk',       label: 'Painting Desk',         icon: <Pen2 className="w-5 h-5" /> },
-  { href: '#nav-share-modal',         label: 'Share Modal',           icon: <AddCircle className="w-5 h-5" /> },
-  { href: '#nav-collection-thumb',    label: 'Collection Thumb',      icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-paint-item',          label: 'Paint Item',            icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-paint-pack-item',     label: 'Paint Pack Item',       icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-paint-pack-detail',   label: 'Paint Pack Detail',     icon: <Bookmark className="w-5 h-5" /> },
-  { href: '#nav-image-carousel',      label: 'Image Carousel',        icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-kebab-menu',          label: 'Kebab Menu',            icon: <MenuDots className="w-5 h-5" /> },
-  { href: '#nav-confirm-dialog',      label: 'Confirm Dialog',        icon: <AddCircle className="w-5 h-5" /> },
-  { href: '#nav-filter-controls',     label: 'Filter Controls',       icon: <Filter className="w-5 h-5" /> },
-  { href: '#nav-filter-sheets',       label: 'Filter Sheets',         icon: <Filter className="w-5 h-5" /> },
-  { href: '#nav-paint-picker-bits',   label: 'Paint Picker Bits',     icon: <Clipboard className="w-5 h-5" /> },
-  { href: '#nav-pickers',             label: 'Game & Collection Pickers', icon: <Clipboard className="w-5 h-5" /> },
-  { href: '#nav-image-editor',        label: 'Image Editor',          icon: <Pen2 className="w-5 h-5" /> },
-  { href: '#nav-photo-finder',        label: 'Photo Finder',          icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-suggest-contents',    label: 'Suggest Contents',      icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-add-modals',          label: 'Add Modals',            icon: <AddCircle className="w-5 h-5" /> },
-  { href: '#nav-detail-modals',       label: 'Detail Modals',         icon: <Bookmark className="w-5 h-5" /> },
-  { href: '#nav-edit-modals',         label: 'Edit Modals',           icon: <Pen2 className="w-5 h-5" /> },
+const LOCAL_PAGES: GalleryPage[] = [
+  {
+    slug: 'collection',
+    label: 'Collection',
+    nav: [
+      { href: '#nav-navbar',              label: 'Navbar',                icon: <Widget2 className="w-5 h-5" /> },
+      { href: '#nav-box-item',            label: 'Box Item',              icon: <Bookmark className="w-5 h-5" /> },
+      { href: '#nav-model-item',          label: 'Model Item',            icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-collection-thumb',    label: 'Collection Thumb',      icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-painter-field',       label: 'Painter Field',         icon: <Pen2 className="w-5 h-5" /> },
+      { href: '#nav-friend-model',        label: 'Friend Model',          icon: <Bookmark className="w-5 h-5" /> },
+      { href: '#nav-recipe-item',         label: 'Recipe Item',           icon: <Clipboard className="w-5 h-5" /> },
+      { href: '#nav-shopping-list',       label: 'Shopping List',         icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-painting-desk',       label: 'Painting Desk',         icon: <Pen2 className="w-5 h-5" /> },
+      { href: '#nav-paint-item',          label: 'Paint Item',            icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-paint-pack-item',     label: 'Paint Pack Item',       icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-paint-pack-detail',   label: 'Paint Pack Detail',     icon: <Bookmark className="w-5 h-5" /> },
+      { href: '#nav-image-carousel',      label: 'Image Carousel',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-kebab-menu',          label: 'Kebab Menu',            icon: <MenuDots className="w-5 h-5" /> },
+      { href: '#nav-filter-controls',     label: 'Filter Controls',       icon: <Filter className="w-5 h-5" /> },
+      { href: '#nav-paint-picker-bits',   label: 'Paint Picker Bits',     icon: <Clipboard className="w-5 h-5" /> },
+      { href: '#nav-pickers',             label: 'Game & Collection Pickers', icon: <Clipboard className="w-5 h-5" /> },
+    ],
+  },
+  {
+    slug: 'modals',
+    label: 'Modals & Sheets',
+    nav: [
+      { href: '#nav-share-modal',         label: 'Share Modal',           icon: <AddCircle className="w-5 h-5" /> },
+      { href: '#nav-confirm-dialog',      label: 'Confirm Dialog',        icon: <AddCircle className="w-5 h-5" /> },
+      { href: '#nav-filter-sheets',       label: 'Filter Sheets',         icon: <Filter className="w-5 h-5" /> },
+      { href: '#nav-image-editor',        label: 'Image Editor',          icon: <Pen2 className="w-5 h-5" /> },
+      { href: '#nav-photo-finder',        label: 'Photo Finder',          icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-suggest-contents',    label: 'Suggest Contents',      icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-add-modals',          label: 'Add Modals',            icon: <AddCircle className="w-5 h-5" /> },
+      { href: '#nav-detail-modals',       label: 'Detail Modals',         icon: <Bookmark className="w-5 h-5" /> },
+      { href: '#nav-edit-modals',         label: 'Edit Modals',           icon: <Pen2 className="w-5 h-5" /> },
+    ],
+  },
 ];
 
 // ── Gallery page ─────────────────────────────────────────────────────────────
@@ -392,7 +404,7 @@ const ComponentGallery = () => {
     .map((image, i) => ({ id: `demo-${i}`, preview: image.thumbnail, source: { kind: 'web' as const, image } })));
 
   return (
-    <GalleryShell appName="BattleBench" nav={[...SHARED_GALLERY_NAV, ...LOCAL_NAV]} backTo="/app">
+    <GalleryShell appName="BattleBench" pages={[...LOCAL_PAGES, ...SHARED_GALLERY_PAGES]} backTo="/app">
 
       {/* Every @battleplans/ui component — see packages/ui/src/gallery/SharedSections.tsx */}
       <SharedGallerySections appName="BattleBench" />

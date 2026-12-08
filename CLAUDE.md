@@ -236,10 +236,12 @@ catch (e)  { setError(friendlyError(e, 'Couldn’t load your packs.')); }
 - **Decide where it lives before building it.** Two apps would use it →
   `packages/ui`. One app → that app's `src/components/`.
 - **Always add new components to the gallery**, with every meaningful variant
-  and state, plus a matching nav entry:
+  and state, on one of the gallery's PAGES — the gallery is split into
+  sub-routes (`/gallery/<page>`) and a section on no page is not shown:
   - `packages/ui/src/components/` → `packages/ui/src/gallery/SharedSections.tsx`
-    (`SHARED_GALLERY_NAV`)
-  - an app's `src/components/` → that app's `ComponentGallery.tsx` (`LOCAL_NAV`)
+    (a page in `SHARED_GALLERY_PAGES`)
+  - an app's `src/components/` → that app's `ComponentGallery.tsx` (a page in
+    `LOCAL_PAGES`)
 
 ## Deploying
 

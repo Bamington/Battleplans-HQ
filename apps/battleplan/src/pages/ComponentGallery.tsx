@@ -12,7 +12,7 @@
  *
  * ADDING A COMPONENT: when you create a component in this app, add a
  * <GallerySection> for it below showing every meaningful variant and state, and
- * add a matching entry to LOCAL_NAV. If the component belongs in packages/ui
+ * add it to a page in LOCAL_PAGES — a section on no page is not shown at all. If the component belongs in packages/ui
  * instead, add its demo to packages/ui/src/gallery/SharedSections.tsx.
  *
  * A NOTE ON STUBBED DATA: most of these components own their writes — they call
@@ -29,10 +29,10 @@ import {
   GallerySection,
   GalleryNote,
   SharedGallerySections,
-  SHARED_GALLERY_NAV,
+  SHARED_GALLERY_PAGES,
   Button,
   WelcomeStepView,
-  type GalleryNavItem,
+  type GalleryPage,
 } from '@battleplans/ui';
 import { Widget2, Gallery, ListCheck, Shield, Bookmark, UsersGroupRounded, Home, Clipboard } from '@battleplans/ui';
 
@@ -244,26 +244,38 @@ const DEMO_SHARE: IncomingBookingShare = {
 
 // ── Local nav ────────────────────────────────────────────────────────────────
 
-/** Sidebar entries for this app's own sections, appended after the shared ones. */
-const LOCAL_NAV: GalleryNavItem[] = [
-  { href: '#nav-navbar',            label: 'Navbar',             icon: <Widget2 className="w-5 h-5" /> },
-  { href: '#nav-battle-item',       label: 'Battle Item',        icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-battle-grid-item',  label: 'Battle Grid Item',   icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-battle-details',    label: 'Battle Details',     icon: <Bookmark className="w-5 h-5" /> },
-  { href: '#nav-booking-item',      label: 'Booking Item',       icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-booking-detail',    label: 'Booking Detail',     icon: <Bookmark className="w-5 h-5" /> },
-  { href: '#nav-booking-invite',    label: 'Booking Invitation', icon: <UsersGroupRounded className="w-5 h-5" /> },
-  { href: '#nav-date-picker',       label: 'Date Picker Input',  icon: <Clipboard className="w-5 h-5" /> },
-  { href: '#nav-store-selector',    label: 'Store Selector',     icon: <Home className="w-5 h-5" /> },
-  { href: '#nav-venue-scope-hint',  label: 'Venue Scope Hint',   icon: <Home className="w-5 h-5" /> },
-  { href: '#nav-welcome-flow',      label: 'Welcome Flow',       icon: <Bookmark className="w-5 h-5" /> },
-  { href: '#nav-timeslots',         label: 'Timeslots',          icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-store-tables',      label: 'Store Tables',       icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-blocked-dates',     label: 'Blocked Dates',      icon: <Clipboard className="w-5 h-5" /> },
-  { href: '#nav-booking-fees',      label: 'Booking Fees',       icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-location-staff',    label: 'Location Staff',     icon: <UsersGroupRounded className="w-5 h-5" /> },
-  { href: '#nav-club-people',       label: 'Club People',        icon: <UsersGroupRounded className="w-5 h-5" /> },
-  { href: '#nav-location-profile-editor', label: 'Edit Location Profile', icon: <Home className="w-5 h-5" /> },
+/** This app's own gallery pages, listed before the shared ones. */
+const LOCAL_PAGES: GalleryPage[] = [
+  {
+    slug: 'battles',
+    label: 'Battles & Bookings',
+    nav: [
+      { href: '#nav-navbar',            label: 'Navbar',             icon: <Widget2 className="w-5 h-5" /> },
+      { href: '#nav-battle-item',       label: 'Battle Item',        icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-battle-grid-item',  label: 'Battle Grid Item',   icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-battle-details',    label: 'Battle Details',     icon: <Bookmark className="w-5 h-5" /> },
+      { href: '#nav-booking-item',      label: 'Booking Item',       icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-booking-detail',    label: 'Booking Detail',     icon: <Bookmark className="w-5 h-5" /> },
+      { href: '#nav-booking-invite',    label: 'Booking Invitation', icon: <UsersGroupRounded className="w-5 h-5" /> },
+      { href: '#nav-date-picker',       label: 'Date Picker Input',  icon: <Clipboard className="w-5 h-5" /> },
+      { href: '#nav-store-selector',    label: 'Store Selector',     icon: <Home className="w-5 h-5" /> },
+      { href: '#nav-venue-scope-hint',  label: 'Venue Scope Hint',   icon: <Home className="w-5 h-5" /> },
+      { href: '#nav-welcome-flow',      label: 'Welcome Flow',       icon: <Bookmark className="w-5 h-5" /> },
+    ],
+  },
+  {
+    slug: 'venue',
+    label: 'Venue Admin',
+    nav: [
+      { href: '#nav-timeslots',         label: 'Timeslots',          icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-store-tables',      label: 'Store Tables',       icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-blocked-dates',     label: 'Blocked Dates',      icon: <Clipboard className="w-5 h-5" /> },
+      { href: '#nav-booking-fees',      label: 'Booking Fees',       icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-location-staff',    label: 'Location Staff',     icon: <UsersGroupRounded className="w-5 h-5" /> },
+      { href: '#nav-club-people',       label: 'Club People',        icon: <UsersGroupRounded className="w-5 h-5" /> },
+      { href: '#nav-location-profile-editor', label: 'Edit Location Profile', icon: <Home className="w-5 h-5" /> },
+    ],
+  },
 ];
 
 // ── Gallery page ─────────────────────────────────────────────────────────────
@@ -288,7 +300,7 @@ const ComponentGallery = () => {
   const [emptyStore,     setEmptyStore]     = useState('');
 
   return (
-    <GalleryShell appName="BattlePlan" nav={[...SHARED_GALLERY_NAV, ...LOCAL_NAV]} backTo="/app">
+    <GalleryShell appName="BattlePlan" pages={[...LOCAL_PAGES, ...SHARED_GALLERY_PAGES]} backTo="/app">
 
       {/* Every @battleplans/ui component — see packages/ui/src/gallery/SharedSections.tsx */}
       <SharedGallerySections appName="BattlePlan" />
@@ -357,7 +369,7 @@ const ComponentGallery = () => {
         </GalleryNote>
       </GallerySection>
 
-      <GallerySection title="Battle Item / With Photo & Card Body">
+      <GallerySection id="nav-battle-item--with-photo-and-card-body" title="Battle Item / With Photo & Card Body">
         <div className="w-full flex flex-wrap gap-6 items-start">
           <div className="w-full max-w-xl">
             <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">

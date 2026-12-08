@@ -81,7 +81,7 @@ export default function App() {
         <Route path="/s/:token" element={<SharedItemPage />} />
 
         {/* Component gallery — dev tool, not a user-facing screen */}
-        <Route path="/gallery" element={<ComponentGallery />} />
+        <Route path="/gallery/:page?" element={<ComponentGallery />} />
 
         {/* Profiles — /@username, open to anyone. (Any other single segment
             is sent home by ProfilePage.) */}

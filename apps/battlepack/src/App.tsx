@@ -97,7 +97,7 @@ export default function App() {
         <Route path="/auth/reset-password" element={<ResetPassword className="bg-gray-950" />} />
 
         {/* Component gallery — dev tool, not a user-facing screen */}
-        <Route path="/gallery" element={<ComponentGallery />} />
+        <Route path="/gallery/:page?" element={<ComponentGallery />} />
 
         {/* ── Protected routes — redirect unauthenticated users to /login,
                then gate on the user's platform access level ── */}

@@ -12,7 +12,7 @@
  *
  * ADDING A COMPONENT: when you create a component in this app, add a
  * <GallerySection> for it below showing every meaningful variant and state, and
- * add a matching entry to LOCAL_NAV. If the component belongs in packages/ui
+ * add it to a page in LOCAL_PAGES — a section on no page is not shown at all. If the component belongs in packages/ui
  * instead, add its demo to packages/ui/src/gallery/SharedSections.tsx.
  *
  * The three-column editor chrome BattlePack is built on (BuilderShell /
@@ -28,7 +28,7 @@ import {
   GallerySection,
   GalleryNote,
   SharedGallerySections,
-  SHARED_GALLERY_NAV,
+  SHARED_GALLERY_PAGES,
   AddCircle,
   Button,
   Callout,
@@ -54,7 +54,13 @@ import {
   UserPlusRounded,
   UsersGroupRounded,
   Widget2,
-  type GalleryNavItem,
+  Checkbox,
+  Input,
+  PanelSection,
+  PickerTile,
+  Select,
+  TrashBinMinimalistic,
+  type GalleryPage,
 } from '@battleplans/ui';
 
 import AppNavbar from '../components/AppNavbar';
@@ -87,42 +93,58 @@ import PairingsForm from '../components/forms/PairingsForm';
 import type { ScheduleOps } from '../components/forms/RoundsBreaksForm';
 import type { TeamOps } from '../components/forms/TeamsForm';
 import { CATEGORY_REGISTRY, visibleCategories } from '../registry/categories';
-import { BUNDLED_RULESETS, SCHEME_PRESETS, schemeOutcome, timeSchedule } from '../lib/packs';
+import {
+  BUNDLED_RULESETS, SCHEME_PRESETS, TIEBREAKERS, outcomeLabel, schemeOutcome, schemeTiebreakers, timeSchedule, winningKeys,
+} from '../lib/packs';
 import { addDays, daysBetween, leagueLabels, withLeagueDates } from '../lib/leagues';
 import type {
   GameOption, LocationOption, Pack, PackCategoryRow, PackTimeline, PublicPack,
   PackAdmin, Participant, ScheduleItem, ScheduleKind, ScheduleSegment,
   Choice, Faction, Match, MatchInput, RegistrationMode, Score, Team, TeamMode,
+  Ruleset, Scheme, SchemeOutcome, Tiebreaker,
 } from '../lib/packs';
 import { icsForEvents, packCalendarEvents } from '../lib/calendar';
 import { categoryBody, keyInfoRows, periodRange } from '../components/packBody';
 
 // ── Local nav ────────────────────────────────────────────────────────────────
 
-/** Sidebar entries for this app's own sections, appended after the shared ones. */
-const LOCAL_NAV: GalleryNavItem[] = [
-  { href: '#nav-navbar',              label: 'Navbar',               icon: <Widget2 className="w-5 h-5" /> },
-  { href: '#nav-category-list-item',  label: 'Category List Item',   icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-battlepack-list-item', label: 'Battlepack List Item', icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-document-row',        label: 'Paired Rows',          icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-pack-hero-banner',    label: 'Pack Hero / Banner',   icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-pack-document',       label: 'Pack Document',        icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-event-basics-form',   label: 'Event Basics Form',    icon: <FileText className="w-5 h-5" /> },
-  { href: '#nav-host-location-form',  label: 'Host & Location Form',  icon: <MapPin className="w-5 h-5" /> },
-  { href: '#nav-rounds-breaks-form',  label: 'Rounds & Breaks Form', icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-teams-form',          label: 'Teams Form',           icon: <UsersGroupRounded className="w-5 h-5" /> },
-  { href: '#nav-scoring-form',        label: 'Scoring Form',         icon: <Trophy className="w-5 h-5" /> },
-  { href: '#nav-pairings-form',       label: 'Pairings Form',        icon: <Trophy className="w-5 h-5" /> },
-  { href: '#nav-registration-form',   label: 'Registration Form',    icon: <UserPlusRounded className="w-5 h-5" /> },
-  { href: '#nav-add-category',        label: 'Add Category',         icon: <AddCircle className="w-5 h-5" /> },
-  { href: '#nav-section-form',        label: 'Section Form',         icon: <FileText className="w-5 h-5" /> },
-  { href: '#nav-checklist-form',      label: 'Checklist Form',       icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-faq-form',            label: 'FAQ Form',             icon: <Notebook className="w-5 h-5" /> },
-  { href: '#nav-titled-list-form',    label: 'Prizes / Resources',   icon: <Star className="w-5 h-5" /> },
-  { href: '#nav-link-preview',        label: 'Link Preview',         icon: <Bookmark className="w-5 h-5" /> },
-  { href: '#nav-event-admins-panel',  label: 'Event Admins',         icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-publish-panel',       label: 'Publish Panel',        icon: <Rocket className="w-5 h-5" /> },
-  { href: '#nav-add-to-calendar',     label: 'Add to Calendar',      icon: <Calendar className="w-5 h-5" /> },
+/** This app's own gallery pages, listed before the shared ones. */
+const LOCAL_PAGES: GalleryPage[] = [
+  {
+    slug: 'editor',
+    label: 'Editor',
+    nav: [
+      { href: '#nav-navbar',              label: 'Navbar',               icon: <Widget2 className="w-5 h-5" /> },
+      { href: '#nav-category-list-item',  label: 'Category List Item',   icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-battlepack-list-item', label: 'Battlepack List Item', icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-pack-hero-banner',    label: 'Pack Hero / Banner',   icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-pack-document',       label: 'Pack Document',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-document-row',        label: 'Paired Rows',          icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-add-category',        label: 'Add Category',         icon: <AddCircle className="w-5 h-5" /> },
+      { href: '#nav-link-preview',        label: 'Link Preview',         icon: <Bookmark className="w-5 h-5" /> },
+      { href: '#nav-event-admins-panel',  label: 'Event Admins',         icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-publish-panel',       label: 'Publish Panel',        icon: <Rocket className="w-5 h-5" /> },
+      { href: '#nav-add-to-calendar',     label: 'Add to Calendar',      icon: <Calendar className="w-5 h-5" /> },
+    ],
+  },
+  {
+    slug: 'forms',
+    label: 'Forms',
+    nav: [
+      { href: '#nav-event-basics-form',   label: 'Event Basics Form',    icon: <FileText className="w-5 h-5" /> },
+      { href: '#nav-host-location-form',  label: 'Host & Location Form',  icon: <MapPin className="w-5 h-5" /> },
+      { href: '#nav-rounds-breaks-form',  label: 'Rounds & Breaks Form', icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-registration-form',   label: 'Registration Form',    icon: <UserPlusRounded className="w-5 h-5" /> },
+      { href: '#nav-teams-form',          label: 'Teams Form',           icon: <UsersGroupRounded className="w-5 h-5" /> },
+      { href: '#nav-scoring-form',        label: 'Scoring Form',         icon: <Trophy className="w-5 h-5" /> },
+      { href: '#nav-pairings-form',       label: 'Pairings Form',        icon: <Trophy className="w-5 h-5" /> },
+      { href: '#nav-scheme-proposal',     label: 'Scheme (proposal)',    icon: <Trophy className="w-5 h-5" /> },
+      { href: '#nav-section-form',        label: 'Section Form',         icon: <FileText className="w-5 h-5" /> },
+      { href: '#nav-checklist-form',      label: 'Checklist Form',       icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-faq-form',            label: 'FAQ Form',             icon: <Notebook className="w-5 h-5" /> },
+      { href: '#nav-titled-list-form',    label: 'Prizes / Resources',   icon: <Star className="w-5 h-5" /> },
+    ],
+  },
 ];
 
 /**
@@ -1358,6 +1380,330 @@ const ScoringFormDemo = () => {
   );
 };
 
+// ── SchemeProposalDemo ───────────────────────────────────────────────────────
+
+/**
+ * A PROPOSED redesign of the Scheme half of PairingsForm, built here first so
+ * it can be judged before the live form changes (Chris, 2026-12-08). The
+ * Scheme shape underneath is exactly today's — nothing here needs a
+ * migration — so once agreed it replaces the markup under
+ * `part="scheme"` and writes through `onChange` as now. Three ideas:
+ *
+ *   - RULESETS are stacked tiles with their summary, the game's default
+ *     first and named, and a "Custom" tile that lights once the scheme no
+ *     longer matches any of them.
+ *   - RESULTS are PAIRS: a win and the loss it implies are one card, a draw
+ *     is one row. The "Other player gets" select goes, because `opposite`
+ *     IS the pairing and need not be stated twice.
+ *   - TIEBREAKERS are ranked Selects — 1., 2., 3., then "then…" — in place
+ *     of three icon buttons per row. Picking one already used swaps them.
+ */
+
+/** Two outcomes as one card: a result and what the other player gets; a draw is one row. */
+interface OutcomePair { a: SchemeOutcome; b: SchemeOutcome | null; self: boolean }
+
+const pairsOf = (scheme: Scheme): OutcomePair[] => {
+  const seen = new Set<string>();
+  const pairs: OutcomePair[] = [];
+  for (const o of scheme.outcomes) {
+    if (seen.has(o.key)) continue;
+    seen.add(o.key);
+    if (o.opposite === o.key) { pairs.push({ a: o, b: null, self: true }); continue; }
+    const b = scheme.outcomes.find(x => x.key === o.opposite) ?? null;
+    if (b) seen.add(b.key);
+    // The better side leads, so a loss listed first in the data still reads as a result.
+    if (b && b.points > o.points) pairs.push({ a: b, b: o, self: false });
+    else pairs.push({ a: o, b, self: false });
+  }
+  return pairs;
+};
+
+/** Whether a scheme is still the ruleset it came from: same outcomes, same bye. */
+const sameScheme = (x: Scheme, y: Scheme) =>
+  x.outcomes.length === y.outcomes.length
+  && x.outcomes.every((o, i) => {
+    const p = y.outcomes[i];
+    return o.key === p.key && o.label === p.label && o.points === p.points && o.opposite === p.opposite
+      && (o.min_margin ?? null) === (p.min_margin ?? null);
+  })
+  && x.bye.outcome === y.bye.outcome;
+
+const SchemeProposalDemo = () => {
+  const rulesets = BUNDLED_RULESETS;
+  const gameName = 'Warhammer 40,000';
+  const fallback = rulesets.find(r => r.id === 'record') ?? null;
+  const ordered  = fallback ? [fallback, ...rulesets.filter(r => r.id !== fallback.id)] : rulesets;
+
+  const [scheme, setScheme] = useState<Scheme>(() => ({ ...(fallback ?? rulesets[0]).scheme, tiebreakers: ['sos', 'game_points', 'game_points_diff'] }));
+  /** Number boxes, keyed outcome:field, committed on blur so a half-typed "0." is not a value. */
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const vp = scheme.game_points === 'vp';
+  const put = (next: Scheme) => setScheme(next);
+  const putOutcome = (key: string, patch: Partial<SchemeOutcome>) =>
+    put({ ...scheme, outcomes: scheme.outcomes.map(o => (o.key === key ? { ...o, ...patch } : o)) });
+
+  const show = (n: number | null | undefined) => (n == null ? '' : String(n));
+  const commitNumber = (draftKey: string, apply: (n: number | null) => void) => {
+    const raw = drafts[draftKey];
+    setDrafts(d => { const rest = { ...d }; delete rest[draftKey]; return rest; });
+    if (raw == null) return;
+    const t = raw.trim();
+    if (!t) { apply(null); return; }
+    const n = Number(t);
+    if (Number.isFinite(n)) apply(n);
+  };
+  const numberBox = (id: string, draftKey: string, value: number | null | undefined, apply: (n: number | null) => void, placeholder?: string, aria?: string) => (
+    <Input
+      id={id}
+      aria-label={aria ?? id}
+      size="sm"
+      type="number"
+      inputMode="decimal"
+      step="any"
+      placeholder={placeholder}
+      value={drafts[draftKey] ?? show(value)}
+      onChange={e => setDrafts(d => ({ ...d, [draftKey]: e.target.value }))}
+      onBlur={() => commitNumber(draftKey, apply)}
+      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+    />
+  );
+
+  // ── Rulesets ──
+  const matched = rulesets.find(r => sameScheme(scheme, r.scheme)) ?? null;
+  const applyRuleset = (r: Ruleset) => put({ ...r.scheme, game_points: scheme.game_points, tiebreakers: scheme.tiebreakers });
+
+  // ── Results ──
+  const pairs   = pairsOf(scheme);
+  const winners = winningKeys(scheme);
+  const keyFor  = (base: string) => { let k = base; let i = 2; while (scheme.outcomes.some(o => o.key === k)) k = `${base}-${i++}`; return k; };
+  const addPair = () => {
+    const win = keyFor('win'); const loss = keyFor('loss');
+    put({ ...scheme, outcomes: [...scheme.outcomes,
+      { key: win,  label: 'New win',  points: 0, opposite: loss },
+      { key: loss, label: 'New loss', points: 0, opposite: win  },
+    ] });
+  };
+  const addDraw = () => { const k = keyFor('draw'); put({ ...scheme, outcomes: [...scheme.outcomes, { key: k, label: 'New draw', points: 0, opposite: k }] }); };
+  const removePair = (p: OutcomePair) => {
+    const gone = new Set([p.a.key, p.b?.key].filter((x): x is string => !!x));
+    const rest = scheme.outcomes.filter(o => !gone.has(o.key));
+    put({ ...scheme, outcomes: rest, bye: { ...scheme.bye, outcome: gone.has(scheme.bye.outcome ?? '') ? rest[0]?.key ?? null : scheme.bye.outcome } });
+  };
+  /** Two outcomes is the least a scheme can have. */
+  const canRemove = (p: OutcomePair) => scheme.outcomes.length - (p.b ? 2 : 1) >= 2;
+
+  // ── Tiebreakers ──
+  const tiebreakers = schemeTiebreakers(scheme);
+  const available   = TIEBREAKERS.filter(t => vp || !t.needsVp);
+  const unused      = available.filter(t => !tiebreakers.includes(t.key));
+  const setRank = (i: number, key: Tiebreaker | '') => {
+    const list = [...tiebreakers];
+    if (!key) list.splice(i, 1);
+    else {
+      const j = list.indexOf(key);
+      if (j >= 0 && j !== i) list[j] = list[i];   // the one it displaces takes its old place
+      list[i] = key;
+    }
+    put({ ...scheme, tiebreakers: list });
+  };
+  const addRank = (key: Tiebreaker) => put({ ...scheme, tiebreakers: [...tiebreakers, key] });
+  const tbLabel = (k: Tiebreaker) => TIEBREAKERS.find(t => t.key === k)!;
+
+  // ── What it adds up to, for the box beside the form ──
+  const sentence = [
+    pairs.map(p => (p.self ? `${p.a.label} ${p.a.points} each` : `${p.a.label} ${p.a.points}, ${p.b!.label} ${p.b!.points}`)).join('; '),
+    scheme.bye.outcome
+      ? `a bye scores a ${outcomeLabel(scheme, scheme.bye.outcome).toLowerCase()}${vp && scheme.bye.game_points != null ? ` and ${scheme.bye.game_points} game points` : ''}`
+      : null,
+    tiebreakers.length ? `ties go to ${tiebreakers.map(k => tbLabel(k).label.toLowerCase()).join(', then ')}` : 'equal points stay level',
+  ].filter(Boolean).join('. ') + '.';
+  const columns = ['#', 'Player', 'Record', 'R1', 'R2', 'R3', 'Total', ...tiebreakers.map(k => tbLabel(k).short)];
+
+  return (
+    <div className="w-full flex flex-col gap-3">
+      <div className="w-full flex flex-col gap-3 lg:flex-row">
+        <div className="w-full lg:w-72 shrink-0 bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-6">
+          <PanelSection title="Ruleset">
+            <p className="font-body text-xs text-gray-400">
+              Where the scheme starts. Pick one, then change any label or number below.
+            </p>
+            <div role="radiogroup" aria-label="Ruleset" className="flex flex-col gap-1.5">
+              {ordered.map(r => (
+                <PickerTile
+                  key={r.id}
+                  align="start"
+                  title={r.name}
+                  description={r.id === fallback?.id ? `${gameName}'s default. ${r.summary}` : r.summary}
+                  selected={matched?.id === r.id}
+                  onSelect={() => applyRuleset(r)}
+                />
+              ))}
+              {!matched && (
+                <PickerTile
+                  align="start"
+                  title="Custom"
+                  description="Started from a ruleset and changed below. Pick one to start over."
+                  selected
+                />
+              )}
+            </div>
+          </PanelSection>
+
+          <PanelSection title="Results">
+            <p className="font-body text-xs text-gray-400">
+              What a match is worth. Each card is one result and what the other player gets for it.
+            </p>
+            <ul className="flex flex-col gap-1.5">
+              {pairs.map(p => (
+                <li key={p.a.key} className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 flex flex-col gap-1.5">
+                  {[p.a, p.b].filter((o): o is SchemeOutcome => !!o).map((o, i) => (
+                    <div key={o.key} className="flex items-center gap-2">
+                      <span className="font-body text-xs text-gray-500 w-5 shrink-0 text-right">{i === 1 ? 'vs' : ''}</span>
+                      <div className="flex-1 min-w-0">
+                        <Input
+                          id={`proposal-${o.key}-label`}
+                          aria-label="Result"
+                          size="sm"
+                          value={o.label}
+                          onChange={e => putOutcome(o.key, { label: e.target.value })}
+                        />
+                      </div>
+                      <div className="w-14 shrink-0">
+                        {numberBox(`proposal-${o.key}-points`, `${o.key}:points`, o.points, n => { if (n != null) putOutcome(o.key, { points: n }); }, undefined, `Points for ${o.label}`)}
+                      </div>
+                      <div className="w-8 shrink-0 flex justify-end">
+                        {i === 0 && (
+                          <span title={canRemove(p) ? undefined : 'A scheme needs at least two results.'}>
+                            <Button size="sm" variant="ghost" color="danger" aria-label={`Remove ${p.a.label}`} disabled={!canRemove(p)} onClick={() => removePair(p)}>
+                              <TrashBinMinimalistic className="w-4 h-4" />
+                            </Button>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  {p.self && <p className="font-body text-xs text-gray-500 pl-7">Both players score it.</p>}
+                  {vp && winners.includes(p.a.key) && (
+                    <div className="flex items-center gap-2 pl-7">
+                      <span className="font-body text-xs text-gray-500 shrink-0">Won by</span>
+                      <div className="w-14 shrink-0">
+                        {numberBox(`proposal-${p.a.key}-margin`, `${p.a.key}:margin`, p.a.min_margin, n => putOutcome(p.a.key, { min_margin: n }), 'any', `Margin for ${p.a.label}`)}
+                      </div>
+                      <span className="font-body text-xs text-gray-500">or more</span>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="ghost" onClick={addPair}>Add a win and loss</Button>
+              <Button size="sm" variant="ghost" onClick={addDraw}>Add a draw</Button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="font-body text-xs text-gray-500 shrink-0">A bye counts as</span>
+              <div className="flex-1 min-w-0">
+                <Select
+                  size="sm"
+                  aria-label="What a bye scores"
+                  value={scheme.bye.outcome ?? ''}
+                  onChange={e => put({ ...scheme, bye: { ...scheme.bye, outcome: e.target.value || null } })}
+                  options={scheme.outcomes.map(o => ({ value: o.key, label: o.label }))}
+                />
+              </div>
+              {vp && (
+                <div className="w-14 shrink-0">
+                  {numberBox('proposal-bye-gp', 'bye:gp', scheme.bye.game_points, n => put({ ...scheme, bye: { ...scheme.bye, game_points: n } }), 'VP', 'Game points for a bye')}
+                </div>
+              )}
+            </div>
+
+            <Checkbox
+              label="Record game points with each result"
+              helperText="Victory points, goals, kills — the game's own score. Margins and the game-point tiebreakers need it."
+              checked={vp}
+              onChange={e => put({ ...scheme, game_points: e.target.checked ? 'vp' : 'none' })}
+            />
+          </PanelSection>
+
+          <PanelSection title="Tiebreakers">
+            <p className="font-body text-xs text-gray-400">
+              When players are level on points, in this order.
+            </p>
+            <ol className="flex flex-col gap-1.5">
+              {tiebreakers.map((k, i) => (
+                <li key={k} className="flex items-center gap-2">
+                  <span className="font-body text-xs text-gray-500 w-8 shrink-0 text-right">{i + 1}.</span>
+                  <div className="flex-1 min-w-0">
+                    <Select
+                      size="sm"
+                      aria-label={`Tiebreaker ${i + 1}`}
+                      value={k}
+                      onChange={e => setRank(i, e.target.value as Tiebreaker | '')}
+                      options={[
+                        ...available.map(t => ({ value: t.key, label: t.label })),
+                        { value: '', label: '— remove —' },
+                      ]}
+                    />
+                  </div>
+                </li>
+              ))}
+              {unused.length > 0 && (
+                <li className="flex items-center gap-2">
+                  <span className="font-body text-xs text-gray-500 w-8 shrink-0 text-right">{tiebreakers.length === 0 ? '1.' : 'then'}</span>
+                  <div className="flex-1 min-w-0">
+                    <Select
+                      size="sm"
+                      aria-label="Add a tiebreaker"
+                      value=""
+                      onChange={e => { if (e.target.value) addRank(e.target.value as Tiebreaker); }}
+                      options={[{ value: '', label: 'Add a tiebreaker…' }, ...unused.map(t => ({ value: t.key, label: t.label }))]}
+                    />
+                  </div>
+                </li>
+              )}
+            </ol>
+            <p className="font-body text-xs text-gray-400">
+              {tiebreakers.length === 0 ? 'Equal points stay level.' : tbLabel(tiebreakers[0]).hint}
+            </p>
+          </PanelSection>
+        </div>
+
+        <div className="flex-1 min-w-0 bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 flex flex-col gap-5">
+          <div>
+            <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500 mb-2">What it adds up to</p>
+            <p className="font-body text-sm text-gray-200">{sentence}</p>
+          </div>
+          <div>
+            <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500 mb-2">Standings columns</p>
+            <div className="flex flex-wrap gap-1">
+              {columns.map((c, i) => (
+                <span key={`${c}-${i}`} className="px-2 py-0.5 rounded bg-gray-900 border border-gray-700 font-body text-xs text-gray-300">{c}</span>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500 mb-2">Stored as</p>
+            <ul className="font-mono text-[11px] leading-4 text-gray-400">
+              {scheme.outcomes.map(o => (
+                <li key={o.key}>{o.key}: {o.points} pts, other player gets {o.opposite}{o.min_margin != null ? `, margin ${o.min_margin}` : ''}</li>
+              ))}
+              <li>bye: {scheme.bye.outcome ?? 'none'}{scheme.bye.game_points != null ? ` at ${scheme.bye.game_points} GP` : ''}</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <p className="font-body text-xs text-gray-500">
+        A PROPOSAL, not the live form: the same Scheme underneath, laid out differently. Rulesets are tiles
+        rather than chips, so the summary is read rather than hovered; a result and what it means for the other
+        player are one card, so nothing is stated twice; tiebreakers are ranked selects — pick one already in
+        use and the two swap places. Change anything and the Ruleset tile moves to Custom; pick a tile to go
+        back. The live form would also ask before replacing a scheme that has matches scored by it.
+      </p>
+    </div>
+  );
+};
+
 /**
  * The Scoring panel in MATCHES mode, over an in-memory scheme and match list,
  * with the document beside it. Three rounds, four going players. Round 1 has
@@ -2092,7 +2438,7 @@ const DocumentRowDemo = () => {
 
 const ComponentGallery = () => {
   return (
-    <GalleryShell appName="BattlePack" nav={[...SHARED_GALLERY_NAV, ...LOCAL_NAV]} backTo="/app">
+    <GalleryShell appName="BattlePack" pages={[...LOCAL_PAGES, ...SHARED_GALLERY_PAGES]} backTo="/app">
 
       {/* Every @battleplans/ui component — see packages/ui/src/gallery/SharedSections.tsx */}
       <SharedGallerySections appName="BattlePack" />
@@ -2337,6 +2683,10 @@ const ComponentGallery = () => {
 
       <GallerySection id="nav-pairings-form" title="Pairings Form">
         <PairingsFormDemo />
+      </GallerySection>
+
+      <GallerySection id="nav-scheme-proposal" title="Scheme (proposal)">
+        <SchemeProposalDemo />
       </GallerySection>
 
       <GallerySection id="nav-add-category" title="Add Category">
