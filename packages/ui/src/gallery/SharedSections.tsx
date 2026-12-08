@@ -1433,7 +1433,7 @@ const DEMO_CLUB_PROFILE: LocationProfile = {
   ],
   events: [
     // Started three weeks ago, five to run: Happening Now, not Upcoming.
-    { id: 'e-0', name: 'Purple Palette 6', slug: 'purple-palette-6', starts_on: demoDay(-21), ends_on: demoDay(35), hosted: true, event_style: 'hobby', game: null, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
+    { id: 'e-0', name: 'Purple Palette 6', slug: 'purple-palette-6', starts_on: demoDay(-21), ends_on: demoDay(35), hosted: true, event_style: 'hobby', banner_path: 'https://picsum.photos/seed/purple-palette/1200/640', banner_aspect: 1200 / 640, game: null, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
     { id: 'e-1', name: 'Spring Crusade GT', slug: 'spring-crusade', starts_on: demoDay(14), ends_on: demoDay(15), hosted: true, format: '2000 points', event_style: 'competitive', game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
     { id: 'e-3', name: 'Mini Myths Open', slug: 'mm-open', starts_on: null, ends_on: null, hosted: true, game: null, venue: { name: 'Top Deck Arena', slug: null } },
   ],

@@ -8,8 +8,11 @@
  *
  * Stores and clubs share every section; labels follow `kind`.
  *
- *   cover    — a banner across the page, at most 400px tall
- *   header   — logo, name, tagline, @slug, kind, address
+ *   cover    — a banner across the full width of whatever holds the view,
+ *              up to COVER_HEIGHT tall, cropped from its middle to fit
+ *   header   — a card overlapping the cover: logo (drawn as uploaded, so a
+ *              transparent one sits straight on the card), name, tagline,
+ *              @slug, kind, address
  *              (venues; opens in Google Maps), links
  *   actions  — Book a table (a venue with opening hours), else the first link
  *              as the main button; Manage (its admins)
@@ -35,7 +38,12 @@
  *
  * An event that has started and not finished is Happening Now rather than
  * Upcoming — an eight-week painting challenge shouldn't read as "coming up"
- * for eight weeks. The split is made here, on the viewer's own date.
+ * for eight weeks. The split is made here, on the viewer's own date. What is
+ * on now gets the visual tile the battle grid uses (EventTile): the event's
+ * banner on top, its game's icon and the same lines of text underneath.
+ *
+ * The view lays out its own column: the cover spans its container and
+ * everything else sits in a 640px column beneath, so give it the full width.
  *
  * Past Events shows the newest few. "Show all" loads the whole archive through
  * `loadPastEvents` (the profile itself only carries the latest 20), then
@@ -56,6 +64,7 @@ import UsersGroupRounded from '../icons/UsersGroupRounded';
 import { GAME_ICONS } from '../lib/gameArt';
 import { EVENT_STYLES, eventStyleLabel } from '../lib/eventStyles';
 import { excerptOf, formatContentDate, type LocationContentSummary } from '../lib/locationContent';
+import { packBannerUrl } from '../lib/packBanner';
 
 export type LocationProfileKind = 'venue' | 'club';
 
@@ -69,6 +78,10 @@ export interface LocationProfileEvent {
   format?: string | null;
   /** battlepacks.event_style — see lib/eventStyles. Null when the organiser didn't say. */
   event_style?: string | null;
+  /** battlepacks.banner_path — a key in the pack-banners bucket (or an address). */
+  banner_path?: string | null;
+  /** Width ÷ height of the banner. */
+  banner_aspect?: number | null;
   /** Hosted by this club but held somewhere else. Superseded by `venue`. */
   hosted: boolean;
   game: { name: string; slug: string | null } | null;
@@ -214,11 +227,13 @@ const PAST_PREVIEW = 5;
 /** How many past events get_location_profile returns; that many means there may be more. */
 const PAST_PAGE = 20;
 
-/** The cover banner is never taller than this, at any width. */
+/** The cover is never taller than this on the page, at any width. */
+export const COVER_HEIGHT = 512;
+/** The tallest shape the editor lets a cover be cropped to: 640 × this. */
 export const COVER_MAX_HEIGHT = 400;
 /**
- * The tallest shape a cover may be (width ÷ height): COVER_MAX_HEIGHT at the
- * page's 640px content width. The editor crops uploads to it.
+ * The tallest shape a cover may be (width ÷ height). The editor crops uploads
+ * to it; the page then fills its banner from the middle of that image.
  */
 export const COVER_MIN_ASPECT = 640 / COVER_MAX_HEIGHT;
 
@@ -304,14 +319,17 @@ function shortUrl(url: string): string {
 }
 
 function Logo({ icon, kind, size = 160, className = '' }: { icon: string | null; kind: LocationProfileKind; size?: number; className?: string }) {
+  // An uploaded logo is drawn as it is: no backing square, nothing cropped, so
+  // a transparent one sits straight on whatever is behind it.
+  if (icon?.startsWith('http')) {
+    return <img src={icon} alt="" className={`rounded-lg object-contain shrink-0 ${className}`} style={{ width: size, height: size }} />;
+  }
   return (
     <div
       className={`rounded-lg overflow-hidden bg-neutral-700 flex items-center justify-center shrink-0 ${className}`}
       style={{ width: size, height: size }}
     >
-      {icon?.startsWith('http')
-        ? <img src={icon} alt="" className="w-full h-full object-cover" />
-        : icon
+      {icon
           ? <span className="leading-none" style={{ fontSize: size * 0.45 }}>{icon}</span>
           : kind === 'club'
             ? <UsersGroupRounded className="w-[35%] h-[35%] text-neutral-400" />
@@ -373,14 +391,77 @@ export function LocationPostCard({ post, href }: { post: LocationContentSummary;
   );
 }
 
-/** An event, naming whichever of venue and host this page isn't. */
-function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href: string; past?: boolean }) {
-  const icon = e.game?.slug ? GAME_ICONS[e.game.slug] : undefined;
+/** What an event's row and tile both say: name, game · format · where, dates, style. */
+function EventText({ event: e, small }: { event: LocationProfileEvent; small?: boolean }) {
   const where = e.host ? `Run by ${e.host.name}` : e.venue ? `at ${e.venue.name}` : e.hosted ? 'Hosted elsewhere' : null;
   const type = eventStyleLabel(e.event_style);
   // A game-agnostic pack has no game on purpose, and 'Other' is the catch-all
   // people pick when theirs isn't listed: say nothing rather than "No game" or "Other".
   const facts = [e.game?.slug === 'other' ? null : e.game?.name, e.format?.trim(), where].filter(Boolean).join(' · ');
+  return (
+    <div className="flex flex-col flex-1 min-w-0">
+      <span className={`font-heading text-white leading-6 line-clamp-2 ${small ? 'text-base' : 'text-lg'}`}>{e.name}</span>
+      {facts && (
+        <span className="font-body text-sm font-bold text-neutral-300 leading-5 opacity-50 truncate">{facts}</span>
+      )}
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
+        <span className="font-body text-sm text-neutral-50 leading-5">
+          {formatEventDates(e.starts_on, e.ends_on)}
+        </span>
+        {type && <Badge variant="outline" color="primary">{type}</Badge>}
+      </span>
+    </div>
+  );
+}
+
+/** The widest and tallest a tile's picture may be (width ÷ height). */
+const TILE_ASPECT_MIN = 16 / 9;
+const TILE_ASPECT_MAX = 3;
+
+/**
+ * An event as a picture-led tile, after the battle grid's card (BattleGridItem):
+ * the event's banner on top, then its game's icon beside the text. With no
+ * banner the top is the game's icon over a blur of itself, or a trophy.
+ */
+function EventTile({ event: e, href }: { event: LocationProfileEvent; href: string }) {
+  const icon = e.game?.slug ? GAME_ICONS[e.game.slug] : undefined;
+  const banner = packBannerUrl(e.banner_path);
+  const aspect = banner
+    ? Math.min(Math.max(e.banner_aspect ?? TILE_ASPECT_MIN, TILE_ASPECT_MIN), TILE_ASPECT_MAX)
+    : TILE_ASPECT_MAX;
+  return (
+    <a href={href} className={`${PANEL} hover:border-neutral-500 flex flex-col overflow-hidden`}>
+      <div
+        className="relative w-full shrink-0 overflow-hidden bg-neutral-900 flex items-center justify-center"
+        style={{ aspectRatio: String(aspect) }}
+      >
+        {banner ? (
+          <img src={banner} alt="" className="absolute inset-0 w-full h-full object-cover" />
+        ) : icon ? (
+          <>
+            <img src={icon} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-2xl scale-125 opacity-40" />
+            <img src={icon} alt="" className="relative w-24 h-24 rounded-lg object-cover shadow-lg" />
+          </>
+        ) : (
+          <Trophy className="w-12 h-12 text-neutral-600" />
+        )}
+      </div>
+      <div className="flex gap-3 items-center p-3">
+        {icon && (
+          <div className="w-16 h-16 rounded overflow-hidden shrink-0 bg-neutral-700">
+            <img src={icon} alt="" className="w-full h-full object-cover" />
+          </div>
+        )}
+        <EventText event={e} />
+        <ExternalLink className="w-4 h-4 text-neutral-500 shrink-0" />
+      </div>
+    </a>
+  );
+}
+
+/** An event, naming whichever of venue and host this page isn't. */
+function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href: string; past?: boolean }) {
+  const icon = e.game?.slug ? GAME_ICONS[e.game.slug] : undefined;
   return (
     <a
       href={href}
@@ -391,18 +472,7 @@ function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href:
           ? <img src={icon} alt="" className="w-full h-full object-cover" />
           : <Trophy className="w-7 h-7 text-neutral-500" />}
       </div>
-      <div className="flex flex-col flex-1 min-w-0">
-        <span className={`font-heading text-white leading-6 line-clamp-2 ${past ? 'text-base' : 'text-lg'}`}>{e.name}</span>
-        {facts && (
-          <span className="font-body text-sm font-bold text-neutral-300 leading-5 opacity-50 truncate">{facts}</span>
-        )}
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
-          <span className="font-body text-sm text-neutral-50 leading-5">
-            {formatEventDates(e.starts_on, e.ends_on)}
-          </span>
-          {type && <Badge variant="outline" color="primary">{type}</Badge>}
-        </span>
-      </div>
+      <EventText event={e} small={past} />
       <ExternalLink className="w-4 h-4 text-neutral-500 shrink-0" />
     </a>
   );
@@ -510,31 +580,24 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
   const hasCover = !!content?.cover_url;
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col">
-      {/* The cover is a banner across the page, wider than the card, and never
-          taller than COVER_MAX_HEIGHT. The editor crops to COVER_MIN_ASPECT, the
-          shape that height gives at the page's full width, so what an admin
-          crops is what shows. */}
+    <div className="flex flex-col w-full">
+      {/* The cover runs edge to edge of whatever holds the view and is never
+          taller than COVER_HEIGHT; narrower than that it keeps a banner's
+          shape. It is filled from the middle of the image, so how much of the
+          sides shows depends on the screen. */}
       {hasCover && (
-        <div
-          className="w-full rounded-xl overflow-hidden bg-neutral-800"
-          style={{ aspectRatio: String(Math.max(content!.cover_aspect ?? COVER_MIN_ASPECT, COVER_MIN_ASPECT)), maxHeight: COVER_MAX_HEIGHT }}
-        >
+        <div className="w-full overflow-hidden bg-neutral-800" style={{ height: `clamp(180px, 48vw, ${COVER_HEIGHT}px)` }}>
           <img src={content!.cover_url!} alt="" className="w-full h-full object-cover" />
         </div>
       )}
-      <article
-        className={`relative max-w-md mx-auto bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl overflow-hidden ${
-          // On a phone the card is as wide as the banner: inset it a little and
-          // overlap less, so the banner still reads as a banner.
-          hasCover ? 'w-[calc(100%-1.5rem)] -mt-8 sm:w-full sm:-mt-16' : 'w-full'}`}
-      >
+      {/* Everything else: one 640px column, its first card overlapping the cover. */}
+      <div className={`relative w-full max-w-2xl mx-auto px-4 pb-8 flex flex-col gap-8 ${hasCover ? '-mt-10 sm:-mt-20' : 'pt-8'}`}>
+      <article className="w-full bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl overflow-hidden">
         <div className="p-6 gap-4 flex flex-col items-center">
-          <Logo icon={loc.icon} kind={loc.kind} size={hasCover ? 128 : 160} />
+          <Logo icon={loc.icon} kind={loc.kind} size={128} />
 
           <div className="flex flex-col w-full items-center gap-1">
-            <h1 className="font-heading text-white text-4xl leading-10 text-center break-words [text-shadow:0px_0px_4px_rgba(255,255,255,0.1)]">
+            <h1 className="font-heading text-white text-4xl leading-[44px] text-center break-words [text-shadow:0px_0px_4px_rgba(255,255,255,0.1)]">
               {loc.name}
             </h1>
             {content?.tagline && (
@@ -580,7 +643,7 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
           )}
 
           {(canBook || leadLink || (viewer.can_manage && onManage)) && (
-            <div className="flex flex-col gap-2 w-full pt-1">
+            <div className="flex flex-col gap-2 w-full max-w-[300px]">
               {canBook && (
                 <Button color="primary" leftIcon={<Calendar className="w-4 h-4" />} className="w-full justify-center" onClick={onBook}>
                   Book a table
@@ -606,7 +669,6 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
           )}
         </div>
       </article>
-      </div>
 
       {pageHref && pages && pages.length > 0 && (
         <nav aria-label="Pages" className="flex flex-wrap gap-2 -mt-3">
@@ -618,9 +680,7 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
 
       {content?.about && (
         <Section title="About">
-          <div className={`${PANEL} p-[13px]`}>
-            <MarkdownBody className="text-sm leading-6 text-neutral-200">{content.about}</MarkdownBody>
-          </div>
+          <MarkdownBody className="text-sm leading-5 text-neutral-200">{content.about}</MarkdownBody>
         </Section>
       )}
 
@@ -639,8 +699,9 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
 
       {runningEvents.length > 0 && (
         <Section title="Happening Now">
-          <div className="flex flex-col gap-1.5">
-            {runningEvents.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} />)}
+          {/* One event gets the column's width; several sit two abreast. */}
+          <div className={`grid gap-1.5 ${runningEvents.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+            {runningEvents.map(e => <EventTile key={e.id} event={e} href={eventHref(e.slug)} />)}
           </div>
         </Section>
       )}
@@ -851,6 +912,7 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
           </ul>
         </Section>
       )}
+      </div>
     </div>
   );
 }
