@@ -229,6 +229,13 @@ const PAST_PAGE = 20;
 
 /** The cover is never taller than this on the page, at any width. */
 export const COVER_HEIGHT = 512;
+/**
+ * The widest a profile page gets. Generous: it is there so the cover stops at
+ * roughly 3:1 instead of stretching across an ultrawide monitor, where a
+ * 512px-tall strip of a 5000px-wide image shows almost none of the picture.
+ * The `min-[1600px]` variant on the cover has to match this number.
+ */
+export const PAGE_MAX_WIDTH = 1600;
 /** The tallest shape the editor lets a cover be cropped to: 640 × this. */
 export const COVER_MAX_HEIGHT = 400;
 /**
@@ -580,13 +587,15 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
   const hasCover = !!content?.cover_url;
 
   return (
-    <div className="flex flex-col w-full">
-      {/* The cover runs edge to edge of whatever holds the view and is never
-          taller than COVER_HEIGHT; narrower than that it keeps a banner's
-          shape. It is filled from the middle of the image, so how much of the
-          sides shows depends on the screen. */}
+    <div className="flex flex-col w-full mx-auto" style={{ maxWidth: PAGE_MAX_WIDTH }}>
+      {/* The cover runs edge to edge of the page, up to PAGE_MAX_WIDTH, and is
+          never taller than COVER_HEIGHT; narrower than that it keeps a
+          banner's shape. It is filled from the middle of the image, so how
+          much of the sides shows depends on the screen. Past the page's width
+          it stops growing and its bottom corners round off, so on an
+          ultrawide screen it reads as a banner rather than a letterbox slit. */}
       {hasCover && (
-        <div className="w-full overflow-hidden bg-neutral-800" style={{ height: `clamp(180px, 48vw, ${COVER_HEIGHT}px)` }}>
+        <div className="w-full overflow-hidden bg-neutral-800 min-[1600px]:rounded-b-xl" style={{ height: `clamp(180px, 48vw, ${COVER_HEIGHT}px)` }}>
           <img src={content!.cover_url!} alt="" className="w-full h-full object-cover" />
         </div>
       )}

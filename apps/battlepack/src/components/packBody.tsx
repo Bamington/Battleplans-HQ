@@ -27,11 +27,11 @@ import { readFaq } from './forms/FaqSectionForm';
 import { readScheduleNotes } from './forms/RoundsBreaksForm';
 import { readTitledList } from './forms/TitledListForm';
 import {
-  bracketLabel, bracketStage, byTable, groupBySegment, labelFor, outcomeLabel, schemeTiebreakers, scoringRounds, standings, teamStandings, TIEBREAKERS,
+  bracketLabel, bracketStage, byTable, groupBySegment, labelFor, linkedPageHref, linkedPages, outcomeLabel, schemeTiebreakers, scoringRounds, standings, teamStandings, TIEBREAKERS,
   tiebreakValue, timeSchedule,
 } from '../lib/packs';
 import type {
-  LocationOption, MatchLike, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment, ScoreStatus, Team, Tiebreaker,
+  LinkedPage, LocationOption, MatchLike, Pack, PackCategoryRow, ScheduleItem, ScheduleKind, ScheduleSegment, ScoreStatus, Team, Tiebreaker,
 } from '../lib/packs';
 import type { CategoryDefinition } from '../registry/categories';
 
@@ -240,6 +240,12 @@ export interface CategoryBodyArgs {
    * public — the same code renders both, and shows names only when given them.
    */
   teams?: Team[];
+  /**
+   * The club's and store's pages this event may show under Resources. The
+   * editor passes everything it could pick from; the public read sends only
+   * the chosen ones. Either way the section draws the chosen ones.
+   */
+  pages?: LinkedPage[];
   /**
    * How many have said they are going, when the caller knows. The public read
    * carries it; the editor counts its roster.
@@ -776,9 +782,23 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
     // A titled entry per row. The title carries the weight and the description
     // sits under it, so the section can be scanned by title alone.
     const entries = readTitledList(rows[c.key]?.content);
-    return entries.length
+    // The club's or store's own pages come first: they are the standing rules
+    // the rest of the list is read against. The title is the PAGE's, read
+    // live, so a renamed page is renamed here too.
+    const pages = c.key === 'resources' ? linkedPages(rows[c.key]?.content, args.pages) : [];
+    return entries.length || pages.length
       ? (
         <div className="w-full flex flex-col gap-3">
+          {pages.map(page => (
+            <div key={page.id} className="flex flex-col gap-0.5">
+              <p className="font-body font-bold text-base leading-6 text-white">
+                <a href={linkedPageHref(page)} className="text-primary-400 hover:underline">
+                  {page.title}
+                </a>
+              </p>
+              <p className="font-body text-sm leading-5 text-gray-400">From {page.location_name}</p>
+            </div>
+          ))}
           {entries.map((entry, i) => (
             <div key={i} className="flex flex-col gap-0.5">
               {/* Skipped when empty rather than rendered blank — prizes written

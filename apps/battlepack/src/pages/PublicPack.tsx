@@ -766,7 +766,7 @@ export default function PublicPack() {
         <div key={c.key} className={group.length > 1 ? 'flex-1 min-w-0' : ''}>
           <DocumentSection categoryKey={c.key} title={c.documentLabel ?? c.label}>
             {categoryBody({
-              category: c, pack, rows, segments, schedule, teams: data.teams,
+              category: c, pack, rows, segments, schedule, teams: data.teams, pages: data.pages,
               /* The Registration section gets the same button Key Info has,
                  so a reader who came to that section finds the door there. */
               going: data.going, waiting: data.waiting, signup: goingRow || closedRow || undefined,
