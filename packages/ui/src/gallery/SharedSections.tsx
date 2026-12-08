@@ -77,7 +77,7 @@ import { ProfileSectionsView, type ProfileSectionsData } from '../bench/ProfileS
 import LocationProfileView, { type LocationProfile, type LocationProfileSlot } from '../components/LocationProfileView';
 import ManageLocationContent from '../components/ManageLocationContent';
 import LocationNewsPage from '../components/LocationNewsPage';
-import type { LocationContentItem } from '../lib/locationContent';
+import { CONTENT_FILE_ACCEPT, locationFileProblem, type LocationContentItem } from '../lib/locationContent';
 import type { SharedModel } from '../bench/SharedViews';
 import type { Opponent, SelectedOpponent } from '../hooks/useOpponents';
 import Pagination from '../components/Pagination';
@@ -3659,6 +3659,21 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           <RichTextEditor
             value={"**Bold text**, *italic text*, and ~~strikethrough~~.\n\n- Bullet one\n- Bullet two\n\n> A blockquote"}
             onChange={() => {}}
+          />
+          <p className="font-body text-xs text-gray-400 dark:text-gray-500">
+            With <code>allowLinks</code> and <code>onAttachFile</code> — the Link button, and a paperclip that
+            hands the chosen file to the caller and links it by name. This demo accepts PDFs under 10 MB and
+            uploads nothing; pick anything else to see the refusal.
+          </p>
+          <RichTextEditor
+            value={"Print these before your **first** event.\n\n- [Scoring card](https://example.com/scoring-card.pdf)"}
+            onChange={() => {}}
+            allowLinks
+            attachAccept={CONTENT_FILE_ACCEPT}
+            onAttachFile={file => {
+              const problem = locationFileProblem(file);
+              return problem ? { error: problem } : { href: `https://example.com/${encodeURIComponent(file.name)}` };
+            }}
           />
         </div>
       </GallerySection>
