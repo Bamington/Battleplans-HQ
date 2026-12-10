@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 /**
  * locationContent.ts — what a store or club writes for its profile.
  *
@@ -239,4 +240,43 @@ export async function moveLocationContent(id: string, up: boolean): Promise<void
 export async function deleteLocationContent(id: string): Promise<void> {
   const { error } = await supabase.rpc('delete_location_content', { p_id: id });
   if (error) throw error;
+}
+
+/**
+ * A store or club's address WITHOUT the "@": battleplan.app/mini-myths.
+ *
+ * The "@" address stays the real one. A bare name is a second way in, for an
+ * address read out loud or printed on a flyer, and it lands on "/@name" — so
+ * there is still one address per page for links, previews and the canonical
+ * tag. Three things keep it narrow:
+ *
+ *   - Only a STORE OR CLUB answers. A player's page is "/@handle" and nothing
+ *     else: a bare word is never looked up as a person.
+ *   - Every route an app declares wins. This is asked only by the catch-all,
+ *     about a word nothing else claimed (and, in BattlePack, after the word
+ *     turned out not to be an event's address).
+ *   - A profile the reader may not see answers exactly as a name nobody has.
+ *
+ * Returns undefined while asking, the location's slug when there is one, and
+ * null when there is not. Pass null to ask nothing.
+ */
+export function useBareLocation(name: string | null): string | null | undefined {
+  const askable = !!name && /^[a-z0-9][a-z0-9-]{0,63}$/i.test(name);
+  // The answer is kept WITH the name it answers, so a name that has just
+  // changed reads as "asking" on that very render rather than showing the
+  // last name's answer for a frame.
+  const [answer, setAnswer] = useState<{ name: string; slug: string | null } | null>(null);
+  useEffect(() => {
+    if (!askable || !name) return;
+    let cancelled = false;
+    supabase.rpc('get_location_profile', { p_handle: name })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const found = (data as { location?: { slug?: string | null } } | null)?.location?.slug;
+        setAnswer({ name, slug: found || null });
+      }, () => { if (!cancelled) setAnswer({ name, slug: null }); });
+    return () => { cancelled = true; };
+  }, [askable, name]);
+  if (!askable) return null;
+  return answer?.name === name ? answer.slug : undefined;
 }

@@ -185,6 +185,19 @@ draft/published switch owned by one location.
   (BattlePack: `/:slug/…`) and rewritten in every `vercel.json` to
   `api/profile-og` for the link preview. A new address needs both, in all of
   them.
+- **The "@" is optional when typing, never when linking.** `/mini-myths`
+  lands on `/@mini-myths` (and `/mini-myths/news`, `/mini-myths/<page>`
+  on theirs): `useBareLocation` in `lib/locationContent.ts`, asked by
+  each app's catch-all only about a word no route claimed — and in
+  BattlePack only after the word turned out not to be an event's address,
+  so an event's slug always wins. Stores and clubs only; a player is
+  `/@handle` and nothing else. The "@" address stays the one we link,
+  preview and mark canonical. Each `vercel.json` sends a bare root name to
+  `api/profile-og?bare=1` for the link preview, with that app's own
+  top-level routes listed as exceptions — **a new top-level route has to be
+  added to that list**, or it is served the preview function's copy of the
+  shell (harmless, but an extra lookup). BattlePack has no such rule: its
+  root belongs to events.
 - **A page's slug shares `/@name/` with everything else we put there.**
   `save_location_content` holds a `reserved` list (`news`, `events`,
   `photos`…) that a page's slug steps around. Before adding a new address

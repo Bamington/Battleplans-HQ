@@ -17,6 +17,10 @@
       "destination": "/api/profile-og?handle=:handle"
     },
     {
+      "source": "/:handle((?!(?:app|login|auth|venue|gallery|api)$)[A-Za-z0-9][A-Za-z0-9-]*)",
+      "destination": "/api/profile-og?handle=:handle&bare=1"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
