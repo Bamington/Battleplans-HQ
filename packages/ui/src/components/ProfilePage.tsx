@@ -25,7 +25,7 @@ import { useFriends } from '../hooks/useFriends';
 import { useCurrentApp } from '../lib/currentApp';
 import { ProfileView, profilePath, type FriendProfileState } from './FriendProfileModal';
 import LocationProfileView, { type LocationProfile, type LocationProfileEvent } from './LocationProfileView';
-import { listLocationPosts, locationNewsPath, locationPagePath, locationPostPath, type LocationPostsPayload } from '../lib/locationContent';
+import { listLocationPosts, useBareLocation, locationNewsPath, locationPagePath, locationPostPath, type LocationPostsPayload } from '../lib/locationContent';
 import ProfileSections from '../bench/ProfileSections';
 import Button from './Button';
 
@@ -89,6 +89,8 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
   };
   const isProfile = segment.startsWith('@') && segment.length > 1;
   const handle = segment.slice(1);
+  // "/mini-myths": a store or club named without its "@". See useBareLocation.
+  const bare = useBareLocation(isProfile ? null : segment);
 
   // undefined = loading, null = no such user / location
   const [profile, setProfile] = useState<PublicProfile | null | undefined>(undefined);
@@ -149,7 +151,11 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
   // Still settling which of the two this name is.
   const loading = profile === undefined || myId === undefined || (profile === null && place === undefined);
 
-  if (!isProfile) return <Navigate to="/" replace />;
+  if (!isProfile) {
+    // Blank while asking: one round trip, and a spinner would only flash.
+    if (bare === undefined) return <div className="min-h-dvh bg-neutral-950" />;
+    return <Navigate to={bare ? profilePath(bare) : '/'} replace />;
+  }
 
   return (
     <div className="min-h-dvh bg-neutral-950 flex flex-col">

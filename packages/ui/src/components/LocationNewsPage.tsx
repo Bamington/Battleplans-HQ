@@ -36,7 +36,7 @@ import UsersGroupRounded from '../icons/UsersGroupRounded';
 import { friendlyError } from '../lib/errors';
 import { profilePath } from './FriendProfileModal';
 import {
-  formatContentDate, getLocationPost, listLocationPosts, locationNewsPath, locationPostPath,
+  formatContentDate, getLocationPost, listLocationPosts, locationNewsPath, locationPostPath, useBareLocation,
   type LocationContentKind, type LocationPostPayload, type LocationPostsPayload,
 } from '../lib/locationContent';
 
@@ -77,6 +77,8 @@ export default function LocationNewsPage({ appName, param = 'profile', kind = 'p
   const postSlug = params.post ?? params.page ?? data?.post?.post.slug ?? null;
   const isProfile = !!data || (segment.startsWith('@') && segment.length > 1);
   const handle = data ? (data.post?.location.slug ?? data.list?.location.slug ?? '') : segment.slice(1);
+  // "/mini-myths/news": the same address without the "@". See useBareLocation.
+  const bare = useBareLocation(isProfile ? null : segment);
 
   // undefined = loading, null = nothing there (or not visible)
   const [list, setList] = useState<LocationPostsPayload | null | undefined>(data ? data.list ?? null : undefined);
@@ -126,7 +128,13 @@ export default function LocationNewsPage({ appName, param = 'profile', kind = 'p
     }
   }
 
-  if (!isProfile) return <Navigate to="/" replace />;
+  if (!isProfile) {
+    if (bare === undefined) return <div className="min-h-dvh bg-neutral-950" />;
+    if (!bare) return <Navigate to="/" replace />;
+    // Whatever followed the name follows it still: /news, /news/<post>, /<page>.
+    const rest = params.post ? `/news/${params.post}` : params.page ? `/${params.page}` : '/news';
+    return <Navigate to={`${profilePath(bare)}${rest}`} replace />;
+  }
 
   const loading = postSlug ? post === undefined : list === undefined;
   const missing = postSlug ? post === null : list === null;
