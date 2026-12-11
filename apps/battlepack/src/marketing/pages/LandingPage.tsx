@@ -37,6 +37,7 @@ import {
 import { BATTLEPACK_BRAND } from '../brand';
 import { PackDemo } from '../components/demos/PackDemo';
 import { PairingsDemo } from '../components/demos/PairingsDemo';
+import { RosterDemo } from '../components/demos/RosterDemo';
 import { LeagueDemo } from '../components/demos/LeagueDemo';
 import '../demos.css';
 
@@ -149,9 +150,10 @@ export default function LandingPage() {
             'Somebody drops out? They’re flagged, not deleted, so the rounds they played still count.',
           ]}
           imageSide="right"
-          mock="list"
+          demo={<RosterDemo />}
+          wideFrame
           alt="An event's roster: who is going, who is waitlisted, and the faction each player is bringing."
-          aspect="aspect-[16/11]"
+          narrowImage
         >
           <Callout
             quote="Three on the waitlist. One just dropped."

@@ -33,6 +33,8 @@ import {
 import { BATTLEPACK_BRAND } from '../brand';
 import { StoreSignupForm } from '../components/StoreSignupForm';
 import { EventsDemo } from '../components/demos/EventsDemo';
+import { ProfileDemo } from '../components/demos/ProfileDemo';
+import { HoldTablesDemo } from '../components/demos/HoldTablesDemo';
 import '../demos.css';
 
 const PILLARS: Pillar[] = [
@@ -153,9 +155,10 @@ export default function StoresPage() {
             'Draft, hidden or public, so you can write it before anybody reads it.',
           ]}
           imageSide="right"
-          mock="document"
-          alt="A store's profile page: its upcoming events, its latest news, and the pages it has written."
-          aspect="aspect-[16/11]"
+          demo={<ProfileDemo />}
+          wideFrame
+          alt="A club's profile page: its upcoming events, its latest news, and the pages it has written."
+          narrowImage
         />
       </Section>
 
@@ -170,12 +173,13 @@ export default function StoresPage() {
             'Unpublishing releases them automatically — a closed tab can’t leave you blocked.',
             'Your upcoming events show to the players already booking with you.',
           ]}
-          /* Full width above the copy. It's a diary beside a grid of dates, and
-             at 400px next to the text it stops being legible as either. */
+          /* Full width above the copy, and a live demo: the claim is that
+             unpublishing GIVES THE TABLES BACK, which only a switch can show.
+             It lays the event's tables beside the diary they come out of, so
+             it needs the whole column. */
           layout="stacked"
-          mock="booking"
+          demo={<HoldTablesDemo />}
           alt="Publishing an event, with the option to hold the venue's tables for the days it runs."
-          aspect="aspect-[16/9]"
         />
       </Section>
 

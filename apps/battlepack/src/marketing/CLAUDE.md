@@ -88,15 +88,39 @@ something the app does not do, and the hardest place to notice it.
   prices are made up. A real organiser's event on a marketing page is somebody's
   actual Saturday, and the prices stop being true the moment they change.
 
-## The four demos
+## The seven demos, and who they are about
 
-`PackDemo`, `PairingsDemo` and `LeagueDemo` on `/`, `EventsDemo` on `/stores`.
+Every content section on both pages has a clickable example. That was asked
+for directly (2026-12-11) and is now the standard: a section that makes a claim
+about what happens NEXT gets a demo, because a still picture cannot make that
+claim. `AppMock` survives only in the two heroes.
+
+| Page | Section | Demo | Venue |
+|---|---|---|---|
+| `/` | The pack | `PackDemo` | Burrow Games |
+| `/` | Sign-ups | `RosterDemo` | Mini Myths |
+| `/` | Rounds and results | `PairingsDemo` | — |
+| `/` | Leagues | `LeagueDemo` | — |
+| `/stores` | Your calendar | `EventsDemo` | Burrow Games |
+| `/stores` | Your shopfront | `ProfileDemo` | Mini Myths |
+| `/stores` | With BattlePlan | `HoldTablesDemo` | Burrow Games |
+
+**Burrow Games is the STORE and Mini Myths is the CLUB.** Keep it that way: the
+product distinguishes the two (a club may hold no venue at all, and only a shop
+has a table diary), so the demos should too. A table diary belongs to Burrow; a
+club night with a waitlist and a club's own pages belong to Mini Myths.
+
+**Mini Myths Clubhouse is a REAL club** — it is one of the four logos on
+BattlePlan's hero strip. Burrow Games is an invented fixture. So the events,
+news, pages and people shown against Mini Myths are invented but attributed to
+a real organisation, which is a thing to be careful with: no prices, no
+promises, nothing it would have to honour or correct. If that ever stops being
+acceptable, the name is a constant in two files.
+
 They are **replicas, not photographs** — hand-built markup that looks like the
-app and responds to a click. That's a real trade: a screenshot can't drift and
-these can. If `PackDocument` or `BattlepackListItem` gets restyled, nothing here
-fails and nothing tells you.
-
-Four, on two pages, is the budget. Everything else is `AppMock`.
+app and responds to a click. A screenshot can't drift and these can: if
+`PackDocument` or `RosterPanel` gets restyled, nothing here fails and nothing
+tells you.
 
 **Two of them re-state real arithmetic, and both do it deliberately rather than
 importing it.** Importing `lib/leagues.ts` or `lib/pairings.ts` would drag the
@@ -131,6 +155,33 @@ imply the app does; in the app a player reports and the organiser confirms.
 And **the "floated down" badge is seed-dependent**: it renders only when a
 score group is odd, which the current seed does not produce inside three
 rounds. It is correct, and it is not on screen. Don't delete it as dead.
+
+`RosterDemo` keeps the rules that make a waitlist a waitlist: going is what
+every count means, the waitlist promotes itself on a drop (earliest first), a
+drop is a FLAG and stays on the list, `added_by` tells the two ways in apart,
+and **the organiser's own add ignores the cap** — which is why "+ Walk-in"
+reads `7 of 6 going` and why the note says why. A counter that looks broken and
+isn't has to explain itself.
+
+Its field is six with three waiting, and its frame has NO fixed aspect, both on
+purpose. At twelve the waitlist sat below the fold and the one thing the demo
+exists to show was the one thing you could not see; and it uses its own
+`.mk-roster-list` rather than `.mk-demo-list`, whose scroll-and-fade is right
+for a long list nobody needs to finish and wrong for this one.
+
+`ProfileDemo` keeps the navigation rule — a profile and its public pages share
+ONE nav, in `sort_order` — and the state people get wrong: **Hidden is
+published and not listed**, so Committee Notes is reachable by link and absent
+from the tabs. Its frame DOES have a fixed aspect, the opposite call from
+RosterDemo and for the opposite reason: four tabs of different lengths would
+otherwise resize the frame on every click.
+
+`HoldTablesDemo` keeps the one that matters on that page: a block is
+**day-granular**, so a held table is gone for the whole day and there is no
+timeslot dimension to draw. The recurring rule (one row with the rule copied
+across) and the league rule (a league holds nothing) are in its footer strip
+rather than in the interaction — they are facts about the model that a
+three-day event cannot show.
 
 ## Outstanding before launch
 

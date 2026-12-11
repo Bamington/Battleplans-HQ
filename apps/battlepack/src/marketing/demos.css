@@ -590,3 +590,478 @@
   line-height: 1.5;
   color: var(--app-muted);
 }
+
+/* ── The roster: going, waiting, dropped ────────────────────────────────── */
+
+.mk-roster { gap: 0; }
+
+.mk-roster-count {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--app-line);
+  border-bottom: 1px solid var(--app-line);
+  font-size: 0.8125rem;
+  color: var(--app-muted);
+}
+
+.mk-roster-count strong {
+  font-family: var(--mk-font-display);
+  font-size: 1.125rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--app-text);
+}
+
+/* Full is a state worth seeing before you read the number. */
+.mk-roster-full strong { color: #fbbf24; }
+
+.mk-roster-add {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 1px solid rgb(var(--app-accent-rgb) / 0.45);
+  border-radius: 999px;
+  background: rgb(var(--app-accent-rgb) / 0.12);
+  font-family: var(--mk-font-ui);
+  font-size: 0.75rem;
+  color: #d1fae5;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.mk-roster-add:hover { background: rgb(var(--app-accent-rgb) / 0.22); }
+.mk-roster-add:focus-visible,
+.mk-roster-drop:focus-visible,
+.mk-roster-reset:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-roster-note {
+  flex-shrink: 0;
+  padding: 9px 0 11px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--app-accent);
+  min-height: 2.6em;
+}
+
+/*
+ * Its own list, NOT .mk-demo-list.
+ *
+ * That class scrolls and fades its last row, which is right for a long list
+ * nobody needs to see the end of — and wrong here, where the waitlist is the
+ * whole point and a dropped row is the proof. The frame has no fixed aspect
+ * for the same reason: it grows with the roster rather than clipping it.
+ */
+.mk-roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+}
+
+.mk-roster-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+  transition: opacity 160ms ease, border-color 160ms ease;
+}
+
+/* Waiting is present but counts for nothing; dropped is a flag, not a delete,
+   so it stays on the list rather than vanishing. */
+.mk-roster-row[data-state='waiting'] { border-style: dashed; background: transparent; }
+.mk-roster-row[data-state='dropped'] { opacity: 0.45; }
+
+.mk-roster-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+
+.mk-roster-name {
+  font-size: 0.9375rem;
+  color: #e5e7eb;
+}
+
+.mk-roster-row[data-state='dropped'] .mk-roster-name { text-decoration: line-through; }
+
+.mk-roster-faction { font-size: 0.75rem; color: var(--app-muted); }
+
+.mk-roster-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+.mk-roster-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #1f2937;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #9ca3af;
+  white-space: nowrap;
+}
+
+.mk-roster-tag.is-wait { background: rgb(251 191 36 / 0.16); color: #fbbf24; }
+.mk-roster-tag.is-out  { background: rgb(248 113 113 / 0.16); color: #f87171; }
+
+.mk-roster-drop {
+  padding: 4px 9px;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--mk-font-ui);
+  font-size: 0.6875rem;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+.mk-roster-drop:hover { border-color: rgb(248 113 113 / 0.5); color: #f87171; }
+
+.mk-roster-reset {
+  margin-top: 10px;
+  border: 1px solid rgb(var(--app-accent-rgb) / 0.4);
+  background: transparent;
+  font-family: var(--mk-font-ui);
+  cursor: pointer;
+}
+
+/* ── A club's profile ───────────────────────────────────────────────────── */
+
+.mk-profile { gap: 0; }
+
+/* The canonical address, with its "@". A bare name redirects here. */
+.mk-profile-url {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  background: var(--app-bg);
+  font-size: 0.75rem;
+  color: var(--app-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mk-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 14px 0 12px;
+}
+
+.mk-profile-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: rgb(var(--app-accent-rgb) / 0.16);
+  border: 1px solid rgb(var(--app-accent-rgb) / 0.4);
+  font-family: var(--mk-font-display);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--app-accent);
+}
+
+.mk-profile-id { display: flex; flex-direction: column; min-width: 0; }
+
+.mk-profile-name {
+  font-family: var(--mk-font-display);
+  font-size: 1.25rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-profile-kind { font-size: 0.75rem; color: var(--app-muted); }
+
+/* One navigation for the profile and every public page under it. */
+.mk-profile-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--app-line);
+}
+
+.mk-profile-tab {
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--mk-font-ui);
+  font-size: 0.8125rem;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.mk-profile-tab:hover { color: #d1d5db; }
+
+.mk-profile-tab[aria-pressed='true'] {
+  border-color: rgb(var(--app-accent-rgb) / 0.45);
+  background: rgb(var(--app-accent-rgb) / 0.12);
+  color: #d1fae5;
+}
+
+.mk-profile-tab:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-profile-body { gap: 0; padding-top: 12px; }
+
+.mk-profile-label {
+  margin-bottom: 7px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-profile-label-gap { margin-top: 16px; }
+
+.mk-profile-rows { display: flex; flex-direction: column; gap: 5px; list-style: none; }
+
+.mk-profile-rows li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+}
+
+.mk-profile-row-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+
+.mk-profile-row-title { font-size: 0.9375rem; color: #e5e7eb; }
+.mk-profile-row-sub   { font-size: 0.75rem; color: var(--app-muted); }
+
+.mk-profile-pill {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #1f2937;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #9ca3af;
+}
+
+.mk-profile-article { padding-top: 2px; }
+
+.mk-profile-heading {
+  font-family: var(--mk-font-display);
+  font-size: 1.125rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-profile-text {
+  margin-top: 9px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: #d1d5db;
+}
+
+.mk-profile-admin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--app-line);
+}
+
+.mk-profile-admin-label {
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-profile-state {
+  padding: 3px 8px;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  color: var(--app-muted);
+}
+
+/* Hidden is published and NOT listed — the state people get wrong. */
+.mk-profile-state[data-listed='false'] {
+  border-style: dashed;
+  color: #fbbf24;
+}
+
+/* ── Holding a venue's tables ───────────────────────────────────────────── */
+
+.mk-hold { gap: 0; }
+.mk-hold-body { padding-top: 14px; }
+
+.mk-hold-switch {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+  padding: 6px 14px 6px 6px;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  background: var(--app-row);
+  font-family: var(--mk-font-ui);
+  font-size: 0.8125rem;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease;
+}
+
+.mk-hold-switch[aria-checked='true'] {
+  border-color: rgb(var(--app-accent-rgb) / 0.5);
+  color: #d1fae5;
+}
+
+.mk-hold-switch:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-hold-knob {
+  flex-shrink: 0;
+  width: 34px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #374151;
+  transition: background-color 160ms ease;
+  position: relative;
+}
+
+.mk-hold-knob::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #f9fafb;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mk-hold-switch[aria-checked='true'] .mk-hold-knob { background: var(--app-accent); }
+.mk-hold-switch[aria-checked='true'] .mk-hold-knob::after { transform: translateX(14px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-hold-knob::after { transition: none; }
+}
+
+.mk-hold-scope { display: flex; gap: 6px; margin-bottom: 10px; }
+
+.mk-hold-tables {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  list-style: none;
+}
+
+.mk-hold-table {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+  background: var(--app-row);
+  font-family: var(--mk-font-ui);
+  font-size: 0.875rem;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.mk-hold-table[data-on='true'] {
+  border-color: rgb(var(--app-accent-rgb) / 0.5);
+  color: #d1fae5;
+}
+
+.mk-hold-table:disabled { cursor: default; opacity: 0.75; }
+.mk-hold-table:focus-visible { outline: 2px solid var(--mk-accent-400); outline-offset: 2px; }
+
+.mk-hold-box {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid var(--app-line);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.mk-hold-table[data-on='true'] .mk-hold-box {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+}
+
+.mk-hold-days { display: flex; flex-direction: column; gap: 8px; list-style: none; }
+
+.mk-hold-days li { display: flex; align-items: center; gap: 10px; }
+
+.mk-hold-day {
+  flex-shrink: 0;
+  width: 74px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-muted);
+}
+
+/* Six cells, one per table. Held for the WHOLE day — there is no timeslot
+   dimension in the model, and drawing one here would invent a feature. */
+.mk-hold-bar { display: flex; gap: 3px; flex: 1; min-width: 0; }
+
+.mk-hold-cell {
+  flex: 1;
+  height: 20px;
+  border-radius: 3px;
+  background: rgb(52 211 153 / 0.22);
+  border: 1px solid rgb(52 211 153 / 0.35);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.mk-hold-cell[data-held='true'] {
+  background: #1f2937;
+  border-color: var(--app-line);
+}
+
+.mk-hold-free {
+  flex-shrink: 0;
+  width: 56px;
+  text-align: right;
+  font-size: 0.75rem;
+  color: #34d399;
+}
+
+.mk-hold-free[data-none='true'] { color: var(--app-muted); }
+
+.mk-hold-note {
+  margin-top: 12px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--app-accent);
+  min-height: 2.4em;
+}
