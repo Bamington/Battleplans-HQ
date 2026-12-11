@@ -830,6 +830,23 @@ Live in production since 2026-08-14: `url` is `https://battlepack.app/app` and
 preview, so **never point `url` at a preview URL** — it repoints the app
 switcher for every user in production. Reach a preview by its own URL instead.
 
+## The marketing site
+
+`/` and `/stores` are the public marketing pages — see
+[src/marketing/CLAUDE.md](src/marketing/CLAUDE.md). The design system is
+`packages/marketing`, deliberately exempt from the UI component rules at the
+bottom of this file.
+
+Two things matter from here:
+
+- **`stores` is a reserved slug**, because `/stores` is a route this app
+  serves. The list lives in `App.tsx`, `battlepack_reserved_slugs()`
+  (20261211120000), the `vercel.json` rewrite, and here — all four have to
+  agree. A third marketing page means all four again.
+- **The site must never offer a signup**, because access is not self-serve
+  (see the access rules above). Its call to action is the form on `/stores`,
+  which writes a `venue_leads` row with `app = 'battlepack'`.
+
 ## Deploying to Production
 
 Before every production deploy, bump the version in `package.json`:
