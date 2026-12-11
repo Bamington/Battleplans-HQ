@@ -50,6 +50,9 @@ const LG_MAX_W: Record<string, string> = {
 };
 const DEFAULT_LG_MAX_W = 'lg:max-w-[50vw]';
 
+/** How many modals are open, so the last to close is the one that restores scrolling. */
+let openModals = 0;
+
 const Modal = ({ open, onClose, children, className = '' }: ModalProps) => {
   // Split the caller's desktop max-width out of className: below lg every modal
   // is 90vw; the caller's width only applies at lg+.
@@ -57,13 +60,16 @@ const Modal = ({ open, onClose, children, className = '' }: ModalProps) => {
   const lgMaxW     = (callerMaxW && LG_MAX_W[callerMaxW]) || DEFAULT_LG_MAX_W;
   const restClass  = callerMaxW ? className.replace(callerMaxW, '').trim() : className;
 
-  // Lock body scroll while open
+  // Lock body scroll while open. Counted, so a modal opened over another
+  // (a page's editor over the profile editor) doesn't unlock the page when it
+  // closes while the one beneath is still up.
   useEffect(() => {
-    if (open) {
-      document.body.style.overflow = 'hidden';
-    }
+    if (!open) return;
+    openModals += 1;
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.body.style.overflow = '';
+      openModals -= 1;
+      if (openModals === 0) document.body.style.overflow = '';
     };
   }, [open]);
 

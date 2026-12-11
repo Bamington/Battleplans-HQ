@@ -40,8 +40,25 @@ export interface LocationContentSummary {
   /** Width ÷ height, so the page can hold the space before the image loads. */
   cover_aspect: number | null;
   published: boolean;
+  /**
+   * Whether a published item is linked from the profile. False on a published
+   * page is "Hidden": its address works and nothing points at it. Missing
+   * means true.
+   */
+  listed?: boolean;
   published_at: string | null;
 }
+
+/**
+ * The three things a page can be. A post only ever uses the outer two.
+ *   draft   only the location's admins can open it
+ *   hidden  anyone with the address can read it; the profile doesn't link it
+ *   public  linked from the profile
+ */
+export type ContentStatus = 'draft' | 'hidden' | 'public';
+
+export const contentStatus = (item: { published: boolean; listed?: boolean }): ContentStatus =>
+  !item.published ? 'draft' : item.listed === false ? 'hidden' : 'public';
 
 /** One item in full. */
 export interface LocationContentItem extends LocationContentSummary {
@@ -69,6 +86,8 @@ export interface LocationContentDraft {
   cover_url: string | null;
   cover_aspect: number | null;
   published: boolean;
+  /** Linked from the profile once published. Left out, the stored answer stands. */
+  listed?: boolean;
   /** YYYY-MM-DD, or '' to let publishing stamp today. */
   published_on: string;
 }
@@ -168,7 +187,7 @@ export async function listLocationContentForAdmin(
 ): Promise<LocationContentItem[]> {
   const query = supabase
     .from('location_content')
-    .select('id, slug, kind, title, body, cover_url, cover_aspect, published, published_at, updated_at')
+    .select('id, slug, kind, title, body, cover_url, cover_aspect, published, listed, published_at, updated_at')
     .eq('location_id', locationId)
     .eq('kind', kind);
   const { data, error } = await (kind === 'page'
@@ -223,6 +242,7 @@ export async function saveLocationContent(
       cover_url: draft.cover_url ?? '',
       cover_aspect: draft.cover_aspect,
       published: draft.published,
+      ...(draft.listed === undefined ? {} : { listed: draft.listed }),
       // Midday, so the date reads the same in any time zone nearby.
       published_at: draft.published_on ? `${draft.published_on}T12:00:00` : '',
     },

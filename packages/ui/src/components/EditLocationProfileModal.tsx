@@ -1,16 +1,25 @@
 /**
  * EditLocationProfileModal — a venue or club admin edits its public profile
  *
- * Opened from "Edit Store Profile" / "Edit Club Profile" in the user menu while
- * that location is selected. Stores and clubs get the same editor; a club also
- * gets its public switch and a Venues tab.
+ * Opened from "Edit Store Profile" / "Edit Club Profile" in BattlePlan's user
+ * menu while that location is selected, and from "Manage club" / "Manage
+ * store" in the header of the profile itself (ProfilePage, LocationNewsPage)
+ * in every app. Stores and clubs get the same editor; a club also gets its
+ * public switch and a Venues tab.
  *
- *   Details — logo, name, tagline, @profile name, (club) public page,
- *             Store/Club Stats
- *   Page    — cover banner, About (200 words at most), links (the first is
- *             the page's main button when there's no booking)
- *   Rules   — House Rules / Code of Conduct, and a link to the full version
- *   Venues  — clubs only: where the club plays, and which is home
+ *   Basics — logo, name, tagline, @profile name, (club) public page,
+ *            Store/Club Stats
+ *   Info   — cover banner, About (200 words at most), links (the first is
+ *            the page's main button when there's no booking)
+ *   Pages  — the location's pages: ManageLocationContent, embedded. Pages
+ *            save on their own as they are written; Save here is only for
+ *            the other tabs.
+ *   Venues — clubs only: where the club plays, and which is home. This is
+ *            the whole of the profile's Where We Play.
+ *
+ * House Rules / Code of Conduct used to be a tab of their own. A club writes
+ * that as a page now, so the editor no longer shows the old fields; the
+ * columns are still in location_profiles and a save leaves them untouched.
  *
  * Opening hours and events aren't edited here: hours come from the venue's
  * timeslots and tables in Manage Store, events from BattlePack.
@@ -24,14 +33,23 @@
  */
 
 import { useEffect, useState } from 'react';
-import {
-  supabase, Modal, Button, Input, AvatarPicker, BannerPicker, Checkbox, Tabs,
-  RichTextEditor, SearchSelect, EditableListItem, Badge,
-  normaliseHandle, validateHandle, isHandleAvailable, HANDLE_MAX_LENGTH,
-  COVER_MIN_ASPECT, ABOUT_MAX_WORDS, RULES_MAX_WORDS, countWords,
-  type PendingBanner,
-} from '@battleplans/ui';
-import { friendlyError } from '@battleplans/ui';
+import { supabase } from '../lib/supabase';
+import Modal from './Modal';
+import Button from './Button';
+import Input from './Input';
+import AvatarPicker from './AvatarPicker';
+import BannerPicker, { type PendingBanner } from './BannerPicker';
+import Checkbox from './Checkbox';
+import Tabs from './Tabs';
+import RichTextEditor from './RichTextEditor';
+import SearchSelect from './SearchSelect';
+import EditableListItem from './EditableListItem';
+import Badge from './Badge';
+import ManageLocationContent from './ManageLocationContent';
+import { COVER_MIN_ASPECT, ABOUT_MAX_WORDS, countWords } from './LocationProfileView';
+import { normaliseHandle, validateHandle, isHandleAvailable, HANDLE_MAX_LENGTH } from '../lib/handles';
+import { locationPagePath } from '../lib/locationContent';
+import { friendlyError } from '../lib/errors';
 
 export interface EditableLocationProfile {
   id:    string;
@@ -63,13 +81,11 @@ interface ProfileForm {
   cover_aspect: number | null;
   tagline:      string;
   links:        LinkRow[];
-  rules:        string;
-  rules_url:    string;
 }
 
 const EMPTY_FORM: ProfileForm = {
   show_stats: false, is_public: false, about: '', cover_url: null, cover_aspect: null,
-  tagline: '', links: [], rules: '', rules_url: '',
+  tagline: '', links: [],
 };
 
 const ICON_BUCKET = 'location-icons';
@@ -150,7 +166,7 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
       const [{ data: lp, error: lpError }, clubVenues, options] = await Promise.all([
         supabase
           .from('location_profiles')
-          .select('show_stats, is_public, about, cover_url, cover_aspect, tagline, links, rules, rules_url')
+          .select('show_stats, is_public, about, cover_url, cover_aspect, tagline, links')
           .eq('location_id', location.id)
           .maybeSingle(),
         isClub
@@ -177,8 +193,6 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
           cover_aspect: lp.cover_aspect,
           tagline:      lp.tagline ?? '',
           links:        ((lp.links ?? []) as { label: string; url: string }[]).map(l => ({ key: newLinkKey(), ...l })),
-          rules:        lp.rules ?? '',
-          rules_url:    lp.rules_url ?? '',
         });
       }
       type ClubVenue = { is_home: boolean; venue: VenueOption | VenueOption[] | null };
@@ -195,7 +209,6 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
   }, [open]);
 
   const aboutWords  = countWords(form.about);
-  const rulesWords  = countWords(form.rules);
   const slugProblem = slug ? validateHandle(slug)?.replace(/Usernames?/g, 'Profile names') ?? null : null;
   // AvatarPicker shows images only; an emoji icon reads as "no picture".
   const currentLogoUrl = location.icon?.startsWith('http') ? location.icon : null;
@@ -223,18 +236,12 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
     if (!trimmed) { setError(`Please enter the ${noun.toLowerCase()}'s name.`); return; }
     if (!slug) { setError('Please choose a profile name.'); return; }
     if (slugProblem) { setError(slugProblem); return; }
-    if (rulesWords > RULES_MAX_WORDS) {
-      setError(`The ${isClub ? 'Code of Conduct' : 'House Rules'} is ${rulesWords.toLocaleString()} words. Please trim it to ${RULES_MAX_WORDS.toLocaleString()} or fewer, or link to the full version instead.`); return;
-    }
     if (aboutWords > ABOUT_MAX_WORDS) {
       setError(`About is ${aboutWords} words. Please trim it to ${ABOUT_MAX_WORDS} or fewer.`); return;
     }
     const links = form.links.filter(l => l.url.trim());
     const badLink = links.find(l => !isUrl(l.url));
     if (badLink) { setError(`“${badLink.url}” isn’t a web address.`); return; }
-    if (form.rules_url.trim() && !isUrl(form.rules_url)) {
-      setError('The rules link isn’t a web address.'); return;
-    }
 
     setSaving(true);
     try {
@@ -262,8 +269,6 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
         cover_aspect: coverAspect,
         tagline:      form.tagline.trim(),
         links:        links.map(l => ({ label: l.label.trim(), url: withScheme(l.url) })),
-        rules:        form.rules,
-        rules_url:    withScheme(form.rules_url),
       };
       if (isClub) {
         profile.is_public = form.is_public;
@@ -296,7 +301,6 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
   }
 
   const busy = saving || !loaded;
-  const rulesTitle = isClub ? 'Code of Conduct' : 'House Rules';
 
   const detailsTab = (
     <div className="flex flex-col gap-4">
@@ -441,30 +445,22 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
     </div>
   );
 
-  const rulesTab = (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-col">
-          <p className="font-body text-sm font-medium text-white">{rulesTitle}</p>
-          <p className="font-body text-xs text-gray-400">
-            {isClub
-              ? 'How you expect people to play and behave, at your events and online.'
-              : 'Gaming-room rules — painted models, food and drink, how to behave.'}
-          </p>
-        </div>
-        <RichTextEditor value={form.rules} onChange={rules => patch({ rules })} placeholder="Be kind. Roll dice where everyone can see them…" />
-        <p className={`font-body text-xs self-end ${rulesWords > RULES_MAX_WORDS ? 'text-red-400' : 'text-gray-400'}`}>
-          {rulesWords.toLocaleString()}/{RULES_MAX_WORDS.toLocaleString()} words
-        </p>
-      </div>
-      <Input
-        label="Link to the full version"
-        placeholder="yoursite.com/rules"
-        value={form.rules_url}
-        onChange={e => patch({ rules_url: e.target.value })}
-        disabled={busy}
-        state={form.rules_url.trim() && !isUrl(form.rules_url) ? 'error' : 'default'}
-        helperText="Optional. For when the whole thing lives on your website."
+  const pagesTab = (
+    <div className="flex flex-col gap-3">
+      <p className="font-body text-xs text-gray-400">
+        Free-standing pages on your profile: hobby standards, a code of conduct, how to find
+        you. Public ones are linked from your profile in this order. Each page saves on its own
+        when you write it; Save below is for the other tabs.
+      </p>
+      <ManageLocationContent
+        embedded
+        open={open}
+        onClose={onClose}
+        location={{ id: location.id, name: location.name, slug: location.slug }}
+        kind="page"
+        title="Pages"
+        noun="page"
+        hrefFor={location.slug ? slug => locationPagePath(location.slug!, slug) : undefined}
       />
     </div>
   );
@@ -472,9 +468,8 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
   const venuesTab = (
     <div className="flex flex-col gap-3">
       <p className="font-body text-xs text-gray-400">
-        The stores you play at. Your page lists them under Where We Play, and if your page is
-        public, each store’s page lists you under Clubs That Play Here. Stores where you’ve run a
-        BattlePack event are added automatically.
+        The stores you play at, and only these, are listed on your page under Where We Play.
+        If your page is public, each store’s page lists you under Clubs That Play Here.
       </p>
       {venues.map((v, i) => (
         <EditableListItem
@@ -536,9 +531,9 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
             variant="segmented"
             panelClassName="!p-0 !pt-5 !border-0 !bg-transparent !rounded-none"
             tabs={[
-              { id: 'details', label: 'Details', content: detailsTab },
-              { id: 'page',    label: 'Page',    content: pageTab },
-              { id: 'rules',   label: 'Rules',   content: rulesTab },
+              { id: 'details', label: 'Basics', content: detailsTab },
+              { id: 'page',    label: 'Info',   content: pageTab },
+              { id: 'pages',   label: 'Pages',  content: pagesTab },
               ...(isClub ? [{ id: 'venues', label: 'Venues', content: venuesTab }] : []),
             ]}
           />
@@ -556,7 +551,7 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
             >
               Cancel
             </Button>
-            <Button type="submit" className="flex-1" disabled={busy || !!slugProblem || aboutWords > ABOUT_MAX_WORDS || rulesWords > RULES_MAX_WORDS}>
+            <Button type="submit" className="flex-1" disabled={busy || !!slugProblem || aboutWords > ABOUT_MAX_WORDS}>
               {saving ? 'Saving…' : 'Save'}
             </Button>
           </div>
