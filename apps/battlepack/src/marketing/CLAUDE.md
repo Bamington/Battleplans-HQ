@@ -88,24 +88,49 @@ something the app does not do, and the hardest place to notice it.
   prices are made up. A real organiser's event on a marketing page is somebody's
   actual Saturday, and the prices stop being true the moment they change.
 
-## The three demos
+## The four demos
 
-`PackDemo`, `LeagueDemo` and `EventsDemo` are **replicas, not photographs** —
-hand-built markup that looks like the app and responds to a click. That's a real
-trade: a screenshot can't drift and these can. If `PackDocument` or
-`BattlepackListItem` gets restyled, nothing here fails and nothing tells you.
+`PackDemo`, `PairingsDemo` and `LeagueDemo` on `/`, `EventsDemo` on `/stores`.
+They are **replicas, not photographs** — hand-built markup that looks like the
+app and responds to a click. That's a real trade: a screenshot can't drift and
+these can. If `PackDocument` or `BattlepackListItem` gets restyled, nothing here
+fails and nothing tells you.
 
-Three, on two pages, is the budget. Everything else is `AppMock`.
+Four, on two pages, is the budget. Everything else is `AppMock`.
 
-`LeagueDemo` is the one worth the cost and the one to be careful with. Its
-arithmetic is `lib/leagues.ts`'s rules **deliberately re-stated rather than
-imported** — importing the real module would drag the pack types, the Supabase
-client and the segment shape onto a public page. If the league layout rules
-change, that file has to change too. The three it has to keep:
+**Two of them re-state real arithmetic, and both do it deliberately rather than
+importing it.** Importing `lib/leagues.ts` or `lib/pairings.ts` would drag the
+pack types, the entrant shape and eventually the Supabase client onto a public
+marketing page. The cost is that a change to either module is a change to its
+demo as well — and the real ones have tests, which is the right way round.
+
+`LeagueDemo` keeps three rules from `lib/leagues.ts`:
 
 - Rounds run end to end from the league's start, every one the same length.
 - An Event **occupies** the calendar. Everything after it starts later.
 - Rounds are numbered among themselves; an Event takes no number.
+
+`PairingsDemo` keeps five from `lib/pairings.ts`, and copies `mulberry32`
+exactly — a different PRNG would give different pairings for the same seed,
+which would make it a lookalike rather than a replica:
+
+- Round 1 is random, the bye included.
+- Later rounds pair **within score groups**, at random inside the group.
+- The lowest-ranked player of an odd group goes last, and floats down.
+- Nobody plays the same opponent twice; the search backtracks and widens.
+- The bye goes to the lowest-ranked player who has not had one.
+
+What it leaves out: the rematch fallback, the search budget, the round robin
+and the progression cut. A seven-player field over three rounds cannot reach
+any of them.
+
+Two things about it worth knowing before you change it. **It invents its
+results**, because standings that don't move demonstrate nothing — and the
+footer strip says so in as many words, because a demo that rolls dice must not
+imply the app does; in the app a player reports and the organiser confirms.
+And **the "floated down" badge is seed-dependent**: it renders only when a
+score group is odd, which the current seed does not produce inside three
+rounds. It is correct, and it is not on screen. Don't delete it as dead.
 
 ## Outstanding before launch
 

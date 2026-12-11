@@ -36,6 +36,7 @@ import {
 } from '@battleplans/marketing';
 import { BATTLEPACK_BRAND } from '../brand';
 import { PackDemo } from '../components/demos/PackDemo';
+import { PairingsDemo } from '../components/demos/PairingsDemo';
 import { LeagueDemo } from '../components/demos/LeagueDemo';
 import '../demos.css';
 
@@ -170,12 +171,13 @@ export default function LandingPage() {
             'What a win is worth is yours to set — majors and minors, or just wins and losses.',
             'Each game brings its own default scheme, so most events need no setting up at all.',
           ]}
-          /* Full width above the copy. A standings table is a grid of small
-             numbers, and at 400px beside the text it reads as texture. */
+          /* Full width above the copy, and a live demo rather than a mock:
+             the claim is that the NEXT round depends on the last one, which a
+             still picture cannot show. It lays the draw beside the table, so
+             it needs the whole column. */
           layout="stacked"
-          mock="stats"
-          alt="A round's pairings beside the standings: each player's points per round, and the running total."
-          aspect="aspect-[16/9]"
+          demo={<PairingsDemo />}
+          alt="A round's pairings beside the standings: who plays whom, who has the bye, and the running total."
         />
       </Section>
 

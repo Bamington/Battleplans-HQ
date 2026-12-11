@@ -391,3 +391,202 @@
   font-size: 0.9375rem;
   color: var(--app-muted);
 }
+
+/* ── Swiss pairings and standings ───────────────────────────────────────────
+ *
+ * The one demo that runs the full width of the page rather than sitting in a
+ * column, because it shows two things side by side and the whole point is that
+ * the left one is computed from the right one. Below md the two stack, which
+ * is also the order you read them in.
+ */
+
+.mk-pair { gap: 0; }
+
+.mk-pair-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--app-line);
+}
+
+/* The header's title is left-aligned here, unlike the centred demo header the
+   other three use: this one has a control beside it. */
+.mk-pair .mk-demo-title { text-align: left; }
+
+.mk-pair-sub {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  color: var(--app-muted);
+}
+
+.mk-pair-action {
+  flex-shrink: 0;
+  padding: 9px 16px;
+  border: 1px solid rgb(var(--app-accent-rgb) / 0.45);
+  border-radius: 999px;
+  background: rgb(var(--app-accent-rgb) / 0.12);
+  font-family: var(--mk-font-ui);
+  font-size: 0.875rem;
+  color: #d1fae5;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.mk-pair-action:hover {
+  background: rgb(var(--app-accent-rgb) / 0.2);
+  border-color: rgb(var(--app-accent-rgb) / 0.7);
+}
+
+.mk-pair-action:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-pair-body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  flex: 1;
+  min-height: 0;
+  padding: 14px 0;
+}
+
+/* Pairings get the room; the standings are seven short rows. */
+@media (min-width: 768px) {
+  .mk-pair-body { grid-template-columns: 1.55fr 1fr; gap: 28px; }
+}
+
+.mk-pair-col { display: flex; flex-direction: column; min-width: 0; }
+
+.mk-pair-label {
+  margin-bottom: 8px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-pair-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+}
+
+.mk-pair-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+}
+
+/* The bye is not a table, and the row says so before you read it. */
+.mk-pair-row[data-bye='true'] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.mk-pair-table {
+  flex-shrink: 0;
+  width: 66px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-pair-names {
+  min-width: 0;
+  font-size: 0.9375rem;
+  color: #d1d5db;
+}
+
+.mk-pair-names strong {
+  font-family: var(--mk-font-display);
+  font-weight: 400;
+  font-size: 1.0625rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-pair-v { padding: 0 6px; color: var(--app-muted); }
+
+/* A float is the rule that is hardest to believe from a still picture — a
+   player paired outside their own score group because their group was odd. */
+.mk-pair-float {
+  margin-left: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgb(var(--app-accent-rgb) / 0.14);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--app-accent);
+}
+
+.mk-pair-empty {
+  padding: 18px 0;
+  max-width: 44ch;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--app-muted);
+}
+
+.mk-pair-standings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+}
+
+.mk-pair-standings li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--app-row);
+  border: 1px solid transparent;
+}
+
+/* The leader, and only while there is one — everybody on nought points is not
+   a leaderboard. */
+.mk-pair-standings li:first-child { border-color: rgb(var(--app-accent-rgb) / 0.35); }
+
+.mk-pair-pos {
+  flex-shrink: 0;
+  width: 16px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-muted);
+}
+
+.mk-pair-who { flex: 1; min-width: 0; font-size: 0.9375rem; color: #d1d5db; }
+
+.mk-pair-pts {
+  flex-shrink: 0;
+  font-family: var(--mk-font-display);
+  font-size: 1.0625rem;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text);
+}
+
+.mk-pair-foot {
+  flex-shrink: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--app-line);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--app-muted);
+}
