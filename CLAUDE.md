@@ -167,6 +167,20 @@ draft/published switch owned by one location.
 - **A post is dated; a page is ordered.** Posts list newest first. Pages list
   by `sort_order`, which only `move_location_content` changes (Up and Down
   in the manager), and show no date.
+- **A page is Draft, Hidden or Public; a post is a draft or published.** Two
+  switches, not a status: `published` is "may this be read" and every single
+  read, link preview and event link asks only that; `listed` (20261211100000)
+  is "does the profile link it" and only the list (`get_location_posts`)
+  asks it. Hidden is published and not listed. `contentStatus()` in
+  `lib/locationContent.ts` is the one reading.
+- **A profile and its pages share one navigation**, `LocationProfileNav`:
+  Home, then every Public page, sticky under the app header. Its identity bar
+  (logo, name, actions) opens on the profile once the profile card has
+  scrolled away and is always open on a page. Below `md` the links are one
+  dropdown. No public pages, no navigation on the profile.
+- **A page written under headings gets a table of contents** (h1 to h3, two
+  or more), built in `LocationNewsPage` from the rendered headings, which is
+  also what gives them their `#section` ids.
 - **The slug is made from the title on first save and never changes.** It is
   the address people shared. Renaming a post keeps its link.
 - **There are no write policies.** `save_location_content` and
@@ -209,8 +223,14 @@ draft/published switch owned by one location.
   Save: the editor links a chosen file at a placeholder address and the save
   uploads each one still in the text. A file is never overwritten, because its
   address has been shared; removing the link does not delete the file.
-- **Admins reach it from BattlePlan's user menu** — Manage News and Manage
-  Pages, beside Edit Store/Club Profile, while that location is selected.
+- **Admins reach it through the profile editor** (`EditLocationProfileModal`,
+  `packages/ui`): pages are its Pages tab, news is Manage News in BattlePlan's
+  user menu. The editor opens from "Manage club / store" in the header of the
+  profile and its pages, in every app, and from Edit Store/Club Profile in
+  BattlePlan's user menu. House Rules / Code of Conduct are no longer edited
+  or shown — a club writes them as a page; the columns remain, untouched.
+- **Where We Play is exactly the club's Venues tab** (20261211110000). A
+  store's Clubs That Play Here still adds clubs that ran events there.
 
 ## Error messages
 

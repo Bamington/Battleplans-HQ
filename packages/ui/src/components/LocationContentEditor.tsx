@@ -1,9 +1,10 @@
 /**
  * LocationContentEditor.tsx — write or edit one news post, or one page.
  *
- * A modal: title, cover image, markdown body, and whether it is published.
- * Opened from ManageLocationContent, which passes `kind` and `noun`. A post
- * also has a date; a page doesn't show one, so it isn't asked for.
+ * A modal: title, cover image, markdown body, and who can see it. Opened from
+ * ManageLocationContent, which passes `kind` and `noun`. A post is published
+ * or not, and has a date. A page has three states instead (Draft, Hidden,
+ * Public: see ContentStatus) and no date.
  *
  * Nothing is written until Save. The cover is cropped locally and uploaded
  * only then, so an abandoned draft leaves nothing behind in storage. Attached
@@ -32,14 +33,15 @@ import Modal from './Modal';
 import Input from './Input';
 import Button from './Button';
 import Checkbox from './Checkbox';
+import Select from './Select';
 import BannerPicker, { type PendingBanner } from './BannerPicker';
 import RichTextEditor from './RichTextEditor';
 import { countWords } from './LocationProfileView';
 import { friendlyError } from '../lib/errors';
 import {
   CONTENT_MAX_WORDS, CONTENT_TITLE_MAX, CONTENT_FILE_ACCEPT, CONTENT_FILE_MAX_BYTES, PENDING_FILE_PREFIX,
-  locationFileProblem, saveLocationContent, uploadLocationContentCover, uploadLocationFile,
-  type LocationContentItem, type LocationContentKind,
+  contentStatus, locationFileProblem, saveLocationContent, uploadLocationContentCover, uploadLocationFile,
+  type ContentStatus, type LocationContentItem, type LocationContentKind,
 } from '../lib/locationContent';
 
 export interface LocationContentEditorProps {
@@ -60,10 +62,17 @@ export interface LocationContentEditorProps {
    * it uploads the cover and calls save_location_content.
    */
   save?: (draft: {
-    title: string; body: string; published: boolean; published_on: string;
+    title: string; body: string; published: boolean; listed: boolean; published_on: string;
     cover: PendingBanner | null | undefined;
   }) => Promise<{ id: string; slug: string; published: boolean }>;
 }
+
+/** What each state of a page means, said to the person choosing it. */
+const STATUS_HELP: Record<ContentStatus, string> = {
+  draft:  'Only your admins can see it.',
+  hidden: 'Anyone with the link can read it, but it isn’t linked from your profile.',
+  public: 'Anyone can read it, and it’s linked from your profile.',
+};
 
 /** YYYY-MM-DD in local time, for the date input. */
 const toDateInput = (iso: string | null | undefined): string => {
@@ -78,6 +87,7 @@ export default function LocationContentEditor({
   const [title,       setTitle]       = useState('');
   const [body,        setBody]        = useState('');
   const [published,   setPublished]   = useState(false);
+  const [listed,      setListed]      = useState(true);
   const [publishedOn, setPublishedOn] = useState('');
   // undefined = untouched, PendingBanner = new cover to upload, null = remove it.
   const [cover,       setCover]       = useState<PendingBanner | null | undefined>(undefined);
@@ -97,6 +107,7 @@ export default function LocationContentEditor({
     setTitle(item?.title ?? '');
     setBody(item?.body ?? '');
     setPublished(item?.published ?? false);
+    setListed(item?.listed ?? true);
     setPublishedOn(toDateInput(item?.published_at));
     setCover(undefined);
     setError(null);
@@ -109,6 +120,13 @@ export default function LocationContentEditor({
   const tooLong = words > CONTENT_MAX_WORDS;
   const Noun = noun[0].toUpperCase() + noun.slice(1);
   const isPage = kind === 'page';
+  const status = contentStatus({ published, listed });
+
+  function setStatus(next: ContentStatus) {
+    setPublished(next !== 'draft');
+    // A draft keeps whichever of the other two it would become.
+    if (next !== 'draft') setListed(next === 'public');
+  }
 
   function attachFile(file: File) {
     const problem = locationFileProblem(file);
@@ -148,7 +166,7 @@ export default function LocationContentEditor({
     setSaving(true);
     try {
       const saved = save
-        ? await save({ title, body, published, published_on: isPage ? '' : publishedOn, cover })
+        ? await save({ title, body, published, listed, published_on: isPage ? '' : publishedOn, cover })
         : await (async () => {
             let coverUrl    = item?.cover_url ?? null;
             let coverAspect = item?.cover_aspect ?? null;
@@ -160,7 +178,7 @@ export default function LocationContentEditor({
             }
             const bodyToSave = await withFilesUploaded(body);
             return saveLocationContent(locationId, item?.id ?? null, {
-              title, body: bodyToSave, published, published_on: isPage ? '' : publishedOn, cover_url: coverUrl, cover_aspect: coverAspect,
+              title, body: bodyToSave, published, listed, published_on: isPage ? '' : publishedOn, cover_url: coverUrl, cover_aspect: coverAspect,
             }, kind);
           })();
       onSaved?.(saved);
@@ -179,7 +197,9 @@ export default function LocationContentEditor({
           {item ? `Edit ${noun}` : `New ${noun}`}
         </h1>
 
-        <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); handleSave(); }}>
+        {/* stopPropagation: React carries a submit up through the portal, and this
+            editor may sit inside another form (the profile editor's Pages tab). */}
+        <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); e.stopPropagation(); handleSave(); }}>
           <Input
             label="Title"
             value={title}
@@ -217,15 +237,28 @@ export default function LocationContentEditor({
 
           <div className="flex flex-col sm:flex-row sm:items-start gap-4">
             <div className="flex-1">
-              <Checkbox
-                label="Published"
-                helperText={isPage
-                  ? 'Off, it’s a draft only your admins can see. On, it’s linked from your profile.'
-                  : 'Off, it’s a draft only your admins can see. On, it appears on your page.'}
-                checked={published}
-                disabled={saving}
-                onChange={e => setPublished(e.target.checked)}
-              />
+              {isPage ? (
+                <Select
+                  label="Visibility"
+                  value={status}
+                  disabled={saving}
+                  onChange={e => setStatus(e.target.value as ContentStatus)}
+                  options={[
+                    { value: 'draft',  label: 'Draft' },
+                    { value: 'hidden', label: 'Hidden' },
+                    { value: 'public', label: 'Public' },
+                  ]}
+                  helperText={STATUS_HELP[status]}
+                />
+              ) : (
+                <Checkbox
+                  label="Published"
+                  helperText="Off, it’s a draft only your admins can see. On, it appears on your page."
+                  checked={published}
+                  disabled={saving}
+                  onChange={e => setPublished(e.target.checked)}
+                />
+              )}
             </div>
             {!isPage && (
               <div className="sm:w-48">

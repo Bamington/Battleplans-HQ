@@ -15,11 +15,13 @@
  *              @slug, kind, address
  *              (venues; opens in Google Maps), links
  *   actions  — Book a table (a venue with opening hours), else the first link
- *              as the main button; Manage (its admins)
+ *              as the main button. Managing the profile is in the page's
+ *              header (ProfilePage), not here.
  *   sections — About · News · Happening Now · Upcoming Events · Opening Hours (venue)
- *              / Club Nights (club) · Store/Club Stats · Past Events · House
- *              Rules (venue) / Code of Conduct (club) · Where We Play (club) /
- *              Clubs That Play Here (venue). Each is hidden when it has nothing
+ *              / Club Nights (club) · Store/Club Stats · Past Events · Where We
+ *              Play (club: exactly its Venues tab) / Clubs That Play Here (venue).
+ *              House Rules / Code of Conduct are no longer shown: a club writes
+ *              them as a page. Each is hidden when it has nothing
  *              to say, except a venue's Opening Hours.
  *
  * Events come from BattlePack. One can be held AT a store and run BY a club,
@@ -50,17 +52,16 @@
  * groups it by year and offers filters by game, year and style.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Button from './Button';
 import Badge from './Badge';
 import Select from './Select';
 import MarkdownBody from './MarkdownBody';
+import LocationProfileNav, { LocationLogo } from './LocationProfileNav';
 import MapPin from '../icons/MapPin';
 import Trophy from '../icons/Trophy';
 import Calendar from '../icons/Calendar';
-import Settings from '../icons/Settings';
 import ExternalLink from '../icons/ExternalLink';
-import UsersGroupRounded from '../icons/UsersGroupRounded';
 import { GAME_ICONS } from '../lib/gameArt';
 import { EVENT_STYLES, eventStyleLabel } from '../lib/eventStyles';
 import { excerptOf, formatContentDate, type LocationContentSummary } from '../lib/locationContent';
@@ -195,8 +196,6 @@ export interface LocationProfileViewProps {
    * Hours row. Pass it only for a signed-in viewer; omit and the rows have none.
    */
   onBookDate?: (date: string) => void;
-  /** Manage this location. Shown only to its own staff, and only when given. */
-  onManage?: () => void;
   /**
    * The location's published news, newest first, with the total so the
    * section can offer the rest. Omit (or pass none) and there is no News.
@@ -208,6 +207,8 @@ export interface LocationProfileViewProps {
   newsHref?: string;
   /** The location's published pages, in its admin's order. */
   pages?: LocationContentSummary[] | null;
+  /** The profile's own address, for the navigation's Home. Left out, there is no navigation. */
+  homeHref?: string;
   /** Where a page is read. Needed for the page links to show. */
   pageHref?: (slug: string) => string;
   /**
@@ -247,13 +248,6 @@ export const COVER_MIN_ASPECT = 640 / COVER_MAX_HEIGHT;
 /** About is a short introduction, not a history: at most this many words. */
 export const ABOUT_MAX_WORDS = 200;
 
-/**
- * House Rules / Code of Conduct: room for a real one (a club's full code runs
- * to a couple of thousand words). The database's backstop is 25,000 characters.
- */
-export const RULES_MAX_WORDS = 3000;
-/** Rules longer than this start collapsed on the page, behind "Show more". */
-const RULES_PREVIEW_WORDS = 120;
 
 /**
  * Words as update_location_profile counts them (public.word_count): runs of
@@ -323,26 +317,6 @@ function nextDateFor(day: Weekday, slots: LocationProfileSlot[], today = new Dat
 /** 'discord.gg/abc' from 'https://discord.gg/abc/' — for a link with no label. */
 function shortUrl(url: string): string {
   return url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
-}
-
-function Logo({ icon, kind, size = 160, className = '' }: { icon: string | null; kind: LocationProfileKind; size?: number; className?: string }) {
-  // An uploaded logo is drawn as it is: no backing square, nothing cropped, so
-  // a transparent one sits straight on whatever is behind it.
-  if (icon?.startsWith('http')) {
-    return <img src={icon} alt="" className={`rounded-lg object-contain shrink-0 ${className}`} style={{ width: size, height: size }} />;
-  }
-  return (
-    <div
-      className={`rounded-lg overflow-hidden bg-neutral-700 flex items-center justify-center shrink-0 ${className}`}
-      style={{ width: size, height: size }}
-    >
-      {icon
-          ? <span className="leading-none" style={{ fontSize: size * 0.45 }}>{icon}</span>
-          : kind === 'club'
-            ? <UsersGroupRounded className="w-[35%] h-[35%] text-neutral-400" />
-            : <MapPin className="w-[35%] h-[35%] text-neutral-400" />}
-    </div>
-  );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -489,7 +463,7 @@ function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href:
 function PlaceRow({ place, kind, href }: { place: LocationProfilePlace; kind: LocationProfileKind; href?: string }) {
   const body = (
     <>
-      <Logo icon={place.icon} kind={kind} size={40} className="rounded-md" />
+      <LocationLogo icon={place.icon} kind={kind} size={40} className="rounded-md" />
       <div className="flex flex-col flex-1 min-w-0">
         <span className="font-heading text-base text-white leading-6 truncate">{place.name}</span>
         {place.address && <span className="font-body text-xs text-neutral-400 leading-4 truncate">{place.address}</span>}
@@ -507,13 +481,15 @@ function PlaceRow({ place, kind, href }: { place: LocationProfilePlace; kind: Lo
   );
 }
 
-export default function LocationProfileView({ profile, eventHref, placeHref, onBook, onBookDate, onManage, loadPastEvents, posts, postHref, newsHref, pages, pageHref }: LocationProfileViewProps) {
+export default function LocationProfileView({ profile, eventHref, placeHref, onBook, onBookDate, loadPastEvents, posts, postHref, newsHref, pages, pageHref, homeHref }: LocationProfileViewProps) {
+  // The name in the profile card: once it scrolls under the navigation, the
+  // navigation's own identity bar opens in its place.
+  const nameRef = useRef<HTMLHeadingElement>(null);
   const { location: loc, viewer, events } = profile;
   const [showAllPast, setShowAllPast] = useState(false);
   // undefined = not asked for yet; the full archive once "Show all" has loaded it.
   const [archive, setArchive] = useState<LocationProfileEvent[] | undefined>(undefined);
   const [archiveLoading, setArchiveLoading] = useState(false);
-  const [rulesOpen, setRulesOpen] = useState(false);
   const [pastGame, setPastGame] = useState('');
   const [pastYear, setPastYear] = useState('');
   const [pastStyle, setPastStyle] = useState('');
@@ -585,8 +561,40 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
     setShowAllPast(true);
   };
   const hasCover = !!content?.cover_url;
+  const hasActions = canBook || !!leadLink;
+  /** The profile's main actions: stacked in the card, side by side in the navigation's bar. */
+  const actions = (stacked: boolean) => {
+    const width = stacked ? 'w-full justify-center' : '';
+    return (
+      <>
+        {canBook && (
+          <Button color="primary" leftIcon={<Calendar className="w-4 h-4" />} className={width} onClick={onBook}>
+            Book a table
+          </Button>
+        )}
+        {leadLink && (
+          <Button href={leadLink.url} external color="primary" rightIcon={<ExternalLink className="w-4 h-4" />} className={width}>
+            {leadLink.label || shortUrl(leadLink.url)}
+          </Button>
+        )}
+      </>
+    );
+  };
 
   return (
+    <>
+    {homeHref && pageHref && (
+      <LocationProfileNav
+        location={loc}
+        tagline={content?.tagline}
+        pages={pages ?? []}
+        active="home"
+        homeHref={homeHref}
+        pageHref={pageHref}
+        anchor={nameRef}
+        actions={hasActions ? actions(false) : undefined}
+      />
+    )}
     <div className="flex flex-col w-full mx-auto" style={{ maxWidth: PAGE_MAX_WIDTH }}>
       {/* The cover runs edge to edge of the page, up to PAGE_MAX_WIDTH, and is
           never taller than COVER_HEIGHT; narrower than that it keeps a
@@ -603,10 +611,10 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
       <div className={`relative w-full max-w-2xl mx-auto px-4 pb-8 flex flex-col gap-8 ${hasCover ? '-mt-10 sm:-mt-20' : 'pt-8'}`}>
       <article className="w-full bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl overflow-hidden">
         <div className="p-6 gap-4 flex flex-col items-center">
-          <Logo icon={loc.icon} kind={loc.kind} size={128} />
+          <LocationLogo icon={loc.icon} kind={loc.kind} size={128} />
 
           <div className="flex flex-col w-full items-center gap-1">
-            <h1 className="font-heading text-white text-4xl leading-[44px] text-center break-words [text-shadow:0px_0px_4px_rgba(255,255,255,0.1)]">
+            <h1 ref={nameRef} className="font-heading text-white text-4xl leading-[44px] text-center break-words [text-shadow:0px_0px_4px_rgba(255,255,255,0.1)]">
               {loc.name}
             </h1>
             {content?.tagline && (
@@ -651,41 +659,11 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
             </div>
           )}
 
-          {(canBook || leadLink || (viewer.can_manage && onManage)) && (
-            <div className="flex flex-col gap-2 w-full max-w-[300px]">
-              {canBook && (
-                <Button color="primary" leftIcon={<Calendar className="w-4 h-4" />} className="w-full justify-center" onClick={onBook}>
-                  Book a table
-                </Button>
-              )}
-              {leadLink && (
-                <Button
-                  href={leadLink.url}
-                  external
-                  color="primary"
-                  rightIcon={<ExternalLink className="w-4 h-4" />}
-                  className="w-full justify-center"
-                >
-                  {leadLink.label || shortUrl(leadLink.url)}
-                </Button>
-              )}
-              {viewer.can_manage && onManage && (
-                <Button variant="outline" color="secondary" leftIcon={<Settings className="w-4 h-4" />} className="w-full justify-center" onClick={onManage}>
-                  Manage {KIND_LABEL[loc.kind].toLowerCase()}
-                </Button>
-              )}
-            </div>
+          {hasActions && (
+            <div className="flex flex-col gap-2 w-full max-w-[300px]">{actions(true)}</div>
           )}
         </div>
       </article>
-
-      {pageHref && pages && pages.length > 0 && (
-        <nav aria-label="Pages" className="flex flex-wrap gap-2 -mt-3">
-          {pages.map(p => (
-            <Button key={p.id} size="sm" variant="outline" color="secondary" href={pageHref(p.slug)}>{p.title}</Button>
-          ))}
-        </nav>
-      )}
 
       {content?.about && (
         <Section title="About">
@@ -869,44 +847,6 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
         </Section>
       )}
 
-      {(content?.rules || content?.rules_url) && (
-        <Section title={isClub ? 'Code of Conduct' : 'House Rules'}>
-          <div className={`${PANEL} p-[13px] flex flex-col gap-3`}>
-            {content.rules && (
-              countWords(content.rules) > RULES_PREVIEW_WORDS ? (
-                <>
-                  {/* A full code of conduct would bury everything under it. Collapsed,
-                      it fades out; the whole text is still in the page for anyone
-                      searching it. */}
-                  <div className={rulesOpen ? '' : 'relative max-h-48 overflow-hidden'}>
-                    <MarkdownBody className="text-sm leading-6 text-neutral-200">{content.rules}</MarkdownBody>
-                    {!rulesOpen && (
-                      <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-neutral-800 to-transparent pointer-events-none" />
-                    )}
-                  </div>
-                  <Button size="xs" variant="outline" color="secondary" className="self-start" onClick={() => setRulesOpen(v => !v)}>
-                    {rulesOpen ? 'Show less' : 'Show more'}
-                  </Button>
-                </>
-              ) : (
-                <MarkdownBody className="text-sm leading-6 text-neutral-200">{content.rules}</MarkdownBody>
-              )
-            )}
-            {content.rules_url && (
-              <a
-                href={content.rules_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 font-body text-sm text-primary-400 hover:text-primary-300 self-start"
-              >
-                Read the full {isClub ? 'Code of Conduct' : 'house rules'}
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
-          </div>
-        </Section>
-      )}
-
       {places.length > 0 && (
         <Section title={isClub ? 'Where We Play' : 'Clubs That Play Here'}>
           <ul className={`${PANEL} divide-y divide-neutral-700/70 overflow-hidden`}>
@@ -923,5 +863,6 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
       )}
       </div>
     </div>
+    </>
   );
 }
