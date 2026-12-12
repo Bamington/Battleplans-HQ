@@ -830,6 +830,23 @@ Live in production since 2026-08-14: `url` is `https://battlepack.app/app` and
 preview, so **never point `url` at a preview URL** — it repoints the app
 switcher for every user in production. Reach a preview by its own URL instead.
 
+## The marketing site
+
+`/` and `/stores` are the public marketing pages — see
+[src/marketing/CLAUDE.md](src/marketing/CLAUDE.md). The design system is
+`packages/marketing`, deliberately exempt from the UI component rules at the
+bottom of this file.
+
+Two things matter from here:
+
+- **`stores` is a reserved slug**, because `/stores` is a route this app
+  serves. The list lives in `App.tsx`, `battlepack_reserved_slugs()`
+  (20261211120000), the `vercel.json` rewrite, and here — all four have to
+  agree. A third marketing page means all four again.
+- **The site must never offer a signup**, because access is not self-serve
+  (see the access rules above). Its call to action is the form on `/stores`,
+  which writes a `venue_leads` row with `app = 'battlepack'`.
+
 ## Deploying to Production
 
 Before every production deploy, bump the version in `package.json`:
@@ -840,6 +857,14 @@ Before every production deploy, bump the version in `package.json`:
 The build date and version shown in the app are injected at build time from
 `package.json` — no other files need updating. That injection is the
 `__APP_VERSION__` / `__APP_BUILD_DATE__` `define` block in `vite.config.ts`.
+
+**A marketing-site change is the exception and bumps nothing** — see the root
+`CLAUDE.md`. The version is the app's, and a public page a signed-in user never
+sees is not a release to them.
+
+That rule arrived late: 0.43.0, 0.44.0 and 0.45.0 were all bumped for work on
+`src/marketing/` and would not be bumped today. They stand rather than being
+rewound, so 0.45.0 is the version the marketing site first ships under.
 
 **After bumping the version, ask whether they want an update note** — a News & Updates entry published through Manage Updates. Ask; never write one unprompted, and never skip asking. If the change is something users must understand before carrying on, ask whether it warrants a welcome flow too. See the root `CLAUDE.md` for both.
 

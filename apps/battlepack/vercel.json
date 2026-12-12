@@ -17,7 +17,7 @@
       "destination": "/api/profile-og?handle=:handle"
     },
     {
-      "source": "/:slug((?!@|app$|app/|login|auth|gallery|api/|game-art\\.json$)[^/]+)",
+      "source": "/:slug((?!@|app$|app/|login|auth|gallery|stores$|api/|game-art\\.json$)[^/]+)",
       "destination": "/api/og?slug=:slug"
     },
     {

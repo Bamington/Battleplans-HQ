@@ -80,13 +80,18 @@ export function FeatureDeepDive({
     return (
       <div>
         <Reveal>
-          <ScreenshotFrame
-            mock={mock}
-            src={src}
-            srcMobile={srcMobile}
-            alt={alt}
-            aspect={aspect ?? 'aspect-[8/5]'}
-          />
+          {/* A demo brings its own frame, exactly as in the split layout
+              below. Stacked is where a WIDE demo belongs — one that lays two
+              things side by side has no business in a 400px column. */}
+          {demo ?? (
+            <ScreenshotFrame
+              mock={mock}
+              src={src}
+              srcMobile={srcMobile}
+              alt={alt}
+              aspect={aspect ?? 'aspect-[8/5]'}
+            />
+          )}
         </Reveal>
 
         <Reveal delay={60} className="mt-14 text-center md:mt-16">
