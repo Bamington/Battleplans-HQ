@@ -42,6 +42,13 @@ interface HeroProps {
   alt?: string;
   /** Match the asset's shape so the hero isn't cropped by the frame. */
   aspect?: string;
+  /**
+   * An interactive replica in place of the product shot — see the apps'
+   * demos. It brings its OWN frame, hero glow included, because a demo sizes
+   * itself to its content rather than to an aspect ratio the frame imposes.
+   * When present, `mock`, `src`, `alt` and `aspect` are unused.
+   */
+  demo?: React.ReactNode;
 }
 
 export function Hero({
@@ -58,6 +65,7 @@ export function Hero({
   srcMobile,
   alt,
   aspect = 'aspect-[16/10]',
+  demo,
 }: HeroProps) {
   return (
     <section className="mk-surface-base mk-glow relative overflow-hidden pt-[124px] pb-20 md:pt-[152px] md:pb-28 lg:pb-32">
@@ -92,7 +100,9 @@ export function Hero({
         </div>
 
         <Reveal delay={240} className="mt-16 md:mt-20">
-          <ScreenshotFrame hero mock={mock} src={src} srcMobile={srcMobile} alt={alt} aspect={aspect} />
+          {demo ?? (
+            <ScreenshotFrame hero mock={mock} src={src} srcMobile={srcMobile} alt={alt} aspect={aspect} />
+          )}
         </Reveal>
 
         {trustLine && (

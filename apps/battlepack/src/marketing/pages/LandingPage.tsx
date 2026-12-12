@@ -24,8 +24,10 @@
  * Surfaces alternate base / raised down the page so sections separate without
  * hard rules, and the only two accent moments are the hero and the closing CTA.
  *
- * SCREENSHOTS: the two live demos are the real thing; every other frame is
- * still <AppMock>, which is a placeholder. See this directory's CLAUDE.md.
+ * SCREENSHOTS: there are none, and no placeholders either. Every frame on this
+ * page is a live replica — the hero included since 2026-12-12. See this
+ * directory's CLAUDE.md for which demo belongs to which section, and for what
+ * a replica costs when the app gets restyled.
  */
 
 import {
@@ -35,6 +37,7 @@ import {
   type Pillar, type Tile,
 } from '@battleplans/marketing';
 import { BATTLEPACK_BRAND } from '../brand';
+import { EditorDemo } from '../components/demos/EditorDemo';
 import { PackDemo } from '../components/demos/PackDemo';
 import { PairingsDemo } from '../components/demos/PairingsDemo';
 import { RosterDemo } from '../components/demos/RosterDemo';
@@ -106,9 +109,16 @@ export default function LandingPage() {
          * first question is "will this save me an evening", and a logo wall
          * doesn't answer it. It goes in when there are events worth naming.
          */
-        mock="page"
-        alt="A published Battlepack: the event's banner and title, a card of key information beside the details, and the sections a player needs to read."
-        aspect="aspect-[16/10]"
+        /*
+         * THE EDITOR, not the published pack.
+         *
+         * The headline promises three verbs and the editor is the one screen
+         * all three happen in — and it is the only demo of it on the site,
+         * which is why it is up here rather than in a section. The published
+         * pack has its own demo one section down, so putting it here too would
+         * have said the same thing twice before the reader had scrolled.
+         */
+        demo={<EditorDemo />}
       />
 
       <Section tone="raised">

@@ -43,6 +43,9 @@ In `apps/<app>/src/marketing/`: everything that is one app's own.
 - **`pages/`** — every page. A page is copy, and copy is not shareable.
 - **`components/demos/`** and **`demos.css`** — the interactive replicas. The
   generic shell is here; a replica of one app's screen is that app's.
+  `Hero` and `FeatureDeepDive` each take a `demo` slot that REPLACES the whole
+  `ScreenshotFrame`, so a demo brings its own frame — and a hero demo has to
+  add `mk-frame-hero` itself or it loses the wider underglow.
 - **`assets/`** — screenshots and logos.
 - The signup form, because it touches Supabase.
 

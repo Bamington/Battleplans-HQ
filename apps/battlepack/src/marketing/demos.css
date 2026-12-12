@@ -1065,3 +1065,581 @@
   color: var(--app-accent);
   min-height: 2.4em;
 }
+
+/* ── The editor, three columns ───────────────────────────────────────────────
+ *
+ * The landing page's hero. The only demo on this site that is a SCREEN rather
+ * than a panel, which is why it is the one that overrides the shared shell's
+ * single-panel layout: .mk-demo-editor turns the demo box into a column, the
+ * grid takes the room, and the footnote takes the last line.
+ *
+ * Columns at lg: 192px of nav, the document, 272px of form. Narrower than the
+ * app's own 432px panels because the frame is a picture of the app at about
+ * two-thirds size, not the app — and the document, which is the one column
+ * worth reading, keeps the remainder.
+ */
+.mk-demo-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mk-editor {
+  display: grid;
+  grid-template-columns: 192px minmax(0, 1fr) 272px;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.mk-editor-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  background: var(--app-panel);
+  border: 1px solid var(--app-line);
+  border-radius: 10px;
+}
+
+/* Which column you're looking at, since three unlabelled panels of app
+   furniture don't announce themselves at this size. */
+.mk-editor-col-label {
+  flex-shrink: 0;
+  margin-bottom: 10px;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mk-editor-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mk-editor-nav-item { display: contents; }
+
+/* The two pseudo-rows are not registry categories, and the divider is the
+   only thing on screen that says so. */
+.mk-editor-nav-rule {
+  display: block;
+  height: 1px;
+  margin: 6px 0;
+  background: var(--app-line);
+}
+
+.mk-editor-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  color: #d1d5db;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.mk-editor-nav-btn:hover { background: var(--app-row); color: var(--app-text); }
+
+.mk-editor-nav-btn[aria-pressed='true'] {
+  background: rgb(var(--app-accent-rgb) / 0.14);
+  border-color: rgb(var(--app-accent-rgb) / 0.4);
+  color: var(--app-text);
+}
+
+.mk-editor-nav-name { flex: 1; min-width: 0; }
+
+.mk-editor-tick { flex-shrink: 0; font-size: 0.75rem; color: #34d399; }
+
+/* A half-answered category is what the publish check catches, so it says so
+   here rather than looking finished. */
+.mk-editor-todo {
+  flex-shrink: 0;
+  font-size: 0.625rem;
+  letter-spacing: 0.02em;
+  color: #fbbf24;
+}
+
+/*
+ * The document column scrolls on its own, and is position: relative so the
+ * component can read a section's offsetTop against it.
+ */
+.mk-editor-doc {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scroll-behavior: smooth;
+}
+
+.mk-editor-banner {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  height: 44px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgb(var(--app-accent-rgb) / 0.3), #0b1220 70%);
+  border: 1px solid var(--app-line);
+}
+
+.mk-editor-banner-name {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e5e7eb;
+}
+
+.mk-editor-doc-title {
+  flex-shrink: 0;
+  font-family: var(--mk-font-display);
+  font-size: 1.125rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-editor-doc-host {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  color: #9ca3af;
+}
+
+/*
+ * Key Info, and the highlight it shares with every section.
+ *
+ * It is Host & Location's read-back and has no section of its own, so it is
+ * the only part of the document that lights up for a category rather than for
+ * a heading of its own.
+ */
+.mk-editor-keyinfo,
+.mk-editor-section {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.mk-editor-section { cursor: pointer; }
+.mk-editor-section:hover { border-color: #374151; }
+
+.mk-editor-section:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-editor-keyinfo[data-lit='true'],
+.mk-editor-section[data-lit='true'] {
+  background: rgb(var(--app-accent-rgb) / 0.08);
+  border-color: rgb(var(--app-accent-rgb) / 0.45);
+}
+
+.mk-editor-rows { display: flex; flex-direction: column; gap: 4px; }
+
+.mk-editor-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8125rem;
+}
+
+.mk-editor-rows dt { color: var(--app-muted); }
+.mk-editor-rows dd { color: #e5e7eb; text-align: right; }
+
+.mk-editor-heading {
+  font-family: var(--mk-font-display);
+  font-size: 0.9375rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-editor-text {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: #9ca3af;
+}
+
+.mk-editor-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8125rem;
+  color: #d1d5db;
+}
+
+.mk-editor-checklist > span { padding-left: 14px; position: relative; }
+
+.mk-editor-checklist > span::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.45em;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--app-accent);
+}
+
+.mk-editor-pairs { display: flex; flex-direction: column; gap: 4px; }
+
+.mk-editor-pairs > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8125rem;
+}
+
+.mk-editor-pairs > span > span:first-child { color: var(--app-muted); }
+.mk-editor-pairs > span > span:last-child  { color: #e5e7eb; text-align: right; }
+
+/* A linked page, which belongs to the shop rather than to the pack. */
+.mk-editor-links { display: flex; flex-direction: column; gap: 4px; }
+
+.mk-editor-links > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8125rem;
+}
+
+.mk-editor-link-title { color: var(--app-accent); }
+.mk-editor-link-from  { color: var(--app-muted); }
+
+.mk-editor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The column already carries the category's name above lg, so the form's own
+   title would be the same word twice. It is the heading below lg, where the
+   label is gone and this panel is the whole screen. */
+.mk-editor-form-title {
+  display: none;
+  font-family: var(--mk-font-display);
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 6px;
+}
+
+.mk-editor-field-label {
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-editor-field-value {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--app-text);
+}
+
+.mk-editor-field-empty {
+  font-size: 0.8125rem;
+  font-style: italic;
+  color: var(--app-muted);
+}
+
+.mk-editor-field-hint {
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: #6b7280;
+}
+
+.mk-editor-form-note {
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--app-accent);
+}
+
+/* The way back to the list, below lg only — above it both columns are already
+   on screen and there is nowhere to go back to. */
+.mk-editor-back {
+  display: none;
+  align-self: flex-start;
+  margin-bottom: 10px;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  font-size: 0.8125rem;
+  color: var(--app-accent);
+  cursor: pointer;
+}
+
+.mk-editor-foot {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--app-accent);
+}
+
+/* One line per width — see the component. */
+.mk-editor-foot-narrow { display: none; }
+
+/*
+ * Below lg, selecting is NAVIGATING — BattlePack's own rule
+ * (`panelsAreDrawers()`), not something invented for the marketing page:
+ * picking a category closes the list and opens its form, because a category
+ * and its form are one thing.
+ *
+ * The document column goes entirely. Three columns of live text at phone width
+ * is the grey mush these demos exist to avoid, and the published pack has a
+ * demo of its own one section further down the page.
+ */
+@media (max-width: 1023px) {
+  .mk-editor { grid-template-columns: minmax(0, 1fr); }
+
+  .mk-editor-doc-col { display: none; }
+
+  .mk-editor-col-label-lg { display: none; }
+
+  .mk-editor-back { display: block; }
+
+  .mk-editor-form-title { display: block; }
+
+  .mk-editor-foot-wide   { display: none; }
+  .mk-editor-foot-narrow { display: inline; }
+
+  /* Nothing is a fixed-height scroller down here: the frame has given up its
+     aspect ratio, so every column follows its own content. */
+  .mk-editor-nav,
+  .mk-editor-form { overflow: visible; }
+
+  .mk-editor-doc-col,
+  .mk-editor-form-col { min-height: 0; }
+
+  /* One at a time. data-on-form is the only state this needs. */
+  .mk-editor[data-on-form='false'] .mk-editor-form-col { display: none; }
+  .mk-editor[data-on-form='true']  .mk-editor-nav-col  { display: none; }
+}
+
+/* ── A venue's events, and the picker above them ─────────────────────────────
+ *
+ * The /stores hero. The panel is the shared one; what's here is the navbar it
+ * hangs under, the picker's menu, and the reason badge Your Profile adds.
+ */
+.mk-demo-venue {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mk-venue-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--app-panel);
+  border: 1px solid var(--app-line);
+  border-radius: 10px;
+}
+
+.mk-venue-brand {
+  font-family: var(--mk-font-display);
+  font-size: 0.9375rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--app-accent);
+}
+
+.mk-venue-picker { position: relative; }
+
+.mk-venue-pick {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 140ms ease;
+}
+
+.mk-venue-pick:hover { border-color: #374151; }
+
+.mk-venue-pick:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-venue-pick-label {
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-venue-pick-value { font-size: 0.8125rem; color: var(--app-text); }
+
+.mk-venue-pick-caret { font-size: 0.625rem; color: var(--app-muted); }
+
+/*
+ * Catches the click that should close the menu. Covers the demo rather than
+ * the page, because a fixed overlay inside a frame that the page scrolls past
+ * would be catching clicks halfway down the article.
+ */
+.mk-venue-scrim {
+  position: absolute;
+  inset: -400px -400px -600px -600px;
+  background: transparent;
+  border: 0;
+  cursor: default;
+}
+
+.mk-venue-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 232px;
+  padding: 4px;
+  background: #111827;
+  border: 1px solid #374151;
+  border-radius: 8px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+.mk-venue-option {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.mk-venue-option:hover { background: var(--app-row); }
+
+.mk-venue-option[aria-selected='true'] { background: rgb(var(--app-accent-rgb) / 0.14); }
+
+.mk-venue-option-label { font-size: 0.8125rem; color: var(--app-text); }
+.mk-venue-option-sub   { font-size: 0.6875rem; color: var(--app-muted); }
+
+.mk-venue { gap: 10px; }
+
+.mk-venue-count {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  color: var(--app-muted);
+}
+
+.mk-venue-count strong {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text);
+}
+
+.mk-venue-note {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #9ca3af;
+  min-height: 2.4em;
+}
+
+/*
+ * Not .mk-demo-list, which fades its last row out to say the list continues.
+ * The longest list here is four rows and none of them scroll, so the fade
+ * would be promising rows that do not exist — the call RosterDemo made for
+ * the same reason.
+ */
+.mk-venue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+}
+
+/* Nothing opens here, so the row is not a button and must not pretend. */
+.mk-venue-row { cursor: default; }
+.mk-venue-row:hover { border-color: var(--app-line); }
+
+.mk-venue-row .mk-demo-row-text { flex: 1; min-width: 0; }
+
+/*
+ * The reason the row is yours, which in the app also decides where it opens:
+ * the editor for organising and event admin, the public page for the rest.
+ * Accent for the two that can edit, the app's own status colours for the two
+ * that cannot — same palette the badges use, for the same reason.
+ */
+.mk-venue-why {
+  flex-shrink: 0;
+  align-self: flex-start;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.mk-venue-why[data-why='organising'],
+.mk-venue-why[data-why='admin'] {
+  background: rgb(var(--app-accent-rgb) / 0.16);
+  color: var(--app-accent);
+}
+
+.mk-venue-why[data-why='going']   { background: rgb(52 211 153 / 0.16);  color: #34d399; }
+.mk-venue-why[data-why='waiting'] { background: rgb(251 191 36 / 0.16);  color: #fbbf24; }
+
+.mk-venue-foot {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--app-accent);
+}

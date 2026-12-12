@@ -32,6 +32,7 @@ import {
 } from '@battleplans/marketing';
 import { BATTLEPACK_BRAND } from '../brand';
 import { StoreSignupForm } from '../components/StoreSignupForm';
+import { VenueDemo } from '../components/demos/VenueDemo';
 import { EventsDemo } from '../components/demos/EventsDemo';
 import { ProfileDemo } from '../components/demos/ProfileDemo';
 import { HoldTablesDemo } from '../components/demos/HoldTablesDemo';
@@ -111,9 +112,14 @@ export default function StoresPage() {
         primaryCta={{ to: '/stores#get-battlepack', label: 'Ask about your venue' }}
         secondaryCta={{ to: '/', label: 'Benefits for organisers' }}
         note="Switched on venue by venue. It takes one conversation."
-        mock="list"
-        alt="A venue's events in BattlePack: tournaments, a league and a club night, with their dates and whether each is published."
-        aspect="aspect-[16/9]"
+        /*
+         * "In one place" is a claim about the PICKER, so the picker is the
+         * thing to click: one login, every shop you run, and a third view that
+         * is not a shop at all. The events list three sections down moves
+         * along the other axis — which period, at one venue — and the two are
+         * deliberately both here. See VenueDemo's header.
+         */
+        demo={<VenueDemo />}
       />
 
       <Section tone="raised">
