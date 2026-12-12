@@ -52,6 +52,13 @@ In `apps/<app>/src/marketing/`: everything that is one app's own.
 A component that two apps would both want belongs here, not in one app's
 directory — the same rule the apps use for `packages/ui`.
 
+**Nothing in here bumps an app's version.** The version is the app's — injected
+into its build, shown to signed-in users, and what a News & Updates entry is
+written against — and a public page those users never see is not a release to
+them. So a change confined to this package or to an app's `src/marketing/`
+bumps nothing and needs no update note; it rides out with whatever version the
+next app change sets. The rule is in the root `CLAUDE.md`.
+
 ## Tokens
 
 Every token is `--mk-*`, defined in `marketing.css` under the `.mk` scope. The

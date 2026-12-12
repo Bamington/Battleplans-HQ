@@ -858,6 +858,14 @@ The build date and version shown in the app are injected at build time from
 `package.json` — no other files need updating. That injection is the
 `__APP_VERSION__` / `__APP_BUILD_DATE__` `define` block in `vite.config.ts`.
 
+**A marketing-site change is the exception and bumps nothing** — see the root
+`CLAUDE.md`. The version is the app's, and a public page a signed-in user never
+sees is not a release to them.
+
+That rule arrived late: 0.43.0, 0.44.0 and 0.45.0 were all bumped for work on
+`src/marketing/` and would not be bumped today. They stand rather than being
+rewound, so 0.45.0 is the version the marketing site first ships under.
+
 **After bumping the version, ask whether they want an update note** — a News & Updates entry published through Manage Updates. Ask; never write one unprompted, and never skip asking. If the change is something users must understand before carrying on, ask whether it warrants a welcome flow too. See the root `CLAUDE.md` for both.
 
 ## UI Components
