@@ -12,7 +12,7 @@
  *
  * ADDING A COMPONENT: when you create a component in this app, add a
  * <GallerySection> for it below showing every meaningful variant and state, and
- * add a matching entry to LOCAL_NAV. If the component belongs in packages/ui
+ * add it to a page in LOCAL_PAGES — a section on no page is not shown at all. If the component belongs in packages/ui
  * instead, add its demo to packages/ui/src/gallery/SharedSections.tsx.
  *
  * Navigate to this page at: http://localhost:5173/gallery
@@ -24,8 +24,8 @@ import {
   GallerySection,
   GalleryNote,
   SharedGallerySections,
-  SHARED_GALLERY_NAV,
-  type GalleryNavItem,
+  SHARED_GALLERY_PAGES,
+  type GalleryPage,
 } from '@battleplans/ui';
 import { Button, Counter, Input, Text, MarkdownBody, Badge } from '@battleplans/ui';
 import { BuilderShell, ListPanel, EditorPanel } from '@battleplans/ui';
@@ -586,7 +586,7 @@ const BuilderShellDemo = () => {
 
 // ── Local nav ────────────────────────────────────────────────────────────────
 
-/** Sidebar entries for this app's own sections, appended after the shared ones. */
+/** This app's own gallery pages, listed before the shared ones. */
 /** Token Definition Form demo: a new badge, an HP-style bar, an icon row, and an invalid draft. */
 const TokenDefinitionFormGalleryDemo = () => {
   const [badge, setBadge] = useState<TokenDraft>({ ...emptyTokenDraft(), name: 'Activated', is_toggle: true, max_value: '1', refresh_on_turn: '-1', is_activation_token: true, color_set: 'Amber', display_glyph: 'A' });
@@ -616,62 +616,80 @@ const TokenDefinitionFormGalleryDemo = () => {
   );
 };
 
-const LOCAL_NAV: GalleryNavItem[] = [
-  { href: '#nav-navbar',                label: 'Navbar',                icon: <Widget2 className="w-5 h-5" /> },
-  { href: '#nav-zoom-controls',         label: 'Zoom Controls',         icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-unit-list-entry',       label: 'Unit List Entry',       icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-deck-card-list',        label: 'Deck Card List',        icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-bb-card',               label: 'BB Card',               icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-bb-star-card',          label: 'BB Star Card',          icon: <Star className="w-5 h-5" /> },
-  { href: '#nav-halo-card',             label: 'Halo Card',             icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-sc-card',               label: 'SC Card',               icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-sc-phase-frame',        label: 'SC Phase Frame',        icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-kill-team-card',        label: 'KT Card',               icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-kill-team-rule-card',   label: 'KT Rule Card',          icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-static-card',           label: 'Static Card',           icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-static-card-modal',     label: 'Static Card Modal',     icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-token-definition-form', label: 'Token Definition Form', icon: <Pen2 className="w-5 h-5" /> },
-  { href: '#nav-ryg-card',              label: 'RYG Card',              icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-god-card',              label: 'God Card',              icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-sept-card',             label: 'Sept Card',             icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-card-carousel',         label: 'Card Carousel',         icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-addon-info-modal',      label: 'Addon Info Modal',      icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-card-3d',               label: 'Card 3D Wrapper',       icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-deck-list-item',        label: 'Deck List Item',        icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-pack-list-item',        label: 'Pack List Item',        icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-add-to-pack-modal',     label: 'Add to Pack Modal',     icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-addon-list-item',       label: 'Addon List Item',       icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-attached-addon-row',    label: 'Attached Addon Row',    icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-add-addon-modal',       label: 'Add Addon Modal',       icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-add-keyword-modal',     label: 'Add Keyword Modal',     icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-add-rule-modal',        label: 'Add Rule Modal',        icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-keyword-info-modal',    label: 'Keyword Info Modal',    icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-weapon-info-modal',     label: 'Weapon Info Modal',     icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-blog-entry-preview',    label: 'Blog Entry Preview',    icon: <FileText className="w-5 h-5" /> },
-  { href: '#nav-upload-photo-modal',    label: 'Upload Photo Modal',    icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-game-picker-item',      label: 'Game Picker Item',      icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-import-list-modal',     label: 'Import List Modal',     icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-save-template-modal',   label: 'Save Template Modal',   icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-new-card-modal',        label: 'New Card Modal',        icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-play-subnav',           label: 'Play Subnav',           icon: <Play className="w-5 h-5" /> },
-  { href: '#nav-edit-subnav',           label: 'Edit Subnav',           icon: <Pen2 className="w-5 h-5" /> },
-  { href: '#nav-token-menu',            label: 'Token Menu',            icon: <Filter className="w-5 h-5" /> },
-  { href: '#nav-token-overlay',         label: 'Token Overlay',         icon: <Filter className="w-5 h-5" /> },
-  { href: '#nav-token-badge',           label: 'Token Badge & Bar',     icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-custom-token-modal',    label: 'Custom Token Modal',    icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-sc-supply-tiers',       label: 'SC Supply Tiers',       icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-sc-add-keyword',        label: 'SC Add Keyword',        icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-print-card-grid',       label: 'Print Card Grid',       icon: <Bookmark className="w-5 h-5" /> },
-  { href: '#nav-center-viewport',       label: 'Center Viewport',       icon: <Widget2 className="w-5 h-5" /> },
-  { href: '#nav-card-forms',            label: 'Card Forms',            icon: <Pen2 className="w-5 h-5" /> },
-  { href: '#nav-addon-forms',           label: 'Addon Forms',           icon: <Pen2 className="w-5 h-5" /> },
-  { href: '#nav-ryg-forms',             label: 'RYG Forms',             icon: <Pen2 className="w-5 h-5" /> },
-  { href: '#nav-enemy-card',            label: 'Enemy Card',            icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-print-mixed',           label: 'Print Mixed Types',     icon: <Bookmark className="w-5 h-5" /> },
-  { href: '#nav-add-enemy-modal',       label: 'Add Enemy Modal',       icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-play-session-prompt',   label: 'Play Session Prompt',   icon: <Play className="w-5 h-5" /> },
-  { href: '#nav-deck-panel-menu',       label: 'Deck Panel Menu',       icon: <Pen2 className="w-5 h-5" /> },
-  { href: '#nav-share-deck-sheet',      label: 'Share Deck Sheet',      icon: <Gallery className="w-5 h-5" /> },
+const LOCAL_PAGES: GalleryPage[] = [
+  {
+    slug: 'cards',
+    label: 'Cards',
+    nav: [
+      { href: '#nav-bb-card',               label: 'BB Card',               icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-bb-star-card',          label: 'BB Star Card',          icon: <Star className="w-5 h-5" /> },
+      { href: '#nav-halo-card',             label: 'Halo Card',             icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-sc-card',               label: 'SC Card',               icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-sc-phase-frame',        label: 'SC Phase Frame',        icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-kill-team-card',        label: 'KT Card',               icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-kill-team-rule-card',   label: 'KT Rule Card',          icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-static-card',           label: 'Static Card',           icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-ryg-card',              label: 'RYG Card',              icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-god-card',              label: 'God Card',              icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-sept-card',             label: 'Sept Card',             icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-enemy-card',            label: 'Enemy Card',            icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-card-3d',               label: 'Card 3D Wrapper',       icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-card-carousel',         label: 'Card Carousel',         icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-print-card-grid',       label: 'Print Card Grid',       icon: <Bookmark className="w-5 h-5" /> },
+      { href: '#nav-print-mixed',           label: 'Print Mixed Types',     icon: <Bookmark className="w-5 h-5" /> },
+    ],
+  },
+  {
+    slug: 'builder',
+    label: 'Builder',
+    nav: [
+      { href: '#nav-navbar',                label: 'Navbar',                icon: <Widget2 className="w-5 h-5" /> },
+      { href: '#nav-play-subnav',           label: 'Play Subnav',           icon: <Play className="w-5 h-5" /> },
+      { href: '#nav-edit-subnav',           label: 'Edit Subnav',           icon: <Pen2 className="w-5 h-5" /> },
+      { href: '#nav-zoom-controls',         label: 'Zoom Controls',         icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-center-viewport',       label: 'Center Viewport',       icon: <Widget2 className="w-5 h-5" /> },
+      { href: '#nav-unit-list-entry',       label: 'Unit List Entry',       icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-deck-card-list',        label: 'Deck Card List',        icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-deck-list-item',        label: 'Deck List Item',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-pack-list-item',        label: 'Pack List Item',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-addon-list-item',       label: 'Addon List Item',       icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-attached-addon-row',    label: 'Attached Addon Row',    icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-game-picker-item',      label: 'Game Picker Item',      icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-blog-entry-preview',    label: 'Blog Entry Preview',    icon: <FileText className="w-5 h-5" /> },
+      { href: '#nav-deck-panel-menu',       label: 'Deck Panel Menu',       icon: <Pen2 className="w-5 h-5" /> },
+      { href: '#nav-card-forms',            label: 'Card Forms',            icon: <Pen2 className="w-5 h-5" /> },
+      { href: '#nav-addon-forms',           label: 'Addon Forms',           icon: <Pen2 className="w-5 h-5" /> },
+      { href: '#nav-ryg-forms',             label: 'RYG Forms',             icon: <Pen2 className="w-5 h-5" /> },
+      { href: '#nav-token-definition-form', label: 'Token Definition Form', icon: <Pen2 className="w-5 h-5" /> },
+      { href: '#nav-sc-supply-tiers',       label: 'SC Supply Tiers',       icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-sc-add-keyword',        label: 'SC Add Keyword',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-token-menu',            label: 'Token Menu',            icon: <Filter className="w-5 h-5" /> },
+      { href: '#nav-token-overlay',         label: 'Token Overlay',         icon: <Filter className="w-5 h-5" /> },
+      { href: '#nav-token-badge',           label: 'Token Badge & Bar',     icon: <Shield className="w-5 h-5" /> },
+    ],
+  },
+  {
+    slug: 'modals',
+    label: 'Modals & Sheets',
+    nav: [
+      { href: '#nav-static-card-modal',     label: 'Static Card Modal',     icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-addon-info-modal',      label: 'Addon Info Modal',      icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-add-to-pack-modal',     label: 'Add to Pack Modal',     icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-add-addon-modal',       label: 'Add Addon Modal',       icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-add-keyword-modal',     label: 'Add Keyword Modal',     icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-add-rule-modal',        label: 'Add Rule Modal',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-keyword-info-modal',    label: 'Keyword Info Modal',    icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-weapon-info-modal',     label: 'Weapon Info Modal',     icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-upload-photo-modal',    label: 'Upload Photo Modal',    icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-import-list-modal',     label: 'Import List Modal',     icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-save-template-modal',   label: 'Save Template Modal',   icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-new-card-modal',        label: 'New Card Modal',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-custom-token-modal',    label: 'Custom Token Modal',    icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-add-enemy-modal',       label: 'Add Enemy Modal',       icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-play-session-prompt',   label: 'Play Session Prompt',   icon: <Play className="w-5 h-5" /> },
+      { href: '#nav-share-deck-sheet',      label: 'Share Deck Sheet',      icon: <Gallery className="w-5 h-5" /> },
+    ],
+  },
 ];
 
 // ── Gallery page ─────────────────────────────────────────────────────────────
@@ -715,7 +733,7 @@ const ComponentGallery = () => {
   ];
 
   return (
-    <GalleryShell appName="BattleCards" nav={[...SHARED_GALLERY_NAV, ...LOCAL_NAV]}>
+    <GalleryShell appName="BattleCards" pages={[...LOCAL_PAGES, ...SHARED_GALLERY_PAGES]}>
 
       {/* Every @battleplans/ui component — see packages/ui/src/gallery/SharedSections.tsx */}
       <SharedGallerySections appName="BattleCards" />
@@ -2298,7 +2316,7 @@ const ComponentGallery = () => {
         </div>
       </GallerySection>
 
-      <GallerySection title="PrintCardGrid / Halo Flashpoint (A4)">
+      <GallerySection id="nav-print-card-grid--halo-flashpoint-a4" title="PrintCardGrid / Halo Flashpoint (A4)">
         <div className="flex flex-col gap-4 w-full overflow-auto">
           <Text size="sm" color="secondary">
             Print layout grid with demo Halo Flashpoint cards. 1 column x 2 rows = 2 cards per page.
@@ -2350,7 +2368,7 @@ const ComponentGallery = () => {
       {/* The centre column in its real setting. <BuilderShell>, <ListPanel> and
           <EditorPanel> are shared — their own demos are in the shared gallery
           above — so this section is about what BattleCards puts between them. */}
-      <GallerySection title="Center Viewport / In the builder shell">
+      <GallerySection id="nav-center-viewport--in-the-builder-shell" title="Center Viewport / In the builder shell">
         <BuilderShellDemo />
       </GallerySection>
 
@@ -2364,25 +2382,25 @@ const ComponentGallery = () => {
         </div>
       </GallerySection>
 
-      <GallerySection title="Card Forms / Blood Bowl">
+      <GallerySection id="nav-card-forms--blood-bowl" title="Card Forms / Blood Bowl">
         <div className="max-w-xl bg-gray-900 border border-gray-700 rounded-lg overflow-hidden">
           <BloodBowlCardForm packId="" gameId="" onSaved={() => {}} onCancel={() => {}} />
         </div>
       </GallerySection>
 
-      <GallerySection title="Card Forms / Kill Team — Operative">
+      <GallerySection id="nav-card-forms--kill-team-operative" title="Card Forms / Kill Team — Operative">
         <div className="max-w-xl bg-gray-900 border border-gray-700 rounded-lg overflow-hidden">
           <KillTeamCardForm packId="" gameId="" addonTypes={[]} cardType="operative" onSaved={() => {}} onCancel={() => {}} />
         </div>
       </GallerySection>
 
-      <GallerySection title="Card Forms / Kill Team — Rule Card">
+      <GallerySection id="nav-card-forms--kill-team-rule-card" title="Card Forms / Kill Team — Rule Card">
         <div className="max-w-xl bg-gray-900 border border-gray-700 rounded-lg overflow-hidden">
           <KillTeamCardForm packId="" gameId="" addonTypes={[]} cardType="rule" onSaved={() => {}} onCancel={() => {}} />
         </div>
       </GallerySection>
 
-      <GallerySection title="Card Forms / StarCraft">
+      <GallerySection id="nav-card-forms--starcraft" title="Card Forms / StarCraft">
         <div className="max-w-xl bg-gray-900 border border-gray-700 rounded-lg overflow-hidden">
           <StarcraftCardForm packId="" gameId="" addonTypes={[]} onSaved={() => {}} onCancel={() => {}} />
         </div>

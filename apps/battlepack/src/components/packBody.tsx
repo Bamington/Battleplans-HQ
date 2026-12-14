@@ -15,7 +15,7 @@
 
 import type { ReactNode } from 'react';
 import {
-  MarkdownBody, AltArrowDown, Calendar, CheckCircle, InfoCircle, ListCheck, MapPin, MinusCircle, Pause, Play, Trophy,
+  Button, MarkdownBody, AltArrowDown, Calendar, CheckCircle, InfoCircle, ListCheck, MapPin, MinusCircle, Pause, Play, Trophy,
   UserRounded,
 } from '@battleplans/ui';
 import { EmptySection, ScheduleTable } from './PackDocument';
@@ -179,10 +179,13 @@ export function isFull(going: number, cap: number | null): boolean {
  * section — ONE drawing for the public page and the editor's preview, so
  * the organiser is shown exactly what a reader gets.
  *
- * The same geometry as a Key Info fact row and as Add to Calendar — gap-2, a
- * w-4 icon, px-4 py-3 — so it lands flush in the card. The icon carries the
- * state as well as the label, so "going" and "waiting" are legible without
- * reading the sentence.
+ * A real <Button> in a Key Info row (Chris, 2026-12-14): the one thing on the
+ * page a reader is asked to DO, so it is drawn like every other action in
+ * BattlePack rather than as a green fact row beside Save and Add to Calendar.
+ * Filled while it is a call to action — "I'm going", "Join the waitlist" —
+ * and outlined once it is a state: going in success, waiting in warning,
+ * dropped or Full in grey. The count sits beside it in the row's own text.
+ * The row keeps Key Info's px-4 py-3 so it lands flush in the card.
  */
 export function signupRow(p: SignupRowProps): ReactNode {
   const full   = isFull(p.going, p.cap);
@@ -206,25 +209,34 @@ export function signupRow(p: SignupRowProps): ReactNode {
     ? `${p.going}/${p.cap} going`
     : p.going > 0 ? `${p.going} ${p.going === 1 ? 'person' : 'people'}` : '';
   const tail = [p.choice, count, p.waiting > 0 ? `${p.waiting} waiting` : ''].filter(Boolean).join(' · ');
-  const tone = p.state === 'waitlisted' ? 'text-amber-400' : p.state === 'dropped' || closed ? 'text-gray-500' : 'text-primary-500';
-  const className = `w-full flex items-center gap-2 bg-gray-900 px-4 py-3 text-left${
-    press ? ' hover:bg-gray-800 transition-colors disabled:opacity-60' : ''
-  }${p.divider ? ' border-b border-gray-800' : ''}`;
-  const inner = (
-    <>
-      <span className={`shrink-0 ${tone}`}>{icon}</span>
-      <span className={`flex-1 min-w-0 font-body font-medium text-base leading-6 ${tone}`}>
-        {label}
-        {tail && <span className="text-gray-400"> · {tail}</span>}
-      </span>
-    </>
-  );
+  /** Still something to do, rather than something already said. */
+  const cta = p.state === 'none' && !closed;
+  const color = cta ? 'primary'
+    : p.state === 'waitlisted' ? 'warning'
+    : p.state === 'dropped' || closed ? 'secondary'
+    : 'success';
   // No "Preview" tag on the editor's copy any more (0.39.0): the organiser
   // asked to see the row exactly as a reader does, and the row IS that —
-  // the only difference is that theirs does not press.
-  return press
-    ? <button type="button" disabled={p.busy} onClick={press} className={className}>{inner}</button>
-    : <div className={className}>{inner}</div>;
+  // the only difference is that theirs does not press, which is also how a
+  // closed "Full" row behaves.
+  return (
+    <div className={`w-full flex items-center gap-3 bg-gray-900 px-4 py-3${p.divider ? ' border-b border-gray-800' : ''}`}>
+      <Button
+        size="sm"
+        variant={cta ? 'filled' : 'outline'}
+        color={color}
+        leftIcon={icon}
+        disabled={press ? p.busy : false}
+        onClick={press}
+        className={press ? 'shrink-0' : 'shrink-0 pointer-events-none'}
+      >
+        {label}
+      </Button>
+      {tail && (
+        <span className="min-w-0 truncate font-body text-sm text-gray-400">{tail}</span>
+      )}
+    </div>
+  );
 }
 
 export interface CategoryBodyArgs {
@@ -289,6 +301,12 @@ export interface CategoryBodyArgs {
    * Absent in the editor, where the Scoring form is where numbers are typed.
    */
   scoring?: ReactNode;
+  /**
+   * "Add to Calendar", drawn again under the schedule — the place a reader
+   * is looking when they decide to keep the day (Chris, 2026-12-14). The
+   * public page passes its button; the editor passes nothing.
+   */
+  calendar?: ReactNode;
   /**
    * What the EDITOR can do to the document that a reader cannot.
    *
@@ -384,11 +402,13 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
             }))}
           />;
 
-      return notes
+      // Same closing as the days below: notes first, the calendar last.
+      return notes || args.calendar
         ? (
           <div className="flex flex-col gap-3">
-            <MarkdownBody className="text-base leading-6 text-gray-300">{notes}</MarkdownBody>
+            {notes && <MarkdownBody className="text-base leading-6 text-gray-300">{notes}</MarkdownBody>}
             {table}
+            {args.calendar}
           </div>
         )
         : table;
@@ -446,11 +466,13 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
 
     // Notes sit between the heading and the table — anything that applies to
     // the whole day is read before the day itself, not discovered under it.
-    return notes
+    // The calendar button, when the page has one, closes the section.
+    return notes || args.calendar
       ? (
         <div className="flex flex-col gap-3">
-          <MarkdownBody className="text-base leading-6 text-gray-300">{notes}</MarkdownBody>
+          {notes && <MarkdownBody className="text-base leading-6 text-gray-300">{notes}</MarkdownBody>}
           {table}
+          {args.calendar}
         </div>
       )
       : table;

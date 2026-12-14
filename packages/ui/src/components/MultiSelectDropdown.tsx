@@ -5,6 +5,11 @@
  * chevron, helper text). Opens a floating panel styled per Figma
  * "Dropdown / Menu" (node 240:7259) with checkbox items (node 240:7154).
  *
+ * The panel is PORTALED to document.body and placed by useAnchoredPanel, so a
+ * modal body or a scrolling column cannot crop it (the Edit User modal did,
+ * 2026-12-14). For a long list that wants a search box, use
+ * <SearchSelect multiple> instead — this one is for a handful of options.
+ *
  * USAGE EXAMPLE:
  *   const OPTIONS = ['Agility', 'General', 'Passing'];
  *
@@ -19,7 +24,9 @@
  */
 
 import { useRef, useState, useEffect, useId } from 'react';
+import { createPortal } from 'react-dom';
 import AltArrowDown from '../icons/AltArrowDown';
+import { panelStyle, useAnchoredPanel } from '../hooks/useAnchoredPanel';
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
@@ -52,14 +59,19 @@ const MultiSelectDropdown = ({
 
   const [open, setOpen] = useState(false);
   const containerRef    = useRef<HTMLDivElement>(null);
+  const triggerRef      = useRef<HTMLButtonElement>(null);
+  const panelRef        = useRef<HTMLDivElement>(null);
+  const panelPos        = useAnchoredPanel(open, triggerRef);
   const uid             = useId();
 
-  // Close on outside click
+  // Close on outside click. The panel is portaled out of the container, so it
+  // has to be checked separately or ticking an option would close the panel.
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+      const target = e.target as Node;
+      if (containerRef.current?.contains(target)) return;
+      if (panelRef.current?.contains(target)) return;
+      setOpen(false);
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
@@ -95,6 +107,7 @@ const MultiSelectDropdown = ({
       {/* Trigger — mirrors Select's closed appearance */}
       <div className="relative">
         <button
+          ref={triggerRef}
           id={uid}
           type="button"
           onClick={() => setOpen(v => !v)}
@@ -116,52 +129,61 @@ const MultiSelectDropdown = ({
         </div>
 
         {/* ── Dropdown panel — Figma "Dropdown / Menu" (240:7259) ─────────
-            bg-gray-700, border-gray-600, rounded-xl, p-2, w-full */}
-        {open && (
-          <div className="absolute z-50 left-0 right-0 top-[calc(100%+4px)] bg-gray-700 border border-gray-600 rounded-xl p-2 flex flex-col gap-px shadow-lg">
-            {options.map(option => {
-              const isChecked  = selected.includes(option);
-              const isDisabled = disabledOptions.includes(option);
+            bg-gray-700, border-gray-600, rounded-xl, p-2, the trigger's width.
+            Portaled to document.body so no overflow ancestor can clip it;
+            geometry comes from panelPos. */}
+        {open && panelPos && createPortal(
+          <div
+            ref={panelRef}
+            style={panelStyle(panelPos)}
+            className="fixed z-[60] bg-gray-700 border border-gray-600 rounded-xl p-2 flex flex-col shadow-lg overflow-hidden"
+          >
+            <div className="flex flex-col gap-px flex-1 min-h-0 overflow-y-auto">
+              {options.map(option => {
+                const isChecked  = selected.includes(option);
+                const isDisabled = disabledOptions.includes(option);
 
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  disabled={isDisabled}
-                  onClick={() => toggle(option)}
-                  className={[
-                    'flex gap-1.5 items-center px-2 py-2 rounded-lg w-full text-left transition-colors',
-                    isDisabled
-                      ? 'opacity-50 cursor-not-allowed'
-                      : isChecked
-                        ? 'bg-blue-950 hover:bg-blue-900'
-                        : 'hover:bg-white/10',
-                  ].join(' ')}
-                >
-                  {/* Label */}
-                  <span className="flex-1 font-body font-medium text-sm leading-5 text-gray-50 min-w-0">
-                    {option}
-                  </span>
-
-                  {/* Checkbox — Figma "Checkbox" (Default / Checked / Disabled) */}
-                  <span
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => toggle(option)}
                     className={[
-                      'shrink-0 w-4 h-4 rounded-[2.5px] border border-gray-500 flex items-center justify-center',
-                      isDisabled  ? 'bg-[#818388]'  :
-                      isChecked   ? 'bg-blue-500'   :
-                                    'bg-white',
+                      'flex gap-1.5 items-center px-2 py-2 rounded-lg w-full text-left transition-colors',
+                      isDisabled
+                        ? 'opacity-50 cursor-not-allowed'
+                        : isChecked
+                          ? 'bg-blue-950 hover:bg-blue-900'
+                          : 'hover:bg-white/10',
                     ].join(' ')}
                   >
-                    {isChecked && !isDisabled && (
-                      <svg className="w-2.5 h-2.5 text-white" viewBox="0 0 10 8" fill="none">
-                        <path d="M1 4l3 3 5-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                    {/* Label */}
+                    <span className="flex-1 font-body font-medium text-sm leading-5 text-gray-50 min-w-0">
+                      {option}
+                    </span>
+
+                    {/* Checkbox — Figma "Checkbox" (Default / Checked / Disabled) */}
+                    <span
+                      className={[
+                        'shrink-0 w-4 h-4 rounded-[2.5px] border border-gray-500 flex items-center justify-center',
+                        isDisabled  ? 'bg-[#818388]'  :
+                        isChecked   ? 'bg-blue-500'   :
+                                      'bg-white',
+                      ].join(' ')}
+                    >
+                      {isChecked && !isDisabled && (
+                        <svg className="w-2.5 h-2.5 text-white" viewBox="0 0 10 8" fill="none">
+                          <path d="M1 4l3 3 5-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body,
         )}
       </div>
 

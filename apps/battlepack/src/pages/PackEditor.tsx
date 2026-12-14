@@ -42,7 +42,7 @@ import type { CategoryContext, CategoryTab } from '../registry/categories';
 import {
   getPack, getCategoryRows, getSchedule, getSegments, updatePack, hideCategory, showCategory,
   listGames, listMyLocations, publishPack, unpublishPack, bannerUrl,
-  listMyClubs, calendarAudienceSize, pendingNotifyCount, updateSegment, addSegment, deleteSegment,
+  listMyClubs, getLocation, calendarAudienceSize, pendingNotifyCount, updateSegment, addSegment, deleteSegment,
   syncLeagueDates, moveSegment, listTeams, listFactions, listParticipants, listScores, listMatches,
   listRulesets, BUNDLED_RULESETS, listPageOptions, readLinkedPageIds,
 } from '../lib/packs';
@@ -404,9 +404,22 @@ export default function PackEditor() {
     if (!activeKey && categories.length) setActiveKey(categories[0].key);
   }, [categories, activeKey]);
 
-  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, teams, factions, rulesets, pages, played } : null;
   const game  = games.find(g => g.id === pack?.game_id) ?? null;
-  const venue = venues.find(v => v.id === pack?.location_id) ?? null;
+  // `venues` is the places this user can run events at. A club-run pack may be
+  // held at any venue (2026-12-14), so its venue may be absent from that list
+  // and is looked up on its own — the hero, Key Info, the navbar and the
+  // Publish panel still need its name and address.
+  const listedVenue = venues.find(v => v.id === pack?.location_id) ?? null;
+  const [otherVenue, setOtherVenue] = useState<LocationOption | null>(null);
+  useEffect(() => {
+    const id = pack?.location_id;
+    if (!id || listedVenue) return;
+    let cancelled = false;
+    getLocation(id).then(l => { if (!cancelled) setOtherVenue(l); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [pack?.location_id, listedVenue]);
+  const venue = listedVenue ?? (otherVenue?.id === pack?.location_id ? otherVenue : null);
+  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, venue, teams, factions, rulesets, pages, played } : null;
   // The host may be a club this user administers but which is not in `venues`
   // (that list is venues you can run events AT), so it is looked up separately.
   const [host, setHost] = useState<LocationOption | null>(null);
@@ -1103,6 +1116,10 @@ export default function PackEditor() {
             <PublishPanel
               pack={pack}
               venueName={venue?.name}
+              /* Tables are the venue's to close: its admins and the organisers
+                 it nominated, which is exactly who `venues` lists. A club at a
+                 shop it cannot run events at is told who to ask instead. */
+              canHoldTables={!pack.location_id || listedVenue != null}
               outstanding={outstanding}
               onSelectCategory={selectCategory}
               /* The narrow one. A first publish tells nobody — nobody can have

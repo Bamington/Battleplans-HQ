@@ -15,6 +15,7 @@ import Input from '../components/Input';
 import Dropdown, { DropdownItem, DropdownDivider } from '../components/Dropdown';
 import Modal from '../components/Modal';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
+import SearchSelect from '../components/SearchSelect';
 import Navbar from '../components/Navbar';
 import type { Breadcrumb } from '../components/Navbar';
 import { friendlyError } from '../lib/errors';
@@ -444,21 +445,21 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
               </div>
             )}
 
-            {/* Location admin */}
+            {/* Location admin. Searchable, unlike Testing above: every venue,
+                club and space on the platform is in this list, and finding one
+                by scrolling stopped working (Chris, 2026-12-14). Keyed by id,
+                so two locations sharing a name cannot be confused. */}
             {locations.length > 0 && (
               <div className="flex flex-col gap-1">
                 <p className="font-body text-xs text-neutral-500 uppercase tracking-wider">Location Admin</p>
-                <MultiSelectDropdown
-                  label=""
+                <SearchSelect
+                  multiple
                   placeholder="No locations"
-                  options={locations.map(l => l.name)}
-                  selected={locations.filter(l => editLocationIds.has(l.id)).map(l => l.name)}
-                  onChange={names => {
-                    const next = new Set(
-                      locations.filter(l => names.includes(l.name)).map(l => l.id)
-                    );
-                    setEditLocationIds(next);
-                  }}
+                  searchPlaceholder="Search locations…"
+                  emptyLabel="No locations match that."
+                  options={locations.map(l => ({ value: l.id, label: l.name }))}
+                  value={locations.filter(l => editLocationIds.has(l.id)).map(l => l.id)}
+                  onChange={ids => setEditLocationIds(new Set(ids))}
                 />
               </div>
             )}

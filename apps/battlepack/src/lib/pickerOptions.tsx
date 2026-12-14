@@ -14,7 +14,7 @@
 
 import { GAME_ICONS, StoreIcon, Widget2 } from '@battleplans/ui';
 import type { SearchSelectOption } from '@battleplans/ui';
-import type { GameOption, LocationOption } from './packs';
+import type { Faction, GameOption, LocationOption } from './packs';
 
 /** Square artwork chip, so rows line up whether or not a game has an icon. */
 const IconChip = ({ src, fallback }: { src?: string | null; fallback: React.ReactNode }) => (
@@ -106,4 +106,22 @@ export function venueOptions(venues: LocationOption[], recentIds: string[] = [])
     label: v.name,
     icon: <StoreIcon location={{ id: v.id, name: v.name, icon: v.icon ?? '' }} />,
   }));
+}
+
+/**
+ * A game's factions, A–Z, for the sign-up picker.
+ *
+ * The same searchable list a game or a venue gets, because twenty-eight
+ * armies in a plain <select> is a scroll, not a choice. A faction with
+ * artwork shows it in the same square chip a game does; one without shows
+ * none rather than a placeholder, since today none has any — see Faction.icon.
+ */
+export function factionOptions(factions: Faction[]): SearchSelectOption[] {
+  return [...factions]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(f => ({
+      value: f.id,
+      label: f.name,
+      ...(f.icon ? { icon: <IconChip src={f.icon} fallback={null} /> } : {}),
+    }));
 }

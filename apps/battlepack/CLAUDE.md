@@ -203,8 +203,21 @@ which. The three are not cosmetic — each resolves to a different branch of
 - **Venue-run.** The shop's admins and organisers edit it. The pack belongs to
   the shop, so leaving the shop loses it — the deliberate "no owner clause"
   decision, and the thing someone choosing between these needs told.
-- **Club-run.** The club's admins and organisers edit it, at a venue or at no
-  venue at all (`location_id` is nullable since 20261130020000).
+- **Club-run.** The club's admins and organisers edit it, at ANY venue or at
+  no venue at all (`location_id` is nullable since 20261130020000). Any
+  venue, not only one the club's people administer — Chris's call,
+  2026-12-14: clubs have relationships with the shops they play at, and the
+  venue field is where the event happens, not a grant to the shop. The
+  database allowed this all along (the INSERT policy and `can_edit_battlepack`
+  accept a pack through its host alone; the "a club cannot put an event into
+  a shop that has not agreed" note in 20260818020000 stopped being true at
+  20261130020000) — `listVenues()` in the two pickers is what opened it up.
+  The one thing a foreign venue withholds is its TABLES: `blocked_dates` is
+  written by the venue's admins and nominated organisers only, so the
+  Publish panel offers no hold there (`canHoldTables`) and says who to ask.
+  And while a club-run pack sits at a venue the user cannot run events at,
+  Host & Location offers no "None" for the host — clearing it would hand the
+  pack to the venue and lock them out.
 - **Organiser-run.** No venue, no club. Its creator is written into
   `battlepack_admins` by `battlepacks_name_creator`, so it is editable for
   exactly the same reason a collaborator is — being NAMED on the pack, never
@@ -266,12 +279,15 @@ It stands alone: a roster is useful for a tournament with no teams at all.
   follow does not stop mattering on its last day. The home list offers "Remove
   from my list" on a saved row and nothing on a going one: leaving is done on
   the event's page, where the consequences are explained.
-- **A reader sees the COUNT and nothing else.** `battlepack_by_slug` gained a
-  `going` number; the names come from `battlepack_roster`, which answers
-  nothing to anyone who cannot edit the pack. An attendee list on a public page
-  is a list of real people's movements — publishing one because it would be
-  convenient is not a trade to make quietly. If it is wanted, it wants asking
-  for.
+- **A reader sees the COUNT, and may ask for the NAMES.** `battlepack_by_slug`
+  carries a `going` number; "Show who's going" in Key Info opens the list
+  from `battlepack_public_roster` (20261214100000) — by USERNAME, with
+  faction and, once `teams_public`, team; the people going only, never the
+  waitlist or drop-outs, and nothing else about them (no id, no join time,
+  no who-added-them). An attendee list on a public page is a list of real
+  people's movements, which is why it was count-only until Chris asked for
+  it (2026-12-14) and chose handles as the public identity. The organiser's
+  `battlepack_roster` is still the only reader of the rest.
 - **Joining goes through the slug**, like `battlepack_remember_calendar_add`:
   the battlepack tables have no `anon` grants, the caller cannot name a pack id
   it guessed, and a draft cannot be joined. Signed out returns false rather than
@@ -873,9 +889,9 @@ rewound, so 0.45.0 is the version the marketing site first ships under.
 - **Always use existing components first.** Before writing any UI, check `packages/ui/src/components/` and then `src/components/`, and use what's already there. Do not recreate something that exists.
 - **Never create a new UI component without permission.** If a task requires a component that doesn't exist yet, stop and ask before building it.
 - **Build new components from existing ones.** When a new component is approved, compose it from existing components wherever possible (e.g. use `<Button>` inside a new modal, use `<Badge>` inside a new card, etc.). Avoid reinventing primitives.
-- **Always add new components to the gallery.** After any new UI component is created, add a demo section for it showing every meaningful variant and state, plus a matching entry in that file's nav array:
-  - A component in `src/components/` → this app's `src/pages/ComponentGallery.tsx` (`LOCAL_NAV`).
-  - A component in `packages/ui/src/components/` → `packages/ui/src/gallery/SharedSections.tsx` (`SHARED_GALLERY_NAV`), which every app's gallery renders.
+- **Always add new components to the gallery.** After any new UI component is created, add a demo section for it showing every meaningful variant and state, and put it on one of the gallery's pages — the gallery is split into sub-routes (`/gallery/editor`, `/gallery/forms`, then the shared pages) and a section on no page is not shown at all:
+  - A component in `src/components/` → this app's `src/pages/ComponentGallery.tsx` (a page in `LOCAL_PAGES`).
+  - A component in `packages/ui/src/components/` → `packages/ui/src/gallery/SharedSections.tsx` (a page in `SHARED_GALLERY_PAGES`), which every app's gallery renders.
 - **Decide where a component lives before building it.** If two apps would both use it, it belongs in `packages/ui`, not in one app's `src/components/`.
 
 The gallery is at [`/gallery`](src/pages/ComponentGallery.tsx) — a public route,

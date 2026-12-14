@@ -27,7 +27,7 @@ import {
 } from '@battleplans/ui';
 import type { PendingBanner, EventStyle } from '@battleplans/ui';
 import {
-  addGame, buildSchedule, createPack, listGames, listPacks, listMyClubs,
+  addGame, buildSchedule, createPack, listGames, listPacks, listMyClubs, listVenues,
   recentIdsFrom, minutesToTime, savePackBanner,
 } from '../lib/packs';
 import { describeRecurrence, shortDate, weekOfMonthOf, weekdayNameOf } from '../lib/recurrence';
@@ -109,6 +109,9 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
   // pack. Empty is fine as long as a venue is chosen.
   const [hostId,      setHostId]      = useState('');
   const [clubs,       setClubs]       = useState<LocationOption[]>([]);
+  // Every venue, for a club-run event — fetched the first time the club tile
+  // is chosen, since most events are a shop's own and never need the list.
+  const [allVenues,   setAllVenues]   = useState<LocationOption[] | null>(null);
   const [runBy,       setRunBy]       = useState<RunBy>('venue');
   // Set while a newly-named game is being created, so the picker cannot be
   // asked for a second one mid-flight.
@@ -187,6 +190,13 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  useEffect(() => {
+    if (runBy !== 'club' || allVenues) return;
+    let cancelled = false;
+    listVenues().then(rows => { if (!cancelled) setAllVenues(rows); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [runBy, allVenues]);
+
   const gameOpts  = useMemo(() => gameOptionsWithAny(games, recent.games), [games, recent.games]);
 
   /**
@@ -210,7 +220,15 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
       setAddingGame(false);
     }
   }
-  const venueOpts = useMemo(() => venueOptions(stores, recent.venues), [stores, recent.venues]);
+  // A club-run event may be held at ANY venue (Chris, 2026-12-14: clubs have
+  // relationships with the shops they play at, and the club is what makes the
+  // pack editable); a venue-run one only where this user can run events. Until
+  // the full list lands the club sees their own venues, which widens rather
+  // than flickers.
+  const venueOpts = useMemo(
+    () => venueOptions(runBy === 'club' ? (allVenues ?? stores) : stores, recent.venues),
+    [runBy, allVenues, stores, recent.venues],
+  );
 
   const preview = useMemo(
     () => buildSchedule({ rounds, roundMinutes, breakMinutes }),
@@ -418,7 +436,13 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
                     selected={runBy === r.id}
                     disabled={r.id === 'club' && clubs.length === 0}
                     disabledHint="You do not administer a club yet."
-                    onSelect={() => setRunBy(r.id)}
+                    onSelect={() => {
+                      setRunBy(r.id);
+                      // A venue picked for a club-run event may be one this
+                      // user cannot run a venue-run event at; it must not
+                      // survive the switch, or the database refuses the pack.
+                      if (r.id === 'venue' && locationId && !stores.some(s => s.id === locationId)) setLocationId('');
+                    }}
                   />
                 ))}
               </div>
@@ -449,14 +473,15 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
                 emptyLabel="No venues match that."
                 value={locationId}
                 onChange={setLocationId}
-                /* Only places this user administers — anything else would be an
-                   option the database refuses. A club-run event may name none,
-                   because the club is already what makes it editable. */
+                /* Venue-run: only places this user can run events at — anything
+                   else is an option the database refuses. Club-run: any venue,
+                   or none, because the club is already what makes it editable
+                   and the venue is only where it happens. */
                 options={runBy === 'club'
                   ? [{ value: '', label: 'No fixed venue' }, ...venueOpts]
                   : venueOpts}
                 helperText={runBy === 'club'
-                  ? 'Where it happens, if it has one place. Leave it as No fixed venue for an event played wherever players are.'
+                  ? 'Any venue, or No fixed venue for an event played wherever players are. The club is what makes this event yours to edit.'
                   : 'Only the stores you administer. Every admin of this store will be able to edit the pack.'}
               />
             )}

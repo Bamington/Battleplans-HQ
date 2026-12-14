@@ -22,24 +22,25 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
-  AppFooter, Bookmark, BookmarkBold, Button, Callout, GAME_BANNERS, GAME_ICONS, Input, Notebook,
-  Select, Sheet, Tabs, eventStyleLabel, supabase,
+  AppFooter, Bookmark, BookmarkBold, Button, ButtonPair, Callout, GAME_BANNERS, GAME_ICONS, Input, Modal, Notebook,
+  SearchSelect, Select, Tabs, UsersGroupRounded, eventStyleLabel, supabase,
 } from '@battleplans/ui';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
 import { categoryBody, groupIntoRows, isFull, keyInfoRows, signupRow } from '../components/packBody';
+import { factionOptions } from '../lib/pickerOptions';
 import AddToCalendar from '../components/AddToCalendar';
 import { CATEGORY_TABS, tabLabel, visibleCategories } from '../registry/categories';
 import {
-  bannerUrl, getPublicPack, rememberCalendarAdd,
+  bannerUrl, getPublicPack, rememberCalendarAdd, prefetchLinkPreviews, listPublicRoster,
   joinPack, leavePack, myParticipation, setMyChoice, setParticipantDropped,
   mySave, savePack, unsavePack,
   listScores, reportScore, scoringRounds,
   listMatches, reportMatch, outcomeLabel, arrangeMatch, listOpponents, listGuestNames, playerLabel,
 } from '../lib/packs';
 import { packCalendarEvents } from '../lib/calendar';
-import type { Choice, Match, MyParticipation, Opponent, PublicPack as PublicPackData, Score } from '../lib/packs';
+import type { Choice, Match, MyParticipation, Opponent, PublicPack as PublicPackData, PublicRosterRow, Score } from '../lib/packs';
 import { impliedOutcome } from '../lib/pairings';
 import { friendlyError, useBareLocation } from '@battleplans/ui';
 
@@ -70,7 +71,14 @@ export default function PublicPack() {
   useEffect(() => {
     let stale = false;
     setData(null);
-    getPublicPack(slug).then(d => { if (!stale) setData(d); });
+    getPublicPack(slug).then(d => {
+      if (stale) return;
+      // Warm the link cards now, not when their tab is opened: Tickets and
+      // Registration sit on the second tab, and a card that arrives after
+      // the tab does is the "weird loading" Chris saw (2026-12-14).
+      prefetchLinkPreviews(d.categories ?? []);
+      setData(d);
+    });
     return () => { stale = true; };
   }, [slug]);
 
@@ -110,6 +118,14 @@ export default function PublicPack() {
    */
   const [sheetOpen, setSheetOpen] = useState(false);
   const [draft, setDraft] = useState<Choice>({ faction_id: null, team_id: null });
+  /**
+   * Who is going — the public list behind "Show who's going", read when the
+   * modal opens rather than with the page, since most readers never ask.
+   * Null until it has been read; an error is shown in the modal.
+   */
+  const [whoOpen, setWhoOpen] = useState(false);
+  const [who, setWho] = useState<PublicRosterRow[] | null>(null);
+  const [whoError, setWhoError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   /**
    * This reader's own scores, confirmed or not. The table only reads them
@@ -238,6 +254,20 @@ export default function PublicPack() {
   async function refresh() {
     setData(await getPublicPack(canonicalSlug));
     if (packId) setMine(await myParticipation(packId).catch(() => null));
+    // The list may have changed by this very write; read it afresh next time.
+    setWho(null);
+  }
+
+  /** Open the list of who is going, reading it on the first open. */
+  async function openWho() {
+    setWhoOpen(true);
+    if (who) return;
+    setWhoError(null);
+    try {
+      setWho(await listPublicRoster(canonicalSlug));
+    } catch (e) {
+      setWhoError(friendlyError(e, "Couldn't load who's going."));
+    }
   }
 
   /**
@@ -744,6 +774,34 @@ export default function PublicPack() {
       onAdd={() => { void rememberCalendarAdd(canonicalSlug); }}
     />
   );
+  /** The same thing as a button, for the foot of the schedule. */
+  const calendarButton = events.length > 0 ? (
+    <AddToCalendar
+      events={events}
+      variant="button"
+      className="self-start"
+      onAdd={() => { void rememberCalendarAdd(canonicalSlug); }}
+    />
+  ) : undefined;
+
+  /**
+   * "Show who's going" — the public list, by username (Chris, 2026-12-14).
+   * Same geometry and accent as the rows around it. Only once somebody is,
+   * and only on an event that takes sign-ups here: a list of nobody is not
+   * a thing to offer.
+   */
+  const whoRow = takesSignups && goingCount > 0 && (
+    <button
+      type="button"
+      onClick={() => void openWho()}
+      className="w-full flex items-center gap-2 bg-gray-900 hover:bg-gray-800 transition-colors px-4 py-3 text-left border-b border-gray-800"
+    >
+      <span className="shrink-0 text-primary-500"><UsersGroupRounded className="w-4 h-4" /></span>
+      <span className="flex-1 min-w-0 font-body font-medium text-base leading-6 text-primary-500">
+        Show who's going
+      </span>
+    </button>
+  );
 
   /**
    * "Save this event" — the event on your My Battlepacks list without saying
@@ -782,6 +840,7 @@ export default function PublicPack() {
               going: data.going, waiting: data.waiting, signup: goingRow || closedRow || undefined,
               scores: data.scores, matches: data.matches, dropped: data.dropped, guests: data.guests,
               scoring: (scheme ? matchBox : scoreBox) || undefined,
+              calendar: calendarButton,
             })}
           </DocumentSection>
         </div>
@@ -800,7 +859,7 @@ export default function PublicPack() {
                     event needs a start date and a start date is a Key Info row
                     — but "render the container if it has contents" should not
                     depend on that staying true. */}
-                <KeyInfoCard rows={info} footer={<>{goingRow}{saveRow}{calendarRow}</>} />
+                <KeyInfoCard rows={info} footer={<>{goingRow}{whoRow}{saveRow}{calendarRow}</>} />
               </DocumentSection>
             </div>
           </DocumentRow>
@@ -836,6 +895,8 @@ export default function PublicPack() {
                20260818020000. Null when a venue is running its own event. */
             clubName={host?.name ?? null}
             clubIcon={host?.icon ?? null}
+            /* The club's page, when the read sent its slug (20261214100000). */
+            clubHref={host?.slug ? `/@${host.slug}` : null}
             eventStyle={eventStyleLabel(pack.event_style)}
             subtitle={pack.format}
           />
@@ -869,35 +930,67 @@ export default function PublicPack() {
           is something a reader can go and use. */}
       <AppFooter appName="BattlePack" note="Event page created using BattlePack" />
 
-      {/* ── Sign-up sheet ──────────────────────────────────────────────────
+      {/* ── Who is going ───────────────────────────────────────────────────
+          The public list, by username, with what each is bringing and —
+          once the organiser has made the teams public — which side. An
+          account's handle opens its profile page; a walk-in is a name. */}
+      <Modal open={whoOpen} onClose={() => setWhoOpen(false)} className="max-w-md">
+        <div className="flex flex-col gap-4 p-5">
+          <div>
+            <h2 className="font-heading text-xl text-white">Who's going</h2>
+            <p className="font-body text-sm text-gray-400 mt-1">
+              {goingCount} {goingCount === 1 ? 'person' : 'people'}
+              {pack.player_cap != null ? ` of ${pack.player_cap}` : ''}
+              {waitingCount > 0 ? ` · ${waitingCount} waiting` : ''}
+            </p>
+          </div>
+
+          {whoError ? (
+            <Callout flavour="bad">{whoError}</Callout>
+          ) : who == null ? (
+            <p className="font-body text-sm text-gray-400">Loading…</p>
+          ) : who.length === 0 ? (
+            <p className="font-body text-sm text-gray-400">Nobody yet.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-gray-700 max-h-[60dvh] overflow-y-auto -mx-5 px-5">
+              {who.map(p => {
+                const detail = [p.faction, p.team].filter(Boolean).join(' · ');
+                return (
+                  <li key={`${p.guest ? 'g' : 'u'}:${p.handle}`} className="flex items-center gap-3 py-2.5">
+                    <span className="flex-1 min-w-0 truncate font-body font-medium text-base leading-6 text-white">
+                      {p.guest
+                        ? p.handle
+                        : <Link to={`/@${p.handle}`} className="text-primary-400 hover:underline">@{p.handle}</Link>}
+                    </span>
+                    {detail && (
+                      <span className="shrink-0 max-w-[50%] truncate font-body text-sm text-gray-400">{detail}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <Button variant="outline" color="secondary" onClick={() => setWhoOpen(false)}>Close</Button>
+        </div>
+      </Modal>
+
+      {/* ── Sign-up modal ──────────────────────────────────────────────────
           Only ever opened when there is something to ask. Two questions at
           most — what are you bringing, which side — and both may be left for
           later: the organiser can place anybody, and "I'm coming but haven't
-          decided" is a real answer the count should include. */}
-      <Sheet
+          decided" is a real answer the count should include.
+
+          The same Modal, padding and ButtonPair as every confirm in the
+          editor (Chris, 2026-12-14): it was a Sheet with an edge-to-edge
+          button and no way to say no. The state is still called sheet*. */}
+      <Modal
         open={sheetOpen}
         onClose={() => { if (!goingBusy) setSheetOpen(false); }}
         className="max-w-md"
-        footer={
-          <div className="flex items-center gap-2">
-            {going && (
-              <Button
-                variant="ghost"
-                color="danger"
-                disabled={goingBusy}
-                onClick={() => void (dropPath ? dropFromSheet() : leaveFromSheet())}
-              >
-                {mine?.waitlisted ? 'Leave the waitlist' : dropPath ? 'Drop out of the event' : "I'm not going"}
-              </Button>
-            )}
-            <Button className="flex-1" disabled={goingBusy} onClick={() => { if (asks) void submitSheet(); else setSheetOpen(false); }}>
-              {goingBusy ? 'Saving…' : !asks ? 'Keep my place' : going ? 'Save' : full ? 'Join the waitlist' : "I'm going"}
-            </Button>
-          </div>
-        }
       >
         <div className="flex flex-col gap-4 p-5">
-          <h2 className="font-heading text-2xl leading-8 text-white">
+          <h2 className="font-heading text-xl text-white">
             {mine?.waitlisted ? "You're on the waitlist" : going ? "You're going" : full ? 'Join the waitlist' : 'Sign up'}
           </h2>
           {/* Said up front, not after: nobody should fill a sheet in thinking
@@ -914,15 +1007,21 @@ export default function PublicPack() {
             </p>
           )}
 
+          {/* Searchable, like the game and venue pickers: Age of Sigmar has
+              twenty-four armies, and it carries a faction's artwork the day
+              one exists. */}
           {factionList.length > 0 && (
-            <Select
+            <SearchSelect
               label="What are you bringing?"
+              placeholder="Not decided yet"
+              searchPlaceholder="Search factions…"
+              emptyLabel="No factions match that."
               helperText="You can change this later, until the organiser locks choices."
               value={draft.faction_id ?? ''}
-              onChange={e => setDraft(d => ({ ...d, faction_id: e.target.value || null }))}
+              onChange={id => setDraft(d => ({ ...d, faction_id: id || null }))}
               options={[
                 { value: '', label: 'Not decided yet' },
-                ...factionList.map(f => ({ value: f.id, label: f.name })),
+                ...factionOptions(factionList),
               ]}
             />
           )}
@@ -947,8 +1046,31 @@ export default function PublicPack() {
           {sheetError && (
             <Callout flavour="bad" onDismiss={() => setSheetError(null)}>{sheetError}</Callout>
           )}
+
+          <ButtonPair>
+            <Button disabled={goingBusy} onClick={() => { if (asks) void submitSheet(); else setSheetOpen(false); }}>
+              {goingBusy ? 'Saving…' : !asks ? 'Keep my place' : going ? 'Save' : full ? 'Join the waitlist' : "I'm going"}
+            </Button>
+            <Button variant="outline" color="secondary" disabled={goingBusy} onClick={() => setSheetOpen(false)}>
+              Cancel
+            </Button>
+          </ButtonPair>
+
+          {/* Leaving is the third thing, apart from the pair: a reader who
+              opened this to change their army should not find "I'm not going"
+              beside Save. */}
+          {going && (
+            <Button
+              variant="ghost"
+              color="danger"
+              disabled={goingBusy}
+              onClick={() => void (dropPath ? dropFromSheet() : leaveFromSheet())}
+            >
+              {mine?.waitlisted ? 'Leave the waitlist' : dropPath ? 'Drop out of the event' : "I'm not going"}
+            </Button>
+          )}
         </div>
-      </Sheet>
+      </Modal>
     </div>
   );
 }

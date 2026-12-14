@@ -380,12 +380,19 @@ export interface LocationOption {
 }
 
 /**
- * The venues the signed-in user administers — never the whole catalogue.
+ * The venues the signed-in user may run a VENUE-RUN event at — never the whole
+ * catalogue.
  *
- * A pack belongs to the store running it, and only that store's admins can
- * create or edit one, so offering any other venue would be offering something
- * the database will refuse. The row-level policy is the real gate; this just
- * stops the picker suggesting a dead end.
+ * A venue-run pack belongs to the store running it, and only that store's
+ * admins and organisers can create or edit one, so offering any other venue
+ * would be offering something the database will refuse. The row-level policy
+ * is the real gate; this just stops the picker suggesting a dead end.
+ *
+ * A CLUB-RUN pack is the exception, and uses listVenues() instead: the club is
+ * what makes it editable, so it may be held anywhere. This list still matters
+ * to it for one thing — holding tables. Only the venue's own admins and the
+ * organisers it has nominated may close its tables, so "is the venue in this
+ * list" is "can I hold tables there".
  */
 export async function listMyLocations(): Promise<LocationOption[]> {
   const { data: auth } = await supabase.auth.getUser();
@@ -430,15 +437,61 @@ export async function listMyLocations(): Promise<LocationOption[]> {
 }
 
 /**
+ * Every venue a club-run event could be held at.
+ *
+ * Chris's call (2026-12-14): a club's admins may put their event at ANY venue,
+ * not only one they administer. Clubs have relationships with the shops they
+ * play at, and the venue field says where the event happens — it grants the
+ * venue's people nothing and takes nothing from them. The database has allowed
+ * this since 20261130020000, whose INSERT policy and can_edit_battlepack accept
+ * a pack through its host club alone; the pickers were the only gate.
+ *
+ * What a foreign venue does NOT give the club is its tables: blocked_dates is
+ * written by the venue's admins and nominated organisers only, so a club at a
+ * shop that has not nominated anyone publishes without a hold. The Publish
+ * panel says so.
+ *
+ * Row-level security does the trimming — a signed-in reader sees public venues
+ * (kind 'venue', not test) plus their own — so no is_test filter here. Spaces
+ * and clubs are not venues and are left out, as in listMyLocations.
+ */
+export async function listVenues(): Promise<LocationOption[]> {
+  const { data, error } = await supabase
+    .from('locations')
+    .select('id, name, address, icon, kind')
+    .eq('kind', 'venue')
+    .order('name');
+  if (error) throw error;
+  return (data ?? []) as LocationOption[];
+}
+
+/**
+ * One location by id, or null if it cannot be read.
+ *
+ * For the editor to name the venue of a club-run pack held somewhere the
+ * organiser does not administer — that venue is not in listMyLocations(), and
+ * the hero, Key Info and the Publish panel still need its name and address.
+ */
+export async function getLocation(id: string): Promise<LocationOption | null> {
+  const { data, error } = await supabase
+    .from('locations')
+    .select('id, name, address, icon, kind')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as LocationOption | null) ?? null;
+}
+
+/**
  * The clubs this user could name as the host of an event.
  *
  * The same two ways in as a venue — you administer it, or it nominated you as
  * an organiser — narrowed to clubs, because a host is who is RUNNING the event
  * and a shop running its own event just leaves the field empty.
  *
- * Naming a host is not a way into somewhere new: creating a pack still requires
- * the right to write at the VENUE, so a club cannot put an event into a shop
- * that has not agreed to it. This only decides whose name goes on it.
+ * Naming a host IS a way into somewhere new, since 2026-12-14: a club-run pack
+ * may be held at any venue (see listVenues). It is still not a way into the
+ * venue's tables — only the venue's own people can hold those.
  */
 export async function listMyClubs(): Promise<LocationOption[]> {
   const { data: auth } = await supabase.auth.getUser();
@@ -835,6 +888,12 @@ export interface Choice {
 export interface Faction {
   id: string;
   name: string;
+  /**
+   * Artwork for the picker, when a faction has any. Nothing writes it yet —
+   * game_factions has no such column — but the sign-up picker already shows
+   * one when given (factionOptions), so adding the column is the whole job.
+   */
+  icon?: string | null;
 }
 
 /**
@@ -2004,8 +2063,12 @@ export interface PublicPack {
   pack?: Pack;
   game?: GameOption | null;
   venue?: LocationOption | null;
-  /** The club running it. Name and icon only — a credit line, not a directory entry. */
-  host?: { id: string; name: string; icon: string | null } | null;
+  /**
+   * The club running it. Name and icon — a credit line, not a directory
+   * entry — plus its @slug (20261214100000) so the name can link to the
+   * club's profile page. Null slug from a read older than that migration.
+   */
+  host?: { id: string; name: string; icon: string | null; slug?: string | null } | null;
   categories?: PackCategoryRow[];
   /** The days or periods the schedule hangs off. See ScheduleSegment. */
   segments?: ScheduleSegment[];
@@ -2067,6 +2130,29 @@ export interface PublicPack {
  * Never throws. A public page that 500s because a lookup failed is worse than
  * one that says it could not find the event.
  */
+/** One person going to a public event, as `battlepack_public_roster` lists them. */
+export interface PublicRosterRow {
+  /** A handle, or a walk-in's name — see `guest` and `playerLabel`. */
+  handle: string;
+  guest: boolean;
+  faction: string | null;
+  /** Only once the organiser has made the teams public. */
+  team: string | null;
+}
+
+/**
+ * Who is going, for anyone reading a published event (20261214100000).
+ *
+ * By slug like every public read; the waitlist and drop-outs are not in it.
+ * Public by Chris's decision (2026-12-14) and by username, which is the
+ * identity a person chose to be public.
+ */
+export async function listPublicRoster(slug: string): Promise<PublicRosterRow[]> {
+  const { data, error } = await supabase.rpc('battlepack_public_roster', { lookup: slug });
+  if (error) throw error;
+  return (data ?? []) as PublicRosterRow[];
+}
+
 export async function getPublicPack(slug: string): Promise<PublicPack> {
   if (!slug?.trim()) return { state: 'unknown' };
   try {
@@ -2176,16 +2262,54 @@ export interface LinkPreviewData {
  * take a section of the document down with it.
  */
 export async function fetchLinkPreview(url: string): Promise<LinkPreviewData | null> {
-  if (!url?.trim()) return null;
-  try {
-    const { data, error } = await supabase.functions.invoke('link-preview', {
-      body: { url: url.trim() },
-    });
-    if (error) return null;
-    const preview = data as LinkPreviewData;
-    return preview?.ok ? preview : null;
-  } catch {
-    return null;
+  const key = url?.trim();
+  if (!key) return null;
+  if (linkPreviews.has(key)) return linkPreviews.get(key) ?? null;
+  const pending = linkPreviewsInFlight.get(key);
+  if (pending) return pending;
+  const p = (async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke('link-preview', { body: { url: key } });
+      if (error) return null;
+      const preview = data as LinkPreviewData;
+      return preview?.ok ? preview : null;
+    } catch {
+      return null;
+    }
+  })();
+  linkPreviewsInFlight.set(key, p);
+  const result = await p;
+  linkPreviewsInFlight.delete(key);
+  linkPreviews.set(key, result);
+  return result;
+}
+
+/**
+ * Previews already fetched this session, including the ones that came back
+ * empty — a dead link asked once is not asked again — and the lookups under
+ * way, so two cards for one URL share a request.
+ *
+ * The point of the cache is `peekLinkPreview`: a card that can read its
+ * answer synchronously renders as a card on its first paint, where one that
+ * must await renders as a plain link and then jumps into a card. The public
+ * page warms it with `prefetchLinkPreviews` as soon as the pack arrives, so
+ * the Registration tab's cards are ready before the tab is opened (Chris,
+ * 2026-12-14: "they start loading when the tab is clicked").
+ */
+const linkPreviews = new Map<string, LinkPreviewData | null>();
+const linkPreviewsInFlight = new Map<string, Promise<LinkPreviewData | null>>();
+
+/** The cached answer for a URL: the preview, null for "none to be had", undefined for "not asked yet". */
+export function peekLinkPreview(url: string): LinkPreviewData | null | undefined {
+  const key = url?.trim();
+  return key ? linkPreviews.get(key) : null;
+}
+
+/** Ask for every link in a pack's category rows at once, and do not wait. */
+export function prefetchLinkPreviews(rows: Pick<PackCategoryRow, 'content'>[]): void {
+  for (const r of rows) {
+    const url = (r.content as { url?: unknown } | null)?.url;
+    if (typeof url === 'string' && url.trim()) void fetchLinkPreview(url);
   }
 }
 

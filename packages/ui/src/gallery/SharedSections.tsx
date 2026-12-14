@@ -7,7 +7,7 @@
  *
  * ADDING A COMPONENT: when you add a component to packages/ui, add a
  * <GallerySection> for it here showing every meaningful variant and state, and
- * add a matching entry to SHARED_GALLERY_NAV so it appears in the sidebar.
+ * add it to a page in SHARED_GALLERY_PAGES — a section on no page is not shown at all.
  *
  * Demos are self-contained: anything that would normally fetch is either driven
  * by local state or stubbed, and noted as such, so the gallery renders without a
@@ -27,7 +27,7 @@
  */
 
 import React, { useState } from 'react';
-import { GallerySection, GalleryNote, type GalleryNavItem } from './GalleryShell';
+import { GallerySection, GalleryNote, type GalleryNavItem, type GalleryPage } from './GalleryShell';
 import { RAW_PALETTE, SEMANTIC_PALETTE, type ColorFamily } from './colors';
 import { setImpersonatedRole } from '../lib/impersonation';
 import { inRegionOf, regionFor, validatePostcode } from '../lib/regions';
@@ -1268,11 +1268,14 @@ const BuilderShellGalleryDemo = () => {
             </EditorPanel>
           }
           onClosePanels={() => { setLeftOpen(false); setRightOpen(false); }}
+          rightPanelResizable={{ storageKey: 'gallery:right-panel-width' }}
         />
       </div>
       <GalleryNote>
         The three-column editor layout, shared by BattleCards' card builders and
-        BattlePack's pack editor. Double-click the title to rename it. Below lg
+        BattlePack's pack editor. Double-click the title to rename it. At lg+
+        drag the right panel's left edge to widen it (double-click the edge to
+        put it back; it remembers). Below lg
         the two asides become draggable bottom sheets that snap between full,
         half and closed — narrow the window and use the List / Editor buttons.
         The navbar and centre are plain slots: the shell owns the layout only, so
@@ -1285,10 +1288,10 @@ const BuilderShellGalleryDemo = () => {
 // ── SharedGallerySections ────────────────────────────────────────────────────
 
 /**
- * Sidebar entries for the shared sections, in render order. Apps spread this
- * ahead of their own nav items:
+ * The shared sections grouped into gallery pages. Apps spread these after
+ * their own pages:
  *
- *   nav={[...SHARED_GALLERY_NAV, ...LOCAL_NAV]}
+ *   pages={[...LOCAL_PAGES, ...SHARED_GALLERY_PAGES]}
  */
 const demoModel = (id: string, name: string, status: string, on_desk: boolean): SharedModel => ({
   id, name, status, count: 1, painted_date: null, started_painting_date: on_desk ? '2026-10-20' : null, on_desk,
@@ -1515,67 +1518,105 @@ const DEMO_OPPONENTS: Opponent[] = [
   { id: null,   name: 'Jordan', linkedUserId: 'u-4', isFriend: true },
 ];
 
-export const SHARED_GALLERY_NAV: GalleryNavItem[] = [
-  // Order matches the render order of the sections below.
-  { href: '#nav-app-footer',           label: 'App Footer',           icon: <Widget2 className="w-5 h-5" /> },
-  { href: '#nav-sidebar',              label: 'Sidebar',              icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-icons',                label: 'Icons',                icon: <Widget2 className="w-5 h-5" /> },
-  { href: '#nav-colours',              label: 'Colours',              icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-text',                 label: 'Text',                 icon: <FileText className="w-5 h-5" /> },
-  { href: '#nav-lists',                label: 'Lists',                icon: <Clipboard className="w-5 h-5" /> },
-  { href: '#nav-links',                label: 'Links',                icon: <ArrowRight className="w-5 h-5" /> },
-  { href: '#nav-buttons',              label: 'Buttons',              icon: <Rocket className="w-5 h-5" /> },
-  { href: '#nav-counter',              label: 'Counter',              icon: <AddCircle className="w-5 h-5" /> },
-  { href: '#nav-badges',               label: 'Badges',               icon: <Shield className="w-5 h-5" /> },
-  { href: '#nav-avatars',              label: 'Avatars',              icon: <UserRounded className="w-5 h-5" /> },
-  { href: '#nav-friends-modals',       label: 'Friends Modals',       icon: <UserPlusRounded className="w-5 h-5" /> },
-  { href: '#nav-profile-sections',     label: 'Profile Sections',     icon: <Star className="w-5 h-5" /> },
-  { href: '#nav-location-profile',     label: 'Location Profile',     icon: <UsersGroupRounded className="w-5 h-5" /> },
-  { href: '#nav-location-news',        label: 'Location News & Pages',        icon: <Notebook className="w-5 h-5" /> },
-  { href: '#nav-location-profile-editor', label: 'Edit Location Profile', icon: <Notebook className="w-5 h-5" /> },
-  { href: '#nav-avatar-picker',        label: 'Avatar Picker',        icon: <UserCircle className="w-5 h-5" /> },
-  { href: '#nav-editable-list-item',   label: 'Editable List Item',   icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-panel-section',        label: 'Panel Section',        icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-banner-picker',        label: 'Banner Picker',        icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-cards',                label: 'Cards',                icon: <Bookmark className="w-5 h-5" /> },
-  { href: '#nav-dropdowns',            label: 'Dropdowns',            icon: <AltArrowDown className="w-5 h-5" /> },
-  { href: '#nav-inputs',               label: 'Inputs',               icon: <Inbox className="w-5 h-5" /> },
-  { href: '#nav-select',               label: 'Select',               icon: <AltArrowDown className="w-5 h-5" /> },
-  { href: '#nav-checkboxes',           label: 'Checkboxes',           icon: <CheckCircle className="w-5 h-5" /> },
-  { href: '#nav-stars',                label: 'Star Rating',          icon: <Star className="w-5 h-5" /> },
-  { href: '#nav-tabs',                 label: 'Tabs',                 icon: <Filter className="w-5 h-5" /> },
-  { href: '#nav-hr',                   label: 'HR',                   icon: <MinusCircle className="w-5 h-5" /> },
-  { href: '#nav-column-header',        label: 'Column Header',        icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-column-tabs',          label: 'Column Tabs',          icon: <Widget2 className="w-5 h-5" /> },
-  { href: '#nav-column-tab-bar',       label: 'Column Tab Bar',       icon: <Widget2 className="w-5 h-5" /> },
-  { href: '#nav-rich-text-editor',     label: 'Rich Text Editor',     icon: <Pen2 className="w-5 h-5" /> },
-  { href: '#nav-multi-select',         label: 'Multi-Select',         icon: <CheckCircle className="w-5 h-5" /> },
-  { href: '#nav-vr',                   label: 'VR',                   icon: <MinusCircle className="w-5 h-5" /> },
-  { href: '#nav-banner',               label: 'Banner',               icon: <Bell className="w-5 h-5" /> },
-  { href: '#nav-callout',              label: 'Callout',              icon: <InfoCircle className="w-5 h-5" /> },
-  { href: '#nav-game-logos',           label: 'Game Logos',           icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-selectable-list-item', label: 'Selectable List Item', icon: <ListCheck className="w-5 h-5" /> },
-  { href: '#nav-opponent-picker',      label: 'Opponent Picker',      icon: <UsersGroupRounded className="w-5 h-5" /> },
-  { href: '#nav-pagination',           label: 'Pagination',          icon: <AltArrowRight className="w-5 h-5" /> },
-  { href: '#nav-markdown-body',        label: 'Markdown Body',        icon: <FileText className="w-5 h-5" /> },
-  { href: '#nav-modal',                label: 'Modal',                icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-welcome-modal',        label: 'Welcome Modal',        icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-profile-modal',        label: 'Profile Modal',        icon: <UserCircle className="w-5 h-5" /> },
-  { href: '#nav-update-modal',         label: 'Update Modal',         icon: <Bell className="w-5 h-5" /> },
-  { href: '#nav-news-column',          label: 'News Column',          icon: <Bell className="w-5 h-5" /> },
-  { href: '#nav-mode-toggle',          label: 'Mode Toggle',          icon: <Play className="w-5 h-5" /> },
-  { href: '#nav-button-pair',          label: 'Button Pair',          icon: <Rocket className="w-5 h-5" /> },
-  { href: '#nav-columns',              label: 'Columns',              icon: <Widget2 className="w-5 h-5" /> },
-  { href: '#nav-friends-column',       label: 'Friends Column',       icon: <UsersGroupRounded className="w-5 h-5" /> },
-  { href: '#nav-search-select',        label: 'Search Select',        icon: <Magnifer className="w-5 h-5" /> },
-  { href: '#nav-sheet',                label: 'Sheet',                icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-lightbox',             label: 'Lightbox',             icon: <Gallery className="w-5 h-5" /> },
-  { href: '#nav-handle-link',          label: 'Handle Link',          icon: <UserCircle className="w-5 h-5" /> },
-  { href: '#nav-impersonation-banner', label: 'Impersonation Banner', icon: <Eye className="w-5 h-5" /> },
-  { href: '#nav-builder-shell',        label: 'Builder Shell',        icon: <Widget2 className="w-5 h-5" /> },
-  { href: '#nav-step-progress',        label: 'Step Progress',        icon: <ArrowRight className="w-5 h-5" /> },
-  { href: '#nav-picker-tile',          label: 'Picker Tile',          icon: <CheckCircle className="w-5 h-5" /> },
+export const SHARED_GALLERY_PAGES: GalleryPage[] = [
+  {
+    slug: 'foundations',
+    label: 'Foundations',
+    nav: [
+      { href: '#nav-icons',                label: 'Icons',                icon: <Widget2 className="w-5 h-5" /> },
+      { href: '#nav-colours',              label: 'Colours',              icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-text',                 label: 'Text',                 icon: <FileText className="w-5 h-5" /> },
+      { href: '#nav-lists',                label: 'Lists',                icon: <Clipboard className="w-5 h-5" /> },
+      { href: '#nav-links',                label: 'Links',                icon: <ArrowRight className="w-5 h-5" /> },
+      { href: '#nav-hr',                   label: 'HR',                   icon: <MinusCircle className="w-5 h-5" /> },
+      { href: '#nav-vr',                   label: 'VR',                   icon: <MinusCircle className="w-5 h-5" /> },
+      { href: '#nav-game-logos',           label: 'Game Logos',           icon: <Gallery className="w-5 h-5" /> },
+    ],
+  },
+  {
+    slug: 'controls',
+    label: 'Controls',
+    nav: [
+      { href: '#nav-buttons',              label: 'Buttons',              icon: <Rocket className="w-5 h-5" /> },
+      { href: '#nav-button-pair',          label: 'Button Pair',          icon: <Rocket className="w-5 h-5" /> },
+      { href: '#nav-counter',              label: 'Counter',              icon: <AddCircle className="w-5 h-5" /> },
+      { href: '#nav-inputs',               label: 'Inputs',               icon: <Inbox className="w-5 h-5" /> },
+      { href: '#nav-select',               label: 'Select',               icon: <AltArrowDown className="w-5 h-5" /> },
+      { href: '#nav-search-select',        label: 'Search Select',        icon: <Magnifer className="w-5 h-5" /> },
+      { href: '#nav-multi-select',         label: 'Multi-Select',         icon: <CheckCircle className="w-5 h-5" /> },
+      { href: '#nav-checkboxes',           label: 'Checkboxes',           icon: <CheckCircle className="w-5 h-5" /> },
+      { href: '#nav-stars',                label: 'Star Rating',          icon: <Star className="w-5 h-5" /> },
+      { href: '#nav-dropdowns',            label: 'Dropdowns',            icon: <AltArrowDown className="w-5 h-5" /> },
+      { href: '#nav-tabs',                 label: 'Tabs',                 icon: <Filter className="w-5 h-5" /> },
+      { href: '#nav-mode-toggle',          label: 'Mode Toggle',          icon: <Play className="w-5 h-5" /> },
+      { href: '#nav-picker-tile',          label: 'Picker Tile',          icon: <CheckCircle className="w-5 h-5" /> },
+      { href: '#nav-step-progress',        label: 'Step Progress',        icon: <ArrowRight className="w-5 h-5" /> },
+      { href: '#nav-rich-text-editor',     label: 'Rich Text Editor',     icon: <Pen2 className="w-5 h-5" /> },
+      { href: '#nav-opponent-picker',      label: 'Opponent Picker',      icon: <UsersGroupRounded className="w-5 h-5" /> },
+      { href: '#nav-avatar-picker',        label: 'Avatar Picker',        icon: <UserCircle className="w-5 h-5" /> },
+      { href: '#nav-banner-picker',        label: 'Banner Picker',        icon: <Gallery className="w-5 h-5" /> },
+    ],
+  },
+  {
+    slug: 'display',
+    label: 'Display',
+    nav: [
+      { href: '#nav-badges',               label: 'Badges',               icon: <Shield className="w-5 h-5" /> },
+      { href: '#nav-avatars',              label: 'Avatars',              icon: <UserRounded className="w-5 h-5" /> },
+      { href: '#nav-cards',                label: 'Cards',                icon: <Bookmark className="w-5 h-5" /> },
+      { href: '#nav-banner',               label: 'Banner',               icon: <Bell className="w-5 h-5" /> },
+      { href: '#nav-callout',              label: 'Callout',              icon: <InfoCircle className="w-5 h-5" /> },
+      { href: '#nav-markdown-body',        label: 'Markdown Body',        icon: <FileText className="w-5 h-5" /> },
+      { href: '#nav-handle-link',          label: 'Handle Link',          icon: <UserCircle className="w-5 h-5" /> },
+      { href: '#nav-selectable-list-item', label: 'Selectable List Item', icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-editable-list-item',   label: 'Editable List Item',   icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-panel-section',        label: 'Panel Section',        icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-pagination',           label: 'Pagination',          icon: <AltArrowRight className="w-5 h-5" /> },
+      { href: '#nav-impersonation-banner', label: 'Impersonation Banner', icon: <Eye className="w-5 h-5" /> },
+    ],
+  },
+  {
+    slug: 'layout',
+    label: 'Layout',
+    nav: [
+      { href: '#nav-app-footer',           label: 'App Footer',           icon: <Widget2 className="w-5 h-5" /> },
+      { href: '#nav-sidebar',              label: 'Sidebar',              icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-column-header',        label: 'Column Header',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-column-tabs',          label: 'Column Tabs',          icon: <Widget2 className="w-5 h-5" /> },
+      { href: '#nav-column-tab-bar',       label: 'Column Tab Bar',       icon: <Widget2 className="w-5 h-5" /> },
+      { href: '#nav-columns',              label: 'Columns',              icon: <Widget2 className="w-5 h-5" /> },
+      { href: '#nav-news-column',          label: 'News Column',          icon: <Bell className="w-5 h-5" /> },
+      { href: '#nav-friends-column',       label: 'Friends Column',       icon: <UsersGroupRounded className="w-5 h-5" /> },
+      { href: '#nav-builder-shell',        label: 'Builder Shell',        icon: <Widget2 className="w-5 h-5" /> },
+    ],
+  },
+  {
+    slug: 'overlays',
+    label: 'Overlays',
+    nav: [
+      { href: '#nav-modal',                label: 'Modal',                icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-sheet',                label: 'Sheet',                icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-lightbox',             label: 'Lightbox',             icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-welcome-modal',        label: 'Welcome Modal',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-profile-modal',        label: 'Profile Modal',        icon: <UserCircle className="w-5 h-5" /> },
+      { href: '#nav-update-modal',         label: 'Update Modal',         icon: <Bell className="w-5 h-5" /> },
+      { href: '#nav-friends-modals',       label: 'Friends Modals',       icon: <UserPlusRounded className="w-5 h-5" /> },
+    ],
+  },
+  {
+    slug: 'profiles',
+    label: 'Profiles & Locations',
+    nav: [
+      { href: '#nav-profile-sections',     label: 'Profile Sections',     icon: <Star className="w-5 h-5" /> },
+      { href: '#nav-location-profile',     label: 'Location Profile',     icon: <UsersGroupRounded className="w-5 h-5" /> },
+      { href: '#nav-location-news',        label: 'Location News & Pages',        icon: <Notebook className="w-5 h-5" /> },
+      { href: '#nav-location-profile-editor', label: 'Edit Location Profile', icon: <Notebook className="w-5 h-5" /> },
+    ],
+  },
 ];
+
+/** Every shared section as one flat list, for anything still reading it that way. */
+export const SHARED_GALLERY_NAV: GalleryNavItem[] = SHARED_GALLERY_PAGES.flatMap(p => p.nav);
 
 export interface SharedGallerySectionsProps {
   /**
@@ -1727,7 +1768,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           COLOUR PALETTE — Semantic Tokens
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Colour Palette / Semantic Tokens">
+      <GallerySection id="nav-colours--semantic-tokens" title="Colour Palette / Semantic Tokens">
         <div className="w-full space-y-6">
           {SEMANTIC_PALETTE.map((family) => (
             <ColorRow key={family.name} family={family} />
@@ -1747,7 +1788,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       </GallerySection>
 
       {/* ── Heading composition patterns (partial text styling) ───── */}
-      <GallerySection title="Text / Headings — Composition Patterns">
+      <GallerySection id="nav-text--headings-composition-patterns" title="Text / Headings — Composition Patterns">
         <div className="w-full space-y-6">
 
           {/* Highlighted heading — wrap key words in a brand-coloured span */}
@@ -1805,7 +1846,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           TEXT — Paragraphs
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Text / Paragraphs">
+      <GallerySection id="nav-text--paragraphs" title="Text / Paragraphs">
         <div className="w-full space-y-6 max-w-2xl">
 
           <div>
@@ -1837,7 +1878,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       </GallerySection>
 
       {/* ── Inline paragraph modifiers ─────────────────────────────── */}
-      <GallerySection title="Text / Paragraph Modifiers">
+      <GallerySection id="nav-text--paragraph-modifiers" title="Text / Paragraph Modifiers">
         <div className="w-full space-y-3">
           <Text variant="paragraph" weight="bold">Bold paragraph text</Text>
           <Text variant="paragraph" italic>Italic paragraph text</Text>
@@ -1850,7 +1891,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           TEXT — Blockquotes
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Text / Blockquotes">
+      <GallerySection id="nav-text--blockquotes" title="Text / Blockquotes">
         <div className="w-full space-y-8 max-w-2xl">
 
           <div>
@@ -1890,7 +1931,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           TEXT — Sizing scale
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Text / Sizing Scale">
+      <GallerySection id="nav-text--sizing-scale" title="Text / Sizing Scale">
         <div className="w-full space-y-2">
           {(
             ['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl'] as const
@@ -1905,7 +1946,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           TEXT — Font weights
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Text / Font Weights">
+      <GallerySection id="nav-text--font-weights" title="Text / Font Weights">
         <div className="w-full space-y-2">
           {(
             ['thin', 'extralight', 'light', 'normal', 'medium', 'semibold', 'bold', 'extrabold', 'black'] as const
@@ -1920,7 +1961,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           TEXT — Colour roles
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Text / Colour Roles">
+      <GallerySection id="nav-text--colour-roles" title="Text / Colour Roles">
         <div className="w-full space-y-2">
           <Text variant="paragraph" color="default">default — Standard body text</Text>
           <Text variant="paragraph" color="brand">brand — Blue accent text</Text>
@@ -1938,28 +1979,28 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
         />
       </GallerySection>
 
-      <GallerySection title="Lists / Ordered">
+      <GallerySection id="nav-lists--ordered" title="Lists / Ordered">
         <List
           variant="ordered"
           items={['Deploy units', 'Roll for initiative', 'Resolve attacks', 'Check morale']}
         />
       </GallerySection>
 
-      <GallerySection title="Lists / Unstyled">
+      <GallerySection id="nav-lists--unstyled" title="Lists / Unstyled">
         <List
           variant="unstyled"
           items={['No bullets', 'No numbers', 'Just clean text']}
         />
       </GallerySection>
 
-      <GallerySection title="Lists / Horizontal">
+      <GallerySection id="nav-lists--horizontal" title="Lists / Horizontal">
         <List
           variant="horizontal"
           items={['Infantry', 'Cavalry', 'Artillery', 'Support', 'Hero']}
         />
       </GallerySection>
 
-      <GallerySection title="Lists / Description">
+      <GallerySection id="nav-lists--description" title="Lists / Description">
         <List
           variant="description"
           descriptionItems={[
@@ -2055,7 +2096,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           BUTTON — Outlined
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Button / Outlined">
+      <GallerySection id="nav-buttons--outlined" title="Button / Outlined">
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" color="primary">Primary</Button>
           <Button variant="outline" color="secondary">Secondary</Button>
@@ -2069,7 +2110,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           BUTTON — Ghost
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Button / Ghost">
+      <GallerySection id="nav-buttons--ghost" title="Button / Ghost">
         <div className="flex flex-wrap gap-3">
           <Button variant="ghost" color="primary">Primary</Button>
           <Button variant="ghost" color="secondary">Secondary</Button>
@@ -2095,7 +2136,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           BUTTON — Sizes & Shapes
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Button / Sizes & Shapes">
+      <GallerySection id="nav-buttons--sizes-and-shapes" title="Button / Sizes & Shapes">
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <Button size="xs">Extra Small</Button>
           <Button size="sm">Small</Button>
@@ -2114,7 +2155,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           BUTTON — Icons
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Button / With Icons">
+      <GallerySection id="nav-buttons--with-icons" title="Button / With Icons">
         <div className="flex flex-wrap items-center gap-3">
           <Button leftIcon={<AddCircle className="w-4 h-4" />}>Add Unit</Button>
           <Button rightIcon={<ArrowRight className="w-4 h-4" />} variant="outline">
@@ -2132,7 +2173,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           BUTTON — States
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Button / States">
+      <GallerySection id="nav-buttons--states" title="Button / States">
         <div className="flex flex-wrap items-center gap-3">
           <Button>Default</Button>
           <Button loading>Loading</Button>
@@ -2142,7 +2183,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
         </div>
       </GallerySection>
 
-      <GallerySection title="Button / As a Link">
+      <GallerySection id="nav-buttons--as-a-link" title="Button / As a Link">
         <div className="flex flex-wrap items-center gap-3">
           <Button href="#nav-buttons">Same tab</Button>
           <Button href="https://example.com" external rightIcon={<ExternalLink className="w-4 h-4" />}>Join our Discord</Button>
@@ -2215,7 +2256,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           BADGE — Outline
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Badge / Outline">
+      <GallerySection id="nav-badges--outline" title="Badge / Outline">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline" color="primary">Primary</Badge>
           <Badge variant="outline" color="gray">Gray</Badge>
@@ -2229,7 +2270,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           BADGE — Sizes & Shapes
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Badge / Sizes & Shapes">
+      <GallerySection id="nav-badges--sizes-and-shapes" title="Badge / Sizes & Shapes">
         <div className="flex flex-wrap items-center gap-2">
           <Badge size="sm">Small rounded</Badge>
           <Badge size="lg">Large rounded</Badge>
@@ -2242,7 +2283,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           BADGE — Dot & Icon
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Badge / Dot & Icon">
+      <GallerySection id="nav-badges--dot-and-icon" title="Badge / Dot & Icon">
         <div className="flex flex-wrap items-center gap-2">
           <Badge dot color="success">Online</Badge>
           <Badge dot color="danger">Busy</Badge>
@@ -2257,7 +2298,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           BADGE — Dismissible
           Uses local state to demonstrate removing a badge.
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Badge / Dismissible">
+      <GallerySection id="nav-badges--dismissible" title="Badge / Dismissible">
         <DismissibleBadgeDemo />
       </GallerySection>
 
@@ -2275,7 +2316,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           AVATAR — Shapes & Colours
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Avatar / Shapes & Colours">
+      <GallerySection id="nav-avatars--shapes-and-colours" title="Avatar / Shapes & Colours">
         <div className="flex flex-wrap items-center gap-3">
           {/* Circle (default) with each color */}
           <Avatar initials="PR" color="primary" />
@@ -2295,7 +2336,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           AVATAR — Bordered & Status
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Avatar / Bordered & Status">
+      <GallerySection id="nav-avatars--bordered-and-status" title="Avatar / Bordered & Status">
         <div className="flex flex-wrap items-center gap-3">
           <Avatar initials="BD" bordered />
           <Avatar initials="ON" status="online" />
@@ -2309,7 +2350,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           AVATAR — Stacked Group
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Avatar / Stacked Group">
+      <GallerySection id="nav-avatars--stacked-group" title="Avatar / Stacked Group">
         <div className="flex flex-col gap-4">
 
           <div>
@@ -2747,7 +2788,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
         </div>
       </GallerySection>
 
-      <GallerySection title="Avatar / With Text (composition)">
+      <GallerySection id="nav-avatars--with-text-composition" title="Avatar / With Text (composition)">
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-3">
             <Avatar initials="JL" color="primary" size="lg" />
@@ -2816,7 +2857,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           CARD — With Image (top image variants)
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Card / With Image">
+      <GallerySection id="nav-cards--with-image" title="Card / With Image">
         <div className="flex flex-wrap gap-4 items-start">
 
           {/* 4. Image + badge + button */}
@@ -2848,7 +2889,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           CARD — Horizontal
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Card / Horizontal">
+      <GallerySection id="nav-cards--horizontal" title="Card / Horizontal">
         <Card horizontal className="max-w-xl w-full">
           <CardImage
             src={heroImage}
@@ -2871,7 +2912,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           CARD — User Profile
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Card / User Profile">
+      <GallerySection id="nav-cards--user-profile" title="Card / User Profile">
         <Card className="max-w-xs w-full relative">
           {/* Options dropdown — absolute top-right */}
           <div className="absolute top-3 right-3">
@@ -2905,7 +2946,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           CARD — With Form
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Card / With Form">
+      <GallerySection id="nav-cards--with-form" title="Card / With Form">
         <Card className="max-w-sm w-full">
           <CardBody className="flex flex-col gap-4">
             <Text variant="h5">Sign in to BattleCards</Text>
@@ -2927,7 +2968,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           CARD — E-commerce (unit shop)
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Card / E-commerce">
+      <GallerySection id="nav-cards--e-commerce" title="Card / E-commerce">
         <Card className="max-w-xs w-full">
           <CardImage src={heroImage} alt="Heavy Infantry" className="h-44" />
           <CardBody className="flex flex-col gap-2">
@@ -2944,7 +2985,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           CARD — Call to Action
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Card / Call to Action">
+      <GallerySection id="nav-cards--call-to-action" title="Card / Call to Action">
         <Card className="max-w-sm w-full">
           <CardBody className="flex flex-col items-center text-center gap-4">
             <Rocket className="w-10 h-10 text-blue-600 dark:text-blue-400" />
@@ -2968,7 +3009,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           CARD — Nav Tabs (underline + default style)
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Card / Nav Tabs">
+      <GallerySection id="nav-cards--nav-tabs" title="Card / Nav Tabs">
         <div className="flex flex-wrap gap-4 items-start">
 
           {/* Underline tabs inside a card */}
@@ -3003,7 +3044,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           CARD — With List
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Card / With List">
+      <GallerySection id="nav-cards--with-list" title="Card / With List">
         <Card className="max-w-md w-full">
           <CardBody>
             <div className="flex items-center justify-between mb-4">
@@ -3036,7 +3077,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           CARD — Pricing (three tiers)
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Card / Pricing">
+      <GallerySection id="nav-cards--pricing" title="Card / Pricing">
         <div className="flex flex-wrap gap-4 items-start">
 
           {/* Free */}
@@ -3129,7 +3170,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           CARD — Testimonial
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Card / Testimonial">
+      <GallerySection id="nav-cards--testimonial" title="Card / Testimonial">
         <div className="flex flex-wrap gap-4 items-start">
 
           {[
@@ -3232,7 +3273,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           INPUT — States
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Input / States">
+      <GallerySection id="nav-inputs--states" title="Input / States">
         <div className="w-full max-w-sm space-y-3">
           <Input
             label="Input Label"
@@ -3295,7 +3336,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           INPUT — With icons
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Input / With Icons">
+      <GallerySection id="nav-inputs--with-icons" title="Input / With Icons">
         <div className="w-full max-w-sm space-y-3">
           <Input
             label="Search"
@@ -3341,7 +3382,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           SELECT — States
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Select / States">
+      <GallerySection id="nav-select--states" title="Select / States">
         <div className="w-full max-w-sm space-y-3">
           <Select
             label="Select Label"
@@ -3399,7 +3440,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           SELECT — With Icon
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Select / With Icon">
+      <GallerySection id="nav-select--with-icon" title="Select / With Icon">
         <div className="w-full max-w-sm space-y-3">
           <Select
             label="Faction"
@@ -3438,7 +3479,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           CHECKBOX — States
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Checkbox / States">
+      <GallerySection id="nav-checkboxes--states" title="Checkbox / States">
         <div className="space-y-4 max-w-sm">
           <Checkbox
             label="Default unchecked"
@@ -3482,7 +3523,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           STAR RATING — Sizes
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Star Rating / Sizes">
+      <GallerySection id="nav-stars--sizes" title="Star Rating / Sizes">
         <div className="flex flex-col gap-3">
           <StarRating rating={4} size="sm"   />
           <StarRating rating={4} size="base" />
@@ -3493,7 +3534,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           STAR RATING — Interactive
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Star Rating / Interactive">
+      <GallerySection id="nav-stars--interactive" title="Star Rating / Interactive">
         <InteractiveStarDemo />
       </GallerySection>
 
@@ -3514,7 +3555,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           TABS — Segmented
           The joined button group from the design system, themed on primary.
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Tabs / Segmented">
+      <GallerySection id="nav-tabs--segmented" title="Tabs / Segmented">
         <div className="w-full max-w-lg">
           <Tabs
             variant="segmented"
@@ -3541,14 +3582,14 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           Driven from outside the tab bar, for when something else also
           selects tabs.
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Tabs / Controlled">
+      <GallerySection id="nav-tabs--controlled" title="Tabs / Controlled">
         <ControlledTabsGalleryDemo />
       </GallerySection>
 
       {/* ════════════════════════════════════════════════════════════════
           TABS — Underline
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Tabs / Underline">
+      <GallerySection id="nav-tabs--underline" title="Tabs / Underline">
         <div className="w-full max-w-lg">
           <Tabs
             variant="underline"
@@ -3565,7 +3606,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           TABS — Pills
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Tabs / Pills">
+      <GallerySection id="nav-tabs--pills" title="Tabs / Pills">
         <div className="w-full max-w-lg">
           <Tabs
             variant="pills"
@@ -3581,7 +3622,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       {/* ════════════════════════════════════════════════════════════════
           TABS — Full Width
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection title="Tabs / Full Width">
+      <GallerySection id="nav-tabs--full-width" title="Tabs / Full Width">
         <div className="w-full max-w-lg">
           <Tabs
             variant="fullWidth"
@@ -3798,7 +3839,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
         </div>
       </GallerySection>
 
-      <GallerySection title="Multi-Select / Interactive (mutual exclusion)">
+      <GallerySection id="nav-multi-select--interactive-mutual-exclusion" title="Multi-Select / Interactive (mutual exclusion)">
         <div className="flex flex-wrap gap-4 items-start">
 
           <div className="w-52">
@@ -4371,7 +4412,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
         <PickerTileGalleryDemo />
       </GallerySection>
 
-      <GallerySection title="Builder Shell / ListPanel">
+      <GallerySection id="nav-builder-shell--listpanel" title="Builder Shell / ListPanel">
         <div className="w-64 h-[480px] flex flex-col bg-gray-900 rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700">
           <ListPanel
             title="UNSC Strike Team"
@@ -4446,7 +4487,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
         </GalleryNote>
       </GallerySection>
 
-      <GallerySection title="Builder Shell / EditorPanel">
+      <GallerySection id="nav-builder-shell--editorpanel" title="Builder Shell / EditorPanel">
         <div className="w-64 h-[480px] flex flex-col bg-gray-900 rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700">
           <EditorPanel title="Edit Card">
             <Input label="Unit Name" placeholder="e.g. Spartan CQB" value="Spartan CQB" onChange={() => {}} />

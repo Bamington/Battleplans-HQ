@@ -168,6 +168,8 @@ interface SidebarItemProps {
   label: string;
   active?: boolean;
   badge?: number;
+  /** Intercept the click — e.g. to navigate with the router rather than a page load. */
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
 }
 
 export const SidebarItem = ({
@@ -176,9 +178,11 @@ export const SidebarItem = ({
   label,
   active = false,
   badge,
+  onClick,
 }: SidebarItemProps) => (
   <a
     href={href}
+    onClick={onClick}
     className={[
       'flex items-center gap-3 px-3 py-2 rounded-lg',
       'font-body text-sm transition-colors',

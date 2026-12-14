@@ -112,7 +112,7 @@ function App() {
         <Route path="/auth/reset-password" element={<ResetPassword className="bg-gray-950" />} />
 
         {/* ── Component Gallery (dev tool) ── */}
-        <Route path="/gallery" element={<ComponentGallery />} />
+        <Route path="/gallery/:page?" element={<ComponentGallery />} />
 
         {/* ── Shared deck — read-only view of a deck someone sent a link to.
              Public on purpose: the recipient often won't have an account yet,

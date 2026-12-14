@@ -50,6 +50,14 @@ export interface PublishPanelProps {
   onUnpublish: () => Promise<void>;
   /** Availability check, injectable so the gallery can drive it from memory. */
   checkSlug?: (candidate: string) => Promise<boolean>;
+  /**
+   * May this user hold the venue's tables? Only the venue's admins and the
+   * organisers it has nominated may write `blocked_dates`, and a club-run
+   * pack can sit at a venue that has nominated nobody from the club
+   * (2026-12-14). False shows who to ask in place of the checkbox. Defaults
+   * to true, which is every venue-run pack.
+   */
+  canHoldTables?: boolean;
   // Who can edit and who is coming used to be here. They are Event Admins
   // (its own row in the nav) and the Registration category now — naming
   // people and counting sign-ups are not steps of publishing.
@@ -70,7 +78,7 @@ const COPIED_MS = 1600;
 
 const PublishPanel = ({
   pack, venueName, outstanding, onSelectCategory, onPublish, onUnpublish,
-  checkSlug = isSlugAvailable,
+  checkSlug = isSlugAvailable, canHoldTables = true,
 }: PublishPanelProps) => {
   const locked = pack.slug != null;
 
@@ -384,7 +392,13 @@ const PublishPanel = ({
           />
 
           <div className="flex flex-col gap-2">
-            {blockWhen ? (
+            {!canHoldTables ? (
+              <p className="font-body text-sm text-gray-500">
+                Only {venueName ?? 'the venue'}'s own admins, and the organisers it
+                has nominated, can hold its tables. Ask the venue to nominate you as
+                an organiser and you can hold them from here.
+              </p>
+            ) : blockWhen ? (
               <>
                 <Checkbox
                   label={`Hold tables at ${venueName ?? 'this venue'} ${blockWhen}`}

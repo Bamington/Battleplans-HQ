@@ -104,7 +104,18 @@ export interface CategoryContext {
    * inside each form would mean the same two queries several times over.
    */
   games: GameOption[];
+  /**
+   * The venues this user can run events at — NOT every venue. A club-run pack
+   * may be held anywhere (2026-12-14), so the venue it names need not be here;
+   * what this list still answers is "can I hold tables there" and "may the host
+   * be cleared without handing the pack to the venue".
+   */
   venues: LocationOption[];
+  /**
+   * The pack's venue, resolved by the editor even when it is not in `venues`.
+   * Optional: the gallery leaves it out and forms fall back to `venues`.
+   */
+  venue?: LocationOption | null;
   /**
    * The event's sides, with headcounts. Empty for a pack without teams. On the
    * context for the same reason the lookups are: the Teams form edits them,
