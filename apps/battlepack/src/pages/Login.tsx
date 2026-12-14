@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, authRedirectTo, useAuthDestination, Input, Button } from '@battleplans/ui';
 import AppNavbar, { BattlePackLogo } from '../components/AppNavbar';
 import { friendlyError } from '@battleplans/ui';
@@ -33,6 +33,21 @@ const GoogleIcon = () => (
 );
 
 
+/**
+ * Where to go once signed in. A reader who pressed "I'm going" on an event
+ * page arrives here with `?next=/<slug>` and must go BACK THERE, not to /app:
+ * joining an event needs an account, not BattlePack access, and /app is gated
+ * on the latter — a BattlePlan user with no BattlePack role was being signed
+ * in and then shown "BattlePack isn't available yet" (Chris, 2026-12-14).
+ * Only same-site absolute paths are honoured, so the parameter cannot bounce
+ * a freshly signed-in user off-site.
+ */
+function safeNext(raw: string | null): string {
+  if (!raw) return '/app';
+  if (!raw.startsWith('/') || raw.startsWith('//')) return '/app';
+  return raw;
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 type Mode = 'signin' | 'signup';
@@ -45,10 +60,12 @@ export default function Login() {
   // regardless — so people signed in again, and again. Straight through to
   // the app instead. Waits while the server is unreachable rather than
   // showing the form: the session is still there, the network is not.
+  const [searchParams] = useSearchParams();
+  const next = safeNext(searchParams.get('next'));
   const destination = useAuthDestination('/app', '/login');
   useEffect(() => {
-    if (destination === '/app') navigate('/app', { replace: true });
-  }, [destination, navigate]);
+    if (destination === '/app') navigate(next, { replace: true });
+  }, [destination, navigate, next]);
 
 
   const [mode,            setMode]            = useState<Mode>('signin');
@@ -78,7 +95,7 @@ export default function Login() {
         setError(friendlyError(error));
         setLoading(false);
       } else {
-        navigate('/app');
+        navigate(next);
       }
     } else {
       if (password !== confirmPassword) {
@@ -105,9 +122,14 @@ export default function Login() {
   async function handleGoogleSignIn() {
     setLoading(true);
     setError(null);
+    // The destination rides along on the callback URL so a Google sign-in
+    // returns to the same place a password sign-in would.
+    const callback = next === '/app'
+      ? authRedirectTo()
+      : `${authRedirectTo()}?next=${encodeURIComponent(next)}`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: authRedirectTo() },
+      options: { redirectTo: callback },
     });
     if (error) {
       setError(friendlyError(error));
@@ -164,9 +186,19 @@ export default function Login() {
 
               <form className="w-full md:w-[450px] p-5 flex flex-col gap-4" onSubmit={handleSubmit}>
 
-                <h1 className="font-heading text-white text-[19.8px] leading-7">
-                  {isSignIn ? 'Sign in to BattlePack' : 'Create your account'}
-                </h1>
+                <div className="flex flex-col gap-1">
+                  <h1 className="font-heading text-white text-[19.8px] leading-7">
+                    {isSignIn ? 'Sign in to BattlePack' : 'Create your account'}
+                  </h1>
+                  {/* One account across the platform. Said here because the
+                      people who most need it arrive from an event page with a
+                      BattlePlan login and no idea it works. */}
+                  <p className="font-body text-sm leading-5 text-neutral-400">
+                    {isSignIn
+                      ? 'Your Battleplan & Battlepack accounts are the same - enter those details below.'
+                      : 'Already use Battleplan? That account works here too - sign in with it instead.'}
+                  </p>
+                </div>
 
                 <Input
                   label="Email"
