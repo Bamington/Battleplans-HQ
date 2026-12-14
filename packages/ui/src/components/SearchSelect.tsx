@@ -21,25 +21,12 @@
  *   />
  */
 
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import AltArrowDown from '../icons/AltArrowDown';
 import Magnifer from '../icons/Magnifer';
 import AddCircle from '../icons/AddCircle';
-
-/** Panel geometry, in viewport coordinates (the panel is position:fixed). */
-interface PanelPos {
-  left:      number;
-  width:     number;
-  maxHeight: number;
-  top?:      number;
-  bottom?:   number;
-}
-
-/** Never squeeze the panel below this; flip it above the trigger instead. */
-const MIN_PANEL_H = 180;
-const GAP         = 4;   // breathing room between trigger and panel
-const EDGE        = 8;   // keep the panel off the viewport edge
+import { panelStyle, useAnchoredPanel } from '../hooks/useAnchoredPanel';
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
@@ -122,9 +109,11 @@ const SearchSelect = (props: SearchSelectProps) => {
 
   const [open, setOpen]     = useState(false);
   const [search, setSearch] = useState('');
-  const [panelPos, setPanelPos] = useState<PanelPos | null>(null);
   const containerRef        = useRef<HTMLDivElement>(null);
   const triggerRef          = useRef<HTMLButtonElement>(null);
+  // Anchored to the trigger, flipping above when there is no room below —
+  // shared with MultiSelectDropdown.
+  const panelPos            = useAnchoredPanel(open, triggerRef);
   const panelRef            = useRef<HTMLDivElement>(null);
   const searchRef           = useRef<HTMLInputElement>(null);
   const uid                 = useId();
@@ -155,43 +144,6 @@ const SearchSelect = (props: SearchSelectProps) => {
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, []);
-
-  /**
-   * Anchor the portaled panel to the trigger. Opens downward by default, flips
-   * above when there isn't room below, and takes whatever height is going —
-   * so a tall viewport shows a long list instead of a squashed one.
-   */
-  useLayoutEffect(() => {
-    if (!open) { setPanelPos(null); return; }
-
-    const place = () => {
-      const trigger = triggerRef.current;
-      if (!trigger) return;
-      const r = trigger.getBoundingClientRect();
-
-      const below = window.innerHeight - r.bottom - GAP - EDGE;
-      const above = r.top - GAP - EDGE;
-      const flip  = below < MIN_PANEL_H && above > below;
-
-      setPanelPos({
-        left:      r.left,
-        width:     r.width,
-        maxHeight: Math.max(MIN_PANEL_H, flip ? above : below),
-        ...(flip
-          ? { bottom: window.innerHeight - r.top + GAP }
-          : { top: r.bottom + GAP }),
-      });
-    };
-
-    place();
-    // `true` so this also fires for scrolls inside a modal body, not just the page.
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
-    return () => {
-      window.removeEventListener('scroll', place, true);
-      window.removeEventListener('resize', place);
-    };
-  }, [open]);
 
   // Reset + focus search when opening
   useEffect(() => {
@@ -275,13 +227,7 @@ const SearchSelect = (props: SearchSelectProps) => {
         {open && panelPos && createPortal(
           <div
             ref={panelRef}
-            style={{
-              left:      panelPos.left,
-              width:     panelPos.width,
-              maxHeight: panelPos.maxHeight,
-              ...(panelPos.top    !== undefined ? { top: panelPos.top }       : {}),
-              ...(panelPos.bottom !== undefined ? { bottom: panelPos.bottom } : {}),
-            }}
+            style={panelStyle(panelPos)}
             className="fixed z-[60] bg-gray-700 border border-gray-600 rounded-xl p-2 flex flex-col gap-2 shadow-lg overflow-hidden"
           >
 

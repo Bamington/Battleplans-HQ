@@ -380,12 +380,19 @@ export interface LocationOption {
 }
 
 /**
- * The venues the signed-in user administers — never the whole catalogue.
+ * The venues the signed-in user may run a VENUE-RUN event at — never the whole
+ * catalogue.
  *
- * A pack belongs to the store running it, and only that store's admins can
- * create or edit one, so offering any other venue would be offering something
- * the database will refuse. The row-level policy is the real gate; this just
- * stops the picker suggesting a dead end.
+ * A venue-run pack belongs to the store running it, and only that store's
+ * admins and organisers can create or edit one, so offering any other venue
+ * would be offering something the database will refuse. The row-level policy
+ * is the real gate; this just stops the picker suggesting a dead end.
+ *
+ * A CLUB-RUN pack is the exception, and uses listVenues() instead: the club is
+ * what makes it editable, so it may be held anywhere. This list still matters
+ * to it for one thing — holding tables. Only the venue's own admins and the
+ * organisers it has nominated may close its tables, so "is the venue in this
+ * list" is "can I hold tables there".
  */
 export async function listMyLocations(): Promise<LocationOption[]> {
   const { data: auth } = await supabase.auth.getUser();
@@ -430,15 +437,61 @@ export async function listMyLocations(): Promise<LocationOption[]> {
 }
 
 /**
+ * Every venue a club-run event could be held at.
+ *
+ * Chris's call (2026-12-14): a club's admins may put their event at ANY venue,
+ * not only one they administer. Clubs have relationships with the shops they
+ * play at, and the venue field says where the event happens — it grants the
+ * venue's people nothing and takes nothing from them. The database has allowed
+ * this since 20261130020000, whose INSERT policy and can_edit_battlepack accept
+ * a pack through its host club alone; the pickers were the only gate.
+ *
+ * What a foreign venue does NOT give the club is its tables: blocked_dates is
+ * written by the venue's admins and nominated organisers only, so a club at a
+ * shop that has not nominated anyone publishes without a hold. The Publish
+ * panel says so.
+ *
+ * Row-level security does the trimming — a signed-in reader sees public venues
+ * (kind 'venue', not test) plus their own — so no is_test filter here. Spaces
+ * and clubs are not venues and are left out, as in listMyLocations.
+ */
+export async function listVenues(): Promise<LocationOption[]> {
+  const { data, error } = await supabase
+    .from('locations')
+    .select('id, name, address, icon, kind')
+    .eq('kind', 'venue')
+    .order('name');
+  if (error) throw error;
+  return (data ?? []) as LocationOption[];
+}
+
+/**
+ * One location by id, or null if it cannot be read.
+ *
+ * For the editor to name the venue of a club-run pack held somewhere the
+ * organiser does not administer — that venue is not in listMyLocations(), and
+ * the hero, Key Info and the Publish panel still need its name and address.
+ */
+export async function getLocation(id: string): Promise<LocationOption | null> {
+  const { data, error } = await supabase
+    .from('locations')
+    .select('id, name, address, icon, kind')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as LocationOption | null) ?? null;
+}
+
+/**
  * The clubs this user could name as the host of an event.
  *
  * The same two ways in as a venue — you administer it, or it nominated you as
  * an organiser — narrowed to clubs, because a host is who is RUNNING the event
  * and a shop running its own event just leaves the field empty.
  *
- * Naming a host is not a way into somewhere new: creating a pack still requires
- * the right to write at the VENUE, so a club cannot put an event into a shop
- * that has not agreed to it. This only decides whose name goes on it.
+ * Naming a host IS a way into somewhere new, since 2026-12-14: a club-run pack
+ * may be held at any venue (see listVenues). It is still not a way into the
+ * venue's tables — only the venue's own people can hold those.
  */
 export async function listMyClubs(): Promise<LocationOption[]> {
   const { data: auth } = await supabase.auth.getUser();

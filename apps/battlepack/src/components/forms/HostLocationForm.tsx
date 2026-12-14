@@ -11,16 +11,30 @@
  * on THIS event's page only — "the back hall, enter via Smith St" — and for a
  * pack with no venue it is the only address there is. Blank means the venue's
  * own, which is why the venue's address is the placeholder.
+ *
+ * A CLUB-RUN EVENT MAY BE HELD AT ANY VENUE (Chris, 2026-12-14). Until a host
+ * club is named, Location offers the venues this user can run events at; name
+ * one and it widens to every venue, because the club is what makes the pack
+ * editable and the venue is then only where it happens — a fact about the
+ * event, not a grant to the shop's admins. Clubs have relationships with the
+ * shops they play at, which is why the venue is not asked to agree first. Two
+ * consequences the form carries:
+ *
+ *  - The host cannot be cleared while the event sits at a venue this user
+ *    cannot run events at. That would turn it into the venue's event and lock
+ *    out the person doing it.
+ *  - Holding the venue's tables stays with the venue's own admins and
+ *    organisers. The Publish panel says so; this form does not repeat it.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Callout, Input, PanelSection, SearchSelect } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import { venueOptions } from '../../lib/pickerOptions';
-import { listMyClubs } from '../../lib/packs';
+import { listMyClubs, listVenues } from '../../lib/packs';
 import type { LocationOption } from '../../lib/packs';
 
-const HostLocationForm = ({ pack, venues, onChange }: CategoryFormProps) => {
+const HostLocationForm = ({ pack, venues, venue: resolved = null, onChange }: CategoryFormProps) => {
   /**
    * Has this event no organisation behind it — no venue, no club?
    *
@@ -32,6 +46,7 @@ const HostLocationForm = ({ pack, venues, onChange }: CategoryFormProps) => {
    * stops being the venue's event — is not obvious from emptying a picker.
    */
   const organiserRun = !pack.location_id && !pack.host_location_id;
+  const clubRun = !!pack.host_location_id;
 
   // The clubs this user could put their name on. Fetched here rather than
   // threaded through the registry, the same way the venue's hours are — only
@@ -43,7 +58,32 @@ const HostLocationForm = ({ pack, venues, onChange }: CategoryFormProps) => {
     return () => { cancelled = true; };
   }, []);
 
-  const venue = venues.find(v => v.id === pack.location_id) ?? null;
+  // Every venue, fetched the first time the event names a club and kept. Most
+  // packs are a shop's own and never need it.
+  const [allVenues, setAllVenues] = useState<LocationOption[] | null>(null);
+  useEffect(() => {
+    if (!clubRun || allVenues) return;
+    let cancelled = false;
+    listVenues().then(rows => { if (!cancelled) setAllVenues(rows); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [clubRun, allVenues]);
+
+  // `venues` is the places this user can run events at, so this is also "may
+  // the host be cleared" — without it, the pack would become the venue's.
+  const canRunAtVenue = !pack.location_id || venues.some(v => v.id === pack.location_id);
+
+  const venue = resolved
+    ?? venues.find(v => v.id === pack.location_id)
+    ?? allVenues?.find(v => v.id === pack.location_id)
+    ?? null;
+
+  // What Location offers. The chosen venue is always among them so the field
+  // can name its own value — a club-run pack may sit somewhere that is in
+  // neither list until the full one lands.
+  const offered = useMemo(() => {
+    const base = clubRun ? (allVenues ?? venues) : venues;
+    return venue && !base.some(v => v.id === venue.id) ? [venue, ...base] : base;
+  }, [clubRun, allVenues, venues, venue]);
 
   // Local copy so typing is not fighting a round trip on every keystroke;
   // committed on blur like every single-line field in the editor.
@@ -67,28 +107,38 @@ const HostLocationForm = ({ pack, venues, onChange }: CategoryFormProps) => {
           placeholder="None"
           searchPlaceholder="Search clubs…"
           emptyLabel="No clubs match that."
-          helperText="The club running this event. Its admins can edit the pack, and its name appears under the title."
+          helperText={canRunAtVenue
+            ? 'The club running this event. Its admins can edit the pack, and its name appears under the title.'
+            : `The club running this event. It can't be removed while the event is at ${venue?.name ?? 'this venue'}, a venue you don't run events at — that would make it the venue's event and you couldn't edit it. Change the location first.`}
           value={pack.host_location_id ?? ''}
           onChange={id => onChange({ host_location_id: id || null })}
-          options={[{ value: '', label: 'None' }, ...venueOptions(clubs)]}
+          /* No "None" while the venue is somebody else's: see the helper. */
+          options={[
+            ...(canRunAtVenue ? [{ value: '', label: 'None' }] : []),
+            ...venueOptions(clubs),
+          ]}
         />
       )}
 
       <SearchSelect
         label="Location"
-        placeholder={pack.host_location_id ? 'No fixed venue' : 'Choose a location'}
+        placeholder={clubRun ? 'No fixed venue' : 'Choose a location'}
         searchPlaceholder="Search venues…"
         emptyLabel="No venues match that."
         value={pack.location_id ?? ''}
         onChange={id => onChange({ location_id: id || null })}
         /* Same builder the New Event card uses, so the two pickers cannot
            drift apart on ordering or artwork. */
-        options={[{ value: '', label: 'No fixed venue' }, ...venueOptions(venues)]}
+        options={[{ value: '', label: 'No fixed venue' }, ...venueOptions(offered)]}
         helperText={organiserRun
           ? 'No venue and no club: this event is yours, and only the people named in Event Admins can edit it.'
           : !pack.location_id
-            ? 'This event has no venue — give it an address below if it has one place.'
-            : undefined}
+            ? clubRun
+              ? 'Any venue, or none — give it an address below if it has one place.'
+              : 'This event has no venue — give it an address below if it has one place.'
+            : clubRun && !canRunAtVenue
+              ? `Any venue — the club is what makes this event yours to edit. Only ${venue?.name ?? 'the venue'}'s own admins and organisers can hold its tables.`
+              : undefined}
       />
 
       {/* The venue's own address is the placeholder, so an empty field reads

@@ -203,8 +203,21 @@ which. The three are not cosmetic — each resolves to a different branch of
 - **Venue-run.** The shop's admins and organisers edit it. The pack belongs to
   the shop, so leaving the shop loses it — the deliberate "no owner clause"
   decision, and the thing someone choosing between these needs told.
-- **Club-run.** The club's admins and organisers edit it, at a venue or at no
-  venue at all (`location_id` is nullable since 20261130020000).
+- **Club-run.** The club's admins and organisers edit it, at ANY venue or at
+  no venue at all (`location_id` is nullable since 20261130020000). Any
+  venue, not only one the club's people administer — Chris's call,
+  2026-12-14: clubs have relationships with the shops they play at, and the
+  venue field is where the event happens, not a grant to the shop. The
+  database allowed this all along (the INSERT policy and `can_edit_battlepack`
+  accept a pack through its host alone; the "a club cannot put an event into
+  a shop that has not agreed" note in 20260818020000 stopped being true at
+  20261130020000) — `listVenues()` in the two pickers is what opened it up.
+  The one thing a foreign venue withholds is its TABLES: `blocked_dates` is
+  written by the venue's admins and nominated organisers only, so the
+  Publish panel offers no hold there (`canHoldTables`) and says who to ask.
+  And while a club-run pack sits at a venue the user cannot run events at,
+  Host & Location offers no "None" for the host — clearing it would hand the
+  pack to the venue and lock them out.
 - **Organiser-run.** No venue, no club. Its creator is written into
   `battlepack_admins` by `battlepacks_name_creator`, so it is editable for
   exactly the same reason a collaborator is — being NAMED on the pack, never
