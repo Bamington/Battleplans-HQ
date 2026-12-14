@@ -77,6 +77,27 @@ understand to keep using the app, or when we need data back from them.
 Each app's `CLAUDE.md` carries the rule for bumping its `package.json` version
 before a production deploy.
 
+### A marketing-site change does not bump the app version
+
+**The version is the APP's.** It is injected into the build, shown to signed-in
+users in the app, and it is what a News & Updates entry is written against. A
+public marketing page is not something those users ever see, so shipping one is
+not a release to them and must not look like one (Chris, 2026-12-12).
+
+So a change confined to any of these bumps nothing:
+
+- `apps/<app>/src/marketing/`
+- `packages/marketing/`
+- the marketing routes in an app's `App.tsx` and the rewrites in its
+  `vercel.json` that exist to serve them
+
+It follows that **there is nothing to ask about an update note either** — that
+question is triggered by a bump, and there is no bump. A marketing change
+simply rides out with whatever version the next app change sets.
+
+A change that touches BOTH the app and its marketing site is an app change:
+bump it, and ask about the note as usual.
+
 **Whenever you bump a version, ask whether they want an accompanying update
 note** — a News & Updates entry, published through Manage Updates and shown via
 `UpdateModal`. Ask; do not assume either way, and do not write one unprompted.

@@ -1,0 +1,1645 @@
+/*
+ * demos.css — BattlePack's own interactive demo replicas
+ *
+ * The generic demo shell — the frame, the panel, the header, the scrollable
+ * list, the row, the pop-over dialog — lives in @battleplans/marketing, because
+ * every app's marketing site wants the same furniture. What's here is the part
+ * that only makes sense for BattlePack: a league's computed rounds, a published
+ * pack's document, and a shop's list of events.
+ *
+ * These are APP colours (--app-*, declared by .mk-demo in the shared package
+ * and re-tinted per brand), not marketing tokens. Same reasoning as AppMock:
+ * the thing inside the frame is standing in for a screenshot, and a screenshot
+ * is app-coloured. Which is also why nothing below reaches for a --mk-* value
+ * except the focus rings — a focus ring belongs to the page, not to the picture
+ * on it, and it has to be visible against the page's own accent.
+ *
+ * Imported by the pages rather than by the demo components themselves, so the
+ * whole demo stylesheet arrives in one place and in a known order relative to
+ * the shared one.
+ */
+
+/* ── Shared demo controls ─────────────────────────────────────────────────
+ *
+ * A chip that is either on or off. Used by the league's round length and by
+ * the events filter, which are the same control asking different questions —
+ * so they're one rule rather than two that drift.
+ */
+
+.mk-league-seg,
+.mk-events-chip {
+  padding: 6px 10px;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  background: var(--app-row);
+  font-family: var(--mk-font-ui);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.mk-league-seg:hover,
+.mk-events-chip:hover { border-color: #374151; }
+
+.mk-league-seg[aria-pressed='true'],
+.mk-events-chip[aria-pressed='true'] {
+  border-color: rgb(var(--app-accent-rgb) / 0.45);
+  background: rgb(var(--app-accent-rgb) / 0.12);
+  color: #d1fae5;
+}
+
+.mk-league-seg:focus-visible,
+.mk-events-chip:focus-visible,
+.mk-league-switch:focus-visible,
+.mk-pack-tab:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+/* ── League schedule ─────────────────────────────────────────────────────── */
+
+.mk-league-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-shrink: 0;
+  padding: 10px 4px;
+  border-top: 1px solid var(--app-line);
+  border-bottom: 1px solid var(--app-line);
+}
+
+.mk-league-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mk-league-control-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-league-segmented { display: flex; gap: 4px; }
+
+/* A switch, sized to the touch target the rest of the page keeps to. */
+.mk-league-switch {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 24px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #374151;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.mk-league-switch[aria-checked='true'] { background: var(--app-accent); }
+
+.mk-league-switch-knob {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #f9fafb;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mk-league-switch[aria-checked='true'] .mk-league-switch-knob {
+  transform: translateX(18px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-league-switch-knob { transition: none; }
+}
+
+/*
+ * The rows animate their dates, not their position.
+ *
+ * Reordering with a transition was tried and dropped: what actually changes
+ * when the round length moves is the TEXT in the right-hand column, and sliding
+ * the rows around draws the eye to the one thing that didn't change. The dates
+ * simply re-render, and the row's own background carries the difference between
+ * a round and an event.
+ */
+.mk-league-list { gap: 6px; }
+
+.mk-league-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+}
+
+/*
+ * An Event is not a round, and the row says so before you read it. It's the
+ * rule the whole demo is demonstrating — the break OCCUPIES the calendar and
+ * pushes everything after it later — so it can't look like one more round with
+ * a different name.
+ */
+.mk-league-row[data-kind='event'] {
+  border-style: dashed;
+  border-color: rgb(var(--app-accent-rgb) / 0.4);
+  background: rgb(var(--app-accent-rgb) / 0.07);
+}
+
+.mk-league-title {
+  font-family: var(--mk-font-display);
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-league-row[data-kind='event'] .mk-league-title { color: var(--app-accent); }
+
+.mk-league-dates {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  /* Tabular figures, so a date changing doesn't shuffle the column's width —
+     which is the one bit of movement that would read as a glitch. */
+  font-variant-numeric: tabular-nums;
+  color: #d1d5db;
+}
+
+/* ── A published pack ────────────────────────────────────────────────────── */
+
+/* The document scrolls as one thing, so the panel gives up its own padding
+   rhythm and lets the body own it. */
+.mk-pack { gap: 0; }
+
+.mk-pack-banner {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+  height: 84px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background:
+    linear-gradient(160deg, rgb(var(--app-accent-rgb) / 0.35) 0%, #123024 45%, #0a1410 100%);
+}
+
+.mk-pack-banner-name {
+  font-family: var(--mk-font-display);
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a7f3d0;
+}
+
+.mk-pack-title {
+  margin-top: 12px;
+  font-family: var(--mk-font-display);
+  font-size: 1.5rem;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-pack-host {
+  margin-top: 2px;
+  font-size: 0.875rem;
+  color: var(--app-muted);
+}
+
+.mk-pack-keyinfo {
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+}
+
+.mk-pack-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--app-line);
+  font-size: 0.8125rem;
+}
+
+.mk-pack-rows dt { color: var(--app-muted); }
+.mk-pack-rows dd { color: #e5e7eb; text-align: right; }
+
+/* The calendar button is the card's last ROW, not a control floating in the
+   hero — see the app's CLAUDE.md for why that placement is load-bearing. */
+.mk-pack-calendar {
+  margin-top: 10px;
+  padding: 8px;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--app-accent);
+  border: 1px solid rgb(var(--app-accent-rgb) / 0.4);
+  border-radius: 999px;
+}
+
+.mk-pack-tabs {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--app-line);
+}
+
+.mk-pack-tab {
+  flex: 1;
+  padding: 7px 6px;
+  border: 1px solid var(--app-line);
+  border-radius: 6px;
+  background: var(--app-row);
+  font-family: var(--mk-font-ui);
+  /* Small, because there are three of them and the middle one is called
+     "Registration & Schedule". Wrapping is fine; truncating is not. */
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.mk-pack-tab:hover { border-color: #374151; }
+
+.mk-pack-tab[aria-pressed='true'] {
+  border-color: rgb(var(--app-accent-rgb) / 0.5);
+  background: rgb(var(--app-accent-rgb) / 0.12);
+  color: #d1fae5;
+}
+
+.mk-pack-body { gap: 16px; padding-top: 12px; }
+
+.mk-pack-section + .mk-pack-section { margin-top: 16px; }
+
+.mk-pack-heading {
+  font-family: var(--mk-font-display);
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-pack-text {
+  margin-top: 6px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: #d1d5db;
+}
+
+.mk-pack-checklist {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+}
+
+.mk-pack-checklist li {
+  position: relative;
+  padding-left: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #d1d5db;
+}
+
+.mk-pack-checklist li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  border: 1px solid var(--app-accent);
+}
+
+.mk-pack-pairs { margin-top: 8px; }
+
+.mk-pack-pairs > div {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--app-line);
+}
+
+.mk-pack-pairs dt {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #e5e7eb;
+}
+
+.mk-pack-pairs dd {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--app-muted);
+}
+
+/* ── A shop's events ─────────────────────────────────────────────────────── */
+
+.mk-events-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--app-line);
+  border-bottom: 1px solid var(--app-line);
+}
+
+/* The row is a plain div here, not a button: nothing in this demo opens, so a
+   control that looks pressable and isn't would be the worse lie. */
+.mk-events-row { cursor: default; }
+.mk-events-row:hover { border-color: var(--app-line); }
+
+/* Push the badge to the right edge. Without this the text block is only as wide
+   as its longest line, so the badge lands wherever the event's name happens to
+   end and the column of them looks ragged. */
+.mk-events-row .mk-demo-row-text { flex: 1; min-width: 0; }
+
+.mk-events-badge {
+  flex-shrink: 0;
+  align-self: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The app's own status colours, not the marketing palette — same reasoning as
+   everything else inside the frame. */
+.mk-events-badge.is-published   { background: rgb(52 211 153 / 0.16); color: #34d399; }
+.mk-events-badge.is-draft       { background: #1f2937;               color: #9ca3af; }
+.mk-events-badge.is-unpublished { background: rgb(251 191 36 / 0.16); color: #fbbf24; }
+
+.mk-events-empty {
+  padding: 28px 0;
+  text-align: center;
+  font-size: 0.9375rem;
+  color: var(--app-muted);
+}
+
+/* ── Swiss pairings and standings ───────────────────────────────────────────
+ *
+ * The one demo that runs the full width of the page rather than sitting in a
+ * column, because it shows two things side by side and the whole point is that
+ * the left one is computed from the right one. Below md the two stack, which
+ * is also the order you read them in.
+ */
+
+.mk-pair { gap: 0; }
+
+.mk-pair-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--app-line);
+}
+
+/* The header's title is left-aligned here, unlike the centred demo header the
+   other three use: this one has a control beside it. */
+.mk-pair .mk-demo-title { text-align: left; }
+
+.mk-pair-sub {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  color: var(--app-muted);
+}
+
+.mk-pair-action {
+  flex-shrink: 0;
+  padding: 9px 16px;
+  border: 1px solid rgb(var(--app-accent-rgb) / 0.45);
+  border-radius: 999px;
+  background: rgb(var(--app-accent-rgb) / 0.12);
+  font-family: var(--mk-font-ui);
+  font-size: 0.875rem;
+  color: #d1fae5;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.mk-pair-action:hover {
+  background: rgb(var(--app-accent-rgb) / 0.2);
+  border-color: rgb(var(--app-accent-rgb) / 0.7);
+}
+
+.mk-pair-action:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-pair-body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  flex: 1;
+  min-height: 0;
+  padding: 14px 0;
+}
+
+/* Pairings get the room; the standings are seven short rows. */
+@media (min-width: 768px) {
+  .mk-pair-body { grid-template-columns: 1.55fr 1fr; gap: 28px; }
+}
+
+.mk-pair-col { display: flex; flex-direction: column; min-width: 0; }
+
+.mk-pair-label {
+  margin-bottom: 8px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-pair-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+}
+
+.mk-pair-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+}
+
+/* The bye is not a table, and the row says so before you read it. */
+.mk-pair-row[data-bye='true'] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.mk-pair-table {
+  flex-shrink: 0;
+  width: 66px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-pair-names {
+  min-width: 0;
+  font-size: 0.9375rem;
+  color: #d1d5db;
+}
+
+.mk-pair-names strong {
+  font-family: var(--mk-font-display);
+  font-weight: 400;
+  font-size: 1.0625rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-pair-v { padding: 0 6px; color: var(--app-muted); }
+
+/* A float is the rule that is hardest to believe from a still picture — a
+   player paired outside their own score group because their group was odd. */
+.mk-pair-float {
+  margin-left: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgb(var(--app-accent-rgb) / 0.14);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--app-accent);
+}
+
+.mk-pair-empty {
+  padding: 18px 0;
+  max-width: 44ch;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--app-muted);
+}
+
+.mk-pair-standings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+}
+
+.mk-pair-standings li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--app-row);
+  border: 1px solid transparent;
+}
+
+/* The leader, and only while there is one — everybody on nought points is not
+   a leaderboard. */
+.mk-pair-standings li:first-child { border-color: rgb(var(--app-accent-rgb) / 0.35); }
+
+.mk-pair-pos {
+  flex-shrink: 0;
+  width: 16px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-muted);
+}
+
+.mk-pair-who { flex: 1; min-width: 0; font-size: 0.9375rem; color: #d1d5db; }
+
+.mk-pair-pts {
+  flex-shrink: 0;
+  font-family: var(--mk-font-display);
+  font-size: 1.0625rem;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text);
+}
+
+.mk-pair-foot {
+  flex-shrink: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--app-line);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--app-muted);
+}
+
+/* ── The roster: going, waiting, dropped ────────────────────────────────── */
+
+.mk-roster { gap: 0; }
+
+.mk-roster-count {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--app-line);
+  border-bottom: 1px solid var(--app-line);
+  font-size: 0.8125rem;
+  color: var(--app-muted);
+}
+
+.mk-roster-count strong {
+  font-family: var(--mk-font-display);
+  font-size: 1.125rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--app-text);
+}
+
+/* Full is a state worth seeing before you read the number. */
+.mk-roster-full strong { color: #fbbf24; }
+
+.mk-roster-add {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 1px solid rgb(var(--app-accent-rgb) / 0.45);
+  border-radius: 999px;
+  background: rgb(var(--app-accent-rgb) / 0.12);
+  font-family: var(--mk-font-ui);
+  font-size: 0.75rem;
+  color: #d1fae5;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.mk-roster-add:hover { background: rgb(var(--app-accent-rgb) / 0.22); }
+.mk-roster-add:focus-visible,
+.mk-roster-drop:focus-visible,
+.mk-roster-reset:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-roster-note {
+  flex-shrink: 0;
+  padding: 9px 0 11px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--app-accent);
+  min-height: 2.6em;
+}
+
+/*
+ * Its own list, NOT .mk-demo-list.
+ *
+ * That class scrolls and fades its last row, which is right for a long list
+ * nobody needs to see the end of — and wrong here, where the waitlist is the
+ * whole point and a dropped row is the proof. The frame has no fixed aspect
+ * for the same reason: it grows with the roster rather than clipping it.
+ */
+.mk-roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+}
+
+.mk-roster-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+  transition: opacity 160ms ease, border-color 160ms ease;
+}
+
+/* Waiting is present but counts for nothing; dropped is a flag, not a delete,
+   so it stays on the list rather than vanishing. */
+.mk-roster-row[data-state='waiting'] { border-style: dashed; background: transparent; }
+.mk-roster-row[data-state='dropped'] { opacity: 0.45; }
+
+.mk-roster-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+
+.mk-roster-name {
+  font-size: 0.9375rem;
+  color: #e5e7eb;
+}
+
+.mk-roster-row[data-state='dropped'] .mk-roster-name { text-decoration: line-through; }
+
+.mk-roster-faction { font-size: 0.75rem; color: var(--app-muted); }
+
+.mk-roster-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+.mk-roster-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #1f2937;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #9ca3af;
+  white-space: nowrap;
+}
+
+.mk-roster-tag.is-wait { background: rgb(251 191 36 / 0.16); color: #fbbf24; }
+.mk-roster-tag.is-out  { background: rgb(248 113 113 / 0.16); color: #f87171; }
+
+.mk-roster-drop {
+  padding: 4px 9px;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--mk-font-ui);
+  font-size: 0.6875rem;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+.mk-roster-drop:hover { border-color: rgb(248 113 113 / 0.5); color: #f87171; }
+
+.mk-roster-reset {
+  margin-top: 10px;
+  border: 1px solid rgb(var(--app-accent-rgb) / 0.4);
+  background: transparent;
+  font-family: var(--mk-font-ui);
+  cursor: pointer;
+}
+
+/* ── A club's profile ───────────────────────────────────────────────────── */
+
+.mk-profile { gap: 0; }
+
+/* The canonical address, with its "@". A bare name redirects here. */
+.mk-profile-url {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  background: var(--app-bg);
+  font-size: 0.75rem;
+  color: var(--app-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mk-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 14px 0 12px;
+}
+
+.mk-profile-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: rgb(var(--app-accent-rgb) / 0.16);
+  border: 1px solid rgb(var(--app-accent-rgb) / 0.4);
+  font-family: var(--mk-font-display);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--app-accent);
+}
+
+.mk-profile-id { display: flex; flex-direction: column; min-width: 0; }
+
+.mk-profile-name {
+  font-family: var(--mk-font-display);
+  font-size: 1.25rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-profile-kind { font-size: 0.75rem; color: var(--app-muted); }
+
+/* One navigation for the profile and every public page under it. */
+.mk-profile-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--app-line);
+}
+
+.mk-profile-tab {
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--mk-font-ui);
+  font-size: 0.8125rem;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.mk-profile-tab:hover { color: #d1d5db; }
+
+.mk-profile-tab[aria-pressed='true'] {
+  border-color: rgb(var(--app-accent-rgb) / 0.45);
+  background: rgb(var(--app-accent-rgb) / 0.12);
+  color: #d1fae5;
+}
+
+.mk-profile-tab:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-profile-body { gap: 0; padding-top: 12px; }
+
+.mk-profile-label {
+  margin-bottom: 7px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-profile-label-gap { margin-top: 16px; }
+
+.mk-profile-rows { display: flex; flex-direction: column; gap: 5px; list-style: none; }
+
+.mk-profile-rows li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+}
+
+.mk-profile-row-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+
+.mk-profile-row-title { font-size: 0.9375rem; color: #e5e7eb; }
+.mk-profile-row-sub   { font-size: 0.75rem; color: var(--app-muted); }
+
+.mk-profile-pill {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #1f2937;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #9ca3af;
+}
+
+.mk-profile-article { padding-top: 2px; }
+
+.mk-profile-heading {
+  font-family: var(--mk-font-display);
+  font-size: 1.125rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-profile-text {
+  margin-top: 9px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: #d1d5db;
+}
+
+.mk-profile-admin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--app-line);
+}
+
+.mk-profile-admin-label {
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-profile-state {
+  padding: 3px 8px;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  color: var(--app-muted);
+}
+
+/* Hidden is published and NOT listed — the state people get wrong. */
+.mk-profile-state[data-listed='false'] {
+  border-style: dashed;
+  color: #fbbf24;
+}
+
+/* ── Holding a venue's tables ───────────────────────────────────────────── */
+
+.mk-hold { gap: 0; }
+.mk-hold-body { padding-top: 14px; }
+
+.mk-hold-switch {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+  padding: 6px 14px 6px 6px;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  background: var(--app-row);
+  font-family: var(--mk-font-ui);
+  font-size: 0.8125rem;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease;
+}
+
+.mk-hold-switch[aria-checked='true'] {
+  border-color: rgb(var(--app-accent-rgb) / 0.5);
+  color: #d1fae5;
+}
+
+.mk-hold-switch:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-hold-knob {
+  flex-shrink: 0;
+  width: 34px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #374151;
+  transition: background-color 160ms ease;
+  position: relative;
+}
+
+.mk-hold-knob::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #f9fafb;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mk-hold-switch[aria-checked='true'] .mk-hold-knob { background: var(--app-accent); }
+.mk-hold-switch[aria-checked='true'] .mk-hold-knob::after { transform: translateX(14px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-hold-knob::after { transition: none; }
+}
+
+.mk-hold-scope { display: flex; gap: 6px; margin-bottom: 10px; }
+
+.mk-hold-tables {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  list-style: none;
+}
+
+.mk-hold-table {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+  background: var(--app-row);
+  font-family: var(--mk-font-ui);
+  font-size: 0.875rem;
+  color: var(--app-muted);
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.mk-hold-table[data-on='true'] {
+  border-color: rgb(var(--app-accent-rgb) / 0.5);
+  color: #d1fae5;
+}
+
+.mk-hold-table:disabled { cursor: default; opacity: 0.75; }
+.mk-hold-table:focus-visible { outline: 2px solid var(--mk-accent-400); outline-offset: 2px; }
+
+.mk-hold-box {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid var(--app-line);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.mk-hold-table[data-on='true'] .mk-hold-box {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+}
+
+.mk-hold-days { display: flex; flex-direction: column; gap: 8px; list-style: none; }
+
+.mk-hold-days li { display: flex; align-items: center; gap: 10px; }
+
+.mk-hold-day {
+  flex-shrink: 0;
+  width: 74px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-muted);
+}
+
+/* Six cells, one per table. Held for the WHOLE day — there is no timeslot
+   dimension in the model, and drawing one here would invent a feature. */
+.mk-hold-bar { display: flex; gap: 3px; flex: 1; min-width: 0; }
+
+.mk-hold-cell {
+  flex: 1;
+  height: 20px;
+  border-radius: 3px;
+  background: rgb(52 211 153 / 0.22);
+  border: 1px solid rgb(52 211 153 / 0.35);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.mk-hold-cell[data-held='true'] {
+  background: #1f2937;
+  border-color: var(--app-line);
+}
+
+.mk-hold-free {
+  flex-shrink: 0;
+  width: 56px;
+  text-align: right;
+  font-size: 0.75rem;
+  color: #34d399;
+}
+
+.mk-hold-free[data-none='true'] { color: var(--app-muted); }
+
+.mk-hold-note {
+  margin-top: 12px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--app-accent);
+  min-height: 2.4em;
+}
+
+/* ── The editor, three columns ───────────────────────────────────────────────
+ *
+ * The landing page's hero. The only demo on this site that is a SCREEN rather
+ * than a panel, which is why it is the one that overrides the shared shell's
+ * single-panel layout: .mk-demo-editor turns the demo box into a column, the
+ * grid takes the room, and the footnote takes the last line.
+ *
+ * Columns at lg: 192px of nav, the document, 272px of form. Narrower than the
+ * app's own 432px panels because the frame is a picture of the app at about
+ * two-thirds size, not the app — and the document, which is the one column
+ * worth reading, keeps the remainder.
+ */
+.mk-demo-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mk-editor {
+  display: grid;
+  grid-template-columns: 192px minmax(0, 1fr) 272px;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.mk-editor-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  background: var(--app-panel);
+  border: 1px solid var(--app-line);
+  border-radius: 10px;
+}
+
+/* Which column you're looking at, since three unlabelled panels of app
+   furniture don't announce themselves at this size. */
+.mk-editor-col-label {
+  flex-shrink: 0;
+  margin-bottom: 10px;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mk-editor-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mk-editor-nav-item { display: contents; }
+
+/* The two pseudo-rows are not registry categories, and the divider is the
+   only thing on screen that says so. */
+.mk-editor-nav-rule {
+  display: block;
+  height: 1px;
+  margin: 6px 0;
+  background: var(--app-line);
+}
+
+.mk-editor-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  color: #d1d5db;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.mk-editor-nav-btn:hover { background: var(--app-row); color: var(--app-text); }
+
+.mk-editor-nav-btn[aria-pressed='true'] {
+  background: rgb(var(--app-accent-rgb) / 0.14);
+  border-color: rgb(var(--app-accent-rgb) / 0.4);
+  color: var(--app-text);
+}
+
+.mk-editor-nav-name { flex: 1; min-width: 0; }
+
+.mk-editor-tick { flex-shrink: 0; font-size: 0.75rem; color: #34d399; }
+
+/* A half-answered category is what the publish check catches, so it says so
+   here rather than looking finished. */
+.mk-editor-todo {
+  flex-shrink: 0;
+  font-size: 0.625rem;
+  letter-spacing: 0.02em;
+  color: #fbbf24;
+}
+
+/*
+ * The document column scrolls on its own, and is position: relative so the
+ * component can read a section's offsetTop against it.
+ */
+.mk-editor-doc {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scroll-behavior: smooth;
+}
+
+.mk-editor-banner {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  height: 44px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgb(var(--app-accent-rgb) / 0.3), #0b1220 70%);
+  border: 1px solid var(--app-line);
+}
+
+.mk-editor-banner-name {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e5e7eb;
+}
+
+.mk-editor-doc-title {
+  flex-shrink: 0;
+  font-family: var(--mk-font-display);
+  font-size: 1.125rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-editor-doc-host {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  color: #9ca3af;
+}
+
+/*
+ * Key Info, and the highlight it shares with every section.
+ *
+ * It is Host & Location's read-back and has no section of its own, so it is
+ * the only part of the document that lights up for a category rather than for
+ * a heading of its own.
+ */
+.mk-editor-keyinfo,
+.mk-editor-section {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.mk-editor-section { cursor: pointer; }
+.mk-editor-section:hover { border-color: #374151; }
+
+.mk-editor-section:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-editor-keyinfo[data-lit='true'],
+.mk-editor-section[data-lit='true'] {
+  background: rgb(var(--app-accent-rgb) / 0.08);
+  border-color: rgb(var(--app-accent-rgb) / 0.45);
+}
+
+.mk-editor-rows { display: flex; flex-direction: column; gap: 4px; }
+
+.mk-editor-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8125rem;
+}
+
+.mk-editor-rows dt { color: var(--app-muted); }
+.mk-editor-rows dd { color: #e5e7eb; text-align: right; }
+
+.mk-editor-heading {
+  font-family: var(--mk-font-display);
+  font-size: 0.9375rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-editor-text {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: #9ca3af;
+}
+
+.mk-editor-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8125rem;
+  color: #d1d5db;
+}
+
+.mk-editor-checklist > span { padding-left: 14px; position: relative; }
+
+.mk-editor-checklist > span::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.45em;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--app-accent);
+}
+
+.mk-editor-pairs { display: flex; flex-direction: column; gap: 4px; }
+
+.mk-editor-pairs > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8125rem;
+}
+
+.mk-editor-pairs > span > span:first-child { color: var(--app-muted); }
+.mk-editor-pairs > span > span:last-child  { color: #e5e7eb; text-align: right; }
+
+/* A linked page, which belongs to the shop rather than to the pack. */
+.mk-editor-links { display: flex; flex-direction: column; gap: 4px; }
+
+.mk-editor-links > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8125rem;
+}
+
+.mk-editor-link-title { color: var(--app-accent); }
+.mk-editor-link-from  { color: var(--app-muted); }
+
+.mk-editor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The column already carries the category's name above lg, so the form's own
+   title would be the same word twice. It is the heading below lg, where the
+   label is gone and this panel is the whole screen. */
+.mk-editor-form-title {
+  display: none;
+  font-family: var(--mk-font-display);
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text);
+}
+
+.mk-editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 6px;
+}
+
+.mk-editor-field-label {
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-editor-field-value {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--app-text);
+}
+
+.mk-editor-field-empty {
+  font-size: 0.8125rem;
+  font-style: italic;
+  color: var(--app-muted);
+}
+
+.mk-editor-field-hint {
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: #6b7280;
+}
+
+.mk-editor-form-note {
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--app-accent);
+}
+
+/* The way back to the list, below lg only — above it both columns are already
+   on screen and there is nowhere to go back to. */
+.mk-editor-back {
+  display: none;
+  align-self: flex-start;
+  margin-bottom: 10px;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  font-size: 0.8125rem;
+  color: var(--app-accent);
+  cursor: pointer;
+}
+
+.mk-editor-foot {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--app-accent);
+}
+
+/* One line per width — see the component. */
+.mk-editor-foot-narrow { display: none; }
+
+/*
+ * Below lg, selecting is NAVIGATING — BattlePack's own rule
+ * (`panelsAreDrawers()`), not something invented for the marketing page:
+ * picking a category closes the list and opens its form, because a category
+ * and its form are one thing.
+ *
+ * The document column goes entirely. Three columns of live text at phone width
+ * is the grey mush these demos exist to avoid, and the published pack has a
+ * demo of its own one section further down the page.
+ */
+@media (max-width: 1023px) {
+  .mk-editor { grid-template-columns: minmax(0, 1fr); }
+
+  .mk-editor-doc-col { display: none; }
+
+  .mk-editor-col-label-lg { display: none; }
+
+  .mk-editor-back { display: block; }
+
+  .mk-editor-form-title { display: block; }
+
+  .mk-editor-foot-wide   { display: none; }
+  .mk-editor-foot-narrow { display: inline; }
+
+  /* Nothing is a fixed-height scroller down here: the frame has given up its
+     aspect ratio, so every column follows its own content. */
+  .mk-editor-nav,
+  .mk-editor-form { overflow: visible; }
+
+  .mk-editor-doc-col,
+  .mk-editor-form-col { min-height: 0; }
+
+  /* One at a time. data-on-form is the only state this needs. */
+  .mk-editor[data-on-form='false'] .mk-editor-form-col { display: none; }
+  .mk-editor[data-on-form='true']  .mk-editor-nav-col  { display: none; }
+}
+
+/* ── A venue's events, and the picker above them ─────────────────────────────
+ *
+ * The /stores hero. The panel is the shared one; what's here is the navbar it
+ * hangs under, the picker's menu, and the reason badge Your Profile adds.
+ */
+.mk-demo-venue {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mk-venue-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--app-panel);
+  border: 1px solid var(--app-line);
+  border-radius: 10px;
+}
+
+.mk-venue-brand {
+  font-family: var(--mk-font-display);
+  font-size: 0.9375rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--app-accent);
+}
+
+.mk-venue-picker { position: relative; }
+
+.mk-venue-pick {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--app-row);
+  border: 1px solid var(--app-line);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 140ms ease;
+}
+
+.mk-venue-pick:hover { border-color: #374151; }
+
+.mk-venue-pick:focus-visible {
+  outline: 2px solid var(--mk-accent-400);
+  outline-offset: 2px;
+}
+
+.mk-venue-pick-label {
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--app-muted);
+}
+
+.mk-venue-pick-value { font-size: 0.8125rem; color: var(--app-text); }
+
+.mk-venue-pick-caret { font-size: 0.625rem; color: var(--app-muted); }
+
+/*
+ * Catches the click that should close the menu. Covers the demo rather than
+ * the page, because a fixed overlay inside a frame that the page scrolls past
+ * would be catching clicks halfway down the article.
+ */
+.mk-venue-scrim {
+  position: absolute;
+  inset: -400px -400px -600px -600px;
+  background: transparent;
+  border: 0;
+  cursor: default;
+}
+
+.mk-venue-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 232px;
+  padding: 4px;
+  background: #111827;
+  border: 1px solid #374151;
+  border-radius: 8px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+.mk-venue-option {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.mk-venue-option:hover { background: var(--app-row); }
+
+.mk-venue-option[aria-selected='true'] { background: rgb(var(--app-accent-rgb) / 0.14); }
+
+.mk-venue-option-label { font-size: 0.8125rem; color: var(--app-text); }
+.mk-venue-option-sub   { font-size: 0.6875rem; color: var(--app-muted); }
+
+.mk-venue { gap: 10px; }
+
+.mk-venue-count {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  color: var(--app-muted);
+}
+
+.mk-venue-count strong {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text);
+}
+
+.mk-venue-note {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #9ca3af;
+  min-height: 2.4em;
+}
+
+/*
+ * Not .mk-demo-list, which fades its last row out to say the list continues.
+ * The longest list here is four rows and none of them scroll, so the fade
+ * would be promising rows that do not exist — the call RosterDemo made for
+ * the same reason.
+ */
+.mk-venue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+}
+
+/* Nothing opens here, so the row is not a button and must not pretend. */
+.mk-venue-row { cursor: default; }
+.mk-venue-row:hover { border-color: var(--app-line); }
+
+.mk-venue-row .mk-demo-row-text { flex: 1; min-width: 0; }
+
+/*
+ * The reason the row is yours, which in the app also decides where it opens:
+ * the editor for organising and event admin, the public page for the rest.
+ * Accent for the two that can edit, the app's own status colours for the two
+ * that cannot — same palette the badges use, for the same reason.
+ */
+.mk-venue-why {
+  flex-shrink: 0;
+  align-self: flex-start;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.mk-venue-why[data-why='organising'],
+.mk-venue-why[data-why='admin'] {
+  background: rgb(var(--app-accent-rgb) / 0.16);
+  color: var(--app-accent);
+}
+
+.mk-venue-why[data-why='going']   { background: rgb(52 211 153 / 0.16);  color: #34d399; }
+.mk-venue-why[data-why='waiting'] { background: rgb(251 191 36 / 0.16);  color: #fbbf24; }
+
+.mk-venue-foot {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--app-accent);
+}

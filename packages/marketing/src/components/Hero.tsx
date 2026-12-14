@@ -7,10 +7,10 @@
  * the fold.
  */
 
+import React from 'react';
 import { CTAButton, ArrowLink } from './Button';
 import { ScreenshotFrame, type MockVariant } from './ScreenshotFrame';
 import { Reveal } from './Section';
-import { VenueLogos } from './VenueLogos';
 
 interface HeroProps {
   title: React.ReactNode;
@@ -26,8 +26,12 @@ interface HeroProps {
   longTitle?: boolean;
   /** Small reassurance under the buttons — never a promise about future pricing. */
   note: string;
-  /** The venue strip, directly under the note. Proof before product. */
-  logos?: { label: string };
+  /**
+   * A proof strip directly under the note — BattlePlan puts its venue logos
+   * here. A slot rather than a component, because what counts as proof differs
+   * per app and the logos are one app's assets, not the system's.
+   */
+  proof?: React.ReactNode;
   /** Usage figures. Placeholder until there are real ones worth showing. */
   trustLine?: string;
   mock?: MockVariant;
@@ -38,6 +42,13 @@ interface HeroProps {
   alt?: string;
   /** Match the asset's shape so the hero isn't cropped by the frame. */
   aspect?: string;
+  /**
+   * An interactive replica in place of the product shot — see the apps'
+   * demos. It brings its OWN frame, hero glow included, because a demo sizes
+   * itself to its content rather than to an aspect ratio the frame imposes.
+   * When present, `mock`, `src`, `alt` and `aspect` are unused.
+   */
+  demo?: React.ReactNode;
 }
 
 export function Hero({
@@ -47,13 +58,14 @@ export function Hero({
   secondaryCta,
   longTitle = false,
   note,
-  logos,
+  proof,
   trustLine,
   mock = 'columns',
   src,
   srcMobile,
   alt,
   aspect = 'aspect-[16/10]',
+  demo,
 }: HeroProps) {
   return (
     <section className="mk-surface-base mk-glow relative overflow-hidden pt-[124px] pb-20 md:pt-[152px] md:pb-28 lg:pb-32">
@@ -84,15 +96,13 @@ export function Hero({
             <p className="mk-caption mt-5">{note}</p>
           </Reveal>
 
-          {logos && (
-            <Reveal delay={180}>
-              <VenueLogos label={logos.label} />
-            </Reveal>
-          )}
+          {proof && <Reveal delay={180}>{proof}</Reveal>}
         </div>
 
         <Reveal delay={240} className="mt-16 md:mt-20">
-          <ScreenshotFrame hero mock={mock} src={src} srcMobile={srcMobile} alt={alt} aspect={aspect} />
+          {demo ?? (
+            <ScreenshotFrame hero mock={mock} src={src} srcMobile={srcMobile} alt={alt} aspect={aspect} />
+          )}
         </Reveal>
 
         {trustLine && (
