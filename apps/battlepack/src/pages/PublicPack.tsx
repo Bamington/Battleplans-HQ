@@ -24,11 +24,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  AppFooter, Bookmark, BookmarkBold, Button, Callout, GAME_BANNERS, GAME_ICONS, Input, Notebook,
-  Select, Sheet, Tabs, eventStyleLabel, supabase,
+  AppFooter, Bookmark, BookmarkBold, Button, ButtonPair, Callout, GAME_BANNERS, GAME_ICONS, Input, Modal, Notebook,
+  SearchSelect, Select, Tabs, eventStyleLabel, supabase,
 } from '@battleplans/ui';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
 import { categoryBody, groupIntoRows, isFull, keyInfoRows, signupRow } from '../components/packBody';
+import { factionOptions } from '../lib/pickerOptions';
 import AddToCalendar from '../components/AddToCalendar';
 import { CATEGORY_TABS, tabLabel, visibleCategories } from '../registry/categories';
 import {
@@ -859,35 +860,22 @@ export default function PublicPack() {
           is something a reader can go and use. */}
       <AppFooter appName="BattlePack" note="Event page created using BattlePack" />
 
-      {/* ── Sign-up sheet ──────────────────────────────────────────────────
+      {/* ── Sign-up modal ──────────────────────────────────────────────────
           Only ever opened when there is something to ask. Two questions at
           most — what are you bringing, which side — and both may be left for
           later: the organiser can place anybody, and "I'm coming but haven't
-          decided" is a real answer the count should include. */}
-      <Sheet
+          decided" is a real answer the count should include.
+
+          The same Modal, padding and ButtonPair as every confirm in the
+          editor (Chris, 2026-12-14): it was a Sheet with an edge-to-edge
+          button and no way to say no. The state is still called sheet*. */}
+      <Modal
         open={sheetOpen}
         onClose={() => { if (!goingBusy) setSheetOpen(false); }}
         className="max-w-md"
-        footer={
-          <div className="flex items-center gap-2">
-            {going && (
-              <Button
-                variant="ghost"
-                color="danger"
-                disabled={goingBusy}
-                onClick={() => void (dropPath ? dropFromSheet() : leaveFromSheet())}
-              >
-                {mine?.waitlisted ? 'Leave the waitlist' : dropPath ? 'Drop out of the event' : "I'm not going"}
-              </Button>
-            )}
-            <Button className="flex-1" disabled={goingBusy} onClick={() => { if (asks) void submitSheet(); else setSheetOpen(false); }}>
-              {goingBusy ? 'Saving…' : !asks ? 'Keep my place' : going ? 'Save' : full ? 'Join the waitlist' : "I'm going"}
-            </Button>
-          </div>
-        }
       >
         <div className="flex flex-col gap-4 p-5">
-          <h2 className="font-heading text-2xl leading-8 text-white">
+          <h2 className="font-heading text-xl text-white">
             {mine?.waitlisted ? "You're on the waitlist" : going ? "You're going" : full ? 'Join the waitlist' : 'Sign up'}
           </h2>
           {/* Said up front, not after: nobody should fill a sheet in thinking
@@ -904,15 +892,21 @@ export default function PublicPack() {
             </p>
           )}
 
+          {/* Searchable, like the game and venue pickers: Age of Sigmar has
+              twenty-four armies, and it carries a faction's artwork the day
+              one exists. */}
           {factionList.length > 0 && (
-            <Select
+            <SearchSelect
               label="What are you bringing?"
+              placeholder="Not decided yet"
+              searchPlaceholder="Search factions…"
+              emptyLabel="No factions match that."
               helperText="You can change this later, until the organiser locks choices."
               value={draft.faction_id ?? ''}
-              onChange={e => setDraft(d => ({ ...d, faction_id: e.target.value || null }))}
+              onChange={id => setDraft(d => ({ ...d, faction_id: id || null }))}
               options={[
                 { value: '', label: 'Not decided yet' },
-                ...factionList.map(f => ({ value: f.id, label: f.name })),
+                ...factionOptions(factionList),
               ]}
             />
           )}
@@ -937,8 +931,31 @@ export default function PublicPack() {
           {sheetError && (
             <Callout flavour="bad" onDismiss={() => setSheetError(null)}>{sheetError}</Callout>
           )}
+
+          <ButtonPair>
+            <Button disabled={goingBusy} onClick={() => { if (asks) void submitSheet(); else setSheetOpen(false); }}>
+              {goingBusy ? 'Saving…' : !asks ? 'Keep my place' : going ? 'Save' : full ? 'Join the waitlist' : "I'm going"}
+            </Button>
+            <Button variant="outline" color="secondary" disabled={goingBusy} onClick={() => setSheetOpen(false)}>
+              Cancel
+            </Button>
+          </ButtonPair>
+
+          {/* Leaving is the third thing, apart from the pair: a reader who
+              opened this to change their army should not find "I'm not going"
+              beside Save. */}
+          {going && (
+            <Button
+              variant="ghost"
+              color="danger"
+              disabled={goingBusy}
+              onClick={() => void (dropPath ? dropFromSheet() : leaveFromSheet())}
+            >
+              {mine?.waitlisted ? 'Leave the waitlist' : dropPath ? 'Drop out of the event' : "I'm not going"}
+            </Button>
+          )}
         </div>
-      </Sheet>
+      </Modal>
     </div>
   );
 }

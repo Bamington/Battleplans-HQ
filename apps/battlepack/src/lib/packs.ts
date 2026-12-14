@@ -888,6 +888,12 @@ export interface Choice {
 export interface Faction {
   id: string;
   name: string;
+  /**
+   * Artwork for the picker, when a faction has any. Nothing writes it yet —
+   * game_factions has no such column — but the sign-up picker already shows
+   * one when given (factionOptions), so adding the column is the whole job.
+   */
+  icon?: string | null;
 }
 
 /**
