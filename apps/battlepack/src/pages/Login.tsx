@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, authRedirectTo, useAuthDestination, Input, Button } from '@battleplans/ui';
 import AppNavbar, { BattlePackLogo } from '../components/AppNavbar';
-import { friendlyError } from '@battleplans/ui';
+import { friendlyError, passwordResetError } from '@battleplans/ui';
 
 declare const __APP_VERSION__: string;
 declare const __APP_BUILD_DATE__: string;
@@ -150,7 +150,7 @@ export default function Login() {
     });
     setLoading(false);
     if (error) {
-      setError(friendlyError(error));
+      setError(passwordResetError(error));
     } else {
       setError('Password reset email sent — check your inbox.');
     }

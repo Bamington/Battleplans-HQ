@@ -17,7 +17,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, authRedirectTo, useAuthDestination } from '@battleplans/ui';
 import { Input } from '@battleplans/ui';
 import { Button } from '@battleplans/ui';
-import { friendlyError } from '@battleplans/ui';
+import { friendlyError, passwordResetError } from '@battleplans/ui';
 
 // ── Inline icons ──────────────────────────────────────────────────────────────
 
@@ -172,7 +172,7 @@ export default function Login() {
 
     setLoading(false);
     if (error) {
-      setError(friendlyError(error));
+      setError(passwordResetError(error));
     } else {
       setError('Password reset email sent — check your inbox.');
     }

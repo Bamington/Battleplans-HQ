@@ -4,7 +4,7 @@
  * '@battleplans/ui' so the test doesn't boot the Supabase client.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { friendlyError, GENERIC_ERROR } from '../../../../packages/ui/src/lib/errors';
+import { friendlyError, passwordResetError, GENERIC_ERROR } from '../../../../packages/ui/src/lib/errors';
 
 beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
 afterEach(() => { vi.restoreAllMocks(); });
@@ -84,5 +84,22 @@ describe('friendlyError', () => {
     expect(console.error).toHaveBeenCalledTimes(1);
     friendlyError({ code: '23514', message: 'Keep About to 200 words or fewer' });
     expect(console.error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('passwordResetError', () => {
+  it('does not blame the person for the project-wide email cap', () => {
+    const got = passwordResetError({ status: 429, code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' });
+    expect(got).not.toMatch(/too many attempts/i);
+    expect(got).toMatch(/Continue with Google/);
+  });
+
+  it('catches the cap by message alone', () => {
+    expect(passwordResetError({ message: 'email rate limit exceeded' })).toMatch(/Continue with Google/);
+  });
+
+  it('leaves other errors to friendlyError', () => {
+    expect(passwordResetError({ message: 'Failed to fetch' })).toBe(friendlyError({ message: 'Failed to fetch' }));
+    expect(passwordResetError({ message: 'relation "x" does not exist' })).toBe('Couldn’t send the reset email. Please try again.');
   });
 });

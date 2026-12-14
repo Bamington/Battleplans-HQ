@@ -165,3 +165,22 @@ export function friendlyError(error: unknown, fallback: string = GENERIC_ERROR):
   // Written for people already — ours, or Supabase Auth's.
   return message;
 }
+
+const RESET_EMAIL_LIMITED =
+  'We can’t send another email just now. Please try again in a few minutes. ' +
+  'If you signed up with Google, use Continue with Google instead — you don’t need a password.';
+
+/**
+ * The "Lost password?" button's error. Supabase Auth's email cap is shared by
+ * the whole project, so a 429 here usually isn't anything this person did —
+ * "Too many attempts" would blame them for it. And a Google sign-up asking for
+ * a reset most likely just needs pointing back at the Google button.
+ */
+export function passwordResetError(error: unknown): string {
+  const { message, code, status } = parts(error);
+  if (status === 429 || code === 'over_email_send_rate_limit' || /rate limit|too many requests/i.test(message)) {
+    console.error('[passwordResetError]', error);
+    return RESET_EMAIL_LIMITED;
+  }
+  return friendlyError(error, 'Couldn’t send the reset email. Please try again.');
+}

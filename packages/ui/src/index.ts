@@ -231,7 +231,7 @@ export { supabase, authRedirectTo, appendSessionToUrl, consumeSessionFromUrl } f
 export { initNativeAuth, signInWithProvider } from './lib/nativeAuth'
 export { avatarUrl, uploadAvatar } from './lib/avatars'
 export { PROFILE_ONBOARDING_FLOW } from './lib/welcomeFlows'
-export { friendlyError, GENERIC_ERROR } from './lib/errors'
+export { friendlyError, passwordResetError, GENERIC_ERROR } from './lib/errors'
 export {
   CONTENT_MAX_WORDS, CONTENT_TITLE_MAX, CONTENT_FILE_MAX_BYTES, CONTENT_FILE_ACCEPT, locationFileProblem, uploadLocationFile, locationNewsPath, locationPostPath, locationPagePath, markdownToPlain, excerptOf, formatContentDate,
   useBareLocation, listLocationPosts, getLocationPost, listLocationContentForAdmin, saveLocationContent, deleteLocationContent, moveLocationContent,
