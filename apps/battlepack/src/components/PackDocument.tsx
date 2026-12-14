@@ -16,6 +16,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { HR, HamburgerMenu, MenuDots, Text } from '@battleplans/ui';
 import type { ScheduleKind } from '../lib/packs';
 
@@ -73,6 +74,12 @@ export interface PackHeroProps {
   clubName?: string | null;
   clubIcon?: string | null;
   /**
+   * Where the club's name goes when pressed — its profile page, /@slug
+   * (Chris, 2026-12-14). Absent, the name is plain text: the editor passes
+   * nothing, and so does a read from before the slug was sent.
+   */
+  clubHref?: string | null;
+  /**
    * What kind of event it is for the reader — "Competitive", "Learn to
    * Play" — as a word in the strip after the game. A fact about the whole
    * event, which is why it is here with the game and the host rather than
@@ -85,7 +92,7 @@ export interface PackHeroProps {
 }
 
 export const PackHero = ({
-  name, gameName, gameIcon, gameImage, gameLogo, bannerImage, bannerAspect, clubName, clubIcon, eventStyle, subtitle, menu,
+  name, gameName, gameIcon, gameImage, gameLogo, bannerImage, bannerAspect, clubName, clubIcon, clubHref, eventStyle, subtitle, menu,
 }: PackHeroProps) => {
   const custom = !!bannerImage;
   /**
@@ -96,12 +103,19 @@ export const PackHero = ({
    * mandatory and broke the moment it was not: a game-agnostic pack rendered
    * "Mini Myths -  - Escalation League", with a dash either side of nothing.
    */
+  const club = clubName ? (
+    <>
+      {clubIcon && <img src={clubIcon} alt="" className="w-[22px] h-[22px] rounded object-cover" />}
+      {clubName}
+    </>
+  ) : null;
   const strip = [
-    clubName ? (
-      <span key="club" className="flex items-center gap-1">
-        {clubIcon && <img src={clubIcon} alt="" className="w-[22px] h-[22px] rounded object-cover" />}
-        {clubName}
-      </span>
+    club ? (
+      clubHref
+        // The strip is dimmed as a whole, so the link is told apart by its
+        // underline on hover rather than by a colour nobody would see.
+        ? <Link key="club" to={clubHref} className="flex items-center gap-1 hover:underline hover:text-white transition-colors">{club}</Link>
+        : <span key="club" className="flex items-center gap-1">{club}</span>
     ) : null,
     gameName ? (
       <span key="game" className="flex items-center gap-1">

@@ -279,12 +279,15 @@ It stands alone: a roster is useful for a tournament with no teams at all.
   follow does not stop mattering on its last day. The home list offers "Remove
   from my list" on a saved row and nothing on a going one: leaving is done on
   the event's page, where the consequences are explained.
-- **A reader sees the COUNT and nothing else.** `battlepack_by_slug` gained a
-  `going` number; the names come from `battlepack_roster`, which answers
-  nothing to anyone who cannot edit the pack. An attendee list on a public page
-  is a list of real people's movements — publishing one because it would be
-  convenient is not a trade to make quietly. If it is wanted, it wants asking
-  for.
+- **A reader sees the COUNT, and may ask for the NAMES.** `battlepack_by_slug`
+  carries a `going` number; "Show who's going" in Key Info opens the list
+  from `battlepack_public_roster` (20261214100000) — by USERNAME, with
+  faction and, once `teams_public`, team; the people going only, never the
+  waitlist or drop-outs, and nothing else about them (no id, no join time,
+  no who-added-them). An attendee list on a public page is a list of real
+  people's movements, which is why it was count-only until Chris asked for
+  it (2026-12-14) and chose handles as the public identity. The organiser's
+  `battlepack_roster` is still the only reader of the rest.
 - **Joining goes through the slug**, like `battlepack_remember_calendar_add`:
   the battlepack tables have no `anon` grants, the caller cannot name a pack id
   it guessed, and a draft cannot be joined. Signed out returns false rather than

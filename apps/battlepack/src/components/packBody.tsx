@@ -302,6 +302,12 @@ export interface CategoryBodyArgs {
    */
   scoring?: ReactNode;
   /**
+   * "Add to Calendar", drawn again under the schedule — the place a reader
+   * is looking when they decide to keep the day (Chris, 2026-12-14). The
+   * public page passes its button; the editor passes nothing.
+   */
+  calendar?: ReactNode;
+  /**
    * What the EDITOR can do to the document that a reader cannot.
    *
    * Absent on the public page, and that absence is the whole contract: this
@@ -396,11 +402,13 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
             }))}
           />;
 
-      return notes
+      // Same closing as the days below: notes first, the calendar last.
+      return notes || args.calendar
         ? (
           <div className="flex flex-col gap-3">
-            <MarkdownBody className="text-base leading-6 text-gray-300">{notes}</MarkdownBody>
+            {notes && <MarkdownBody className="text-base leading-6 text-gray-300">{notes}</MarkdownBody>}
             {table}
+            {args.calendar}
           </div>
         )
         : table;
@@ -458,11 +466,13 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
 
     // Notes sit between the heading and the table — anything that applies to
     // the whole day is read before the day itself, not discovered under it.
-    return notes
+    // The calendar button, when the page has one, closes the section.
+    return notes || args.calendar
       ? (
         <div className="flex flex-col gap-3">
-          <MarkdownBody className="text-base leading-6 text-gray-300">{notes}</MarkdownBody>
+          {notes && <MarkdownBody className="text-base leading-6 text-gray-300">{notes}</MarkdownBody>}
           {table}
+          {args.calendar}
         </div>
       )
       : table;

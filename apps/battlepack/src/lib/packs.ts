@@ -2063,8 +2063,12 @@ export interface PublicPack {
   pack?: Pack;
   game?: GameOption | null;
   venue?: LocationOption | null;
-  /** The club running it. Name and icon only — a credit line, not a directory entry. */
-  host?: { id: string; name: string; icon: string | null } | null;
+  /**
+   * The club running it. Name and icon — a credit line, not a directory
+   * entry — plus its @slug (20261214100000) so the name can link to the
+   * club's profile page. Null slug from a read older than that migration.
+   */
+  host?: { id: string; name: string; icon: string | null; slug?: string | null } | null;
   categories?: PackCategoryRow[];
   /** The days or periods the schedule hangs off. See ScheduleSegment. */
   segments?: ScheduleSegment[];
@@ -2126,6 +2130,29 @@ export interface PublicPack {
  * Never throws. A public page that 500s because a lookup failed is worse than
  * one that says it could not find the event.
  */
+/** One person going to a public event, as `battlepack_public_roster` lists them. */
+export interface PublicRosterRow {
+  /** A handle, or a walk-in's name — see `guest` and `playerLabel`. */
+  handle: string;
+  guest: boolean;
+  faction: string | null;
+  /** Only once the organiser has made the teams public. */
+  team: string | null;
+}
+
+/**
+ * Who is going, for anyone reading a published event (20261214100000).
+ *
+ * By slug like every public read; the waitlist and drop-outs are not in it.
+ * Public by Chris's decision (2026-12-14) and by username, which is the
+ * identity a person chose to be public.
+ */
+export async function listPublicRoster(slug: string): Promise<PublicRosterRow[]> {
+  const { data, error } = await supabase.rpc('battlepack_public_roster', { lookup: slug });
+  if (error) throw error;
+  return (data ?? []) as PublicRosterRow[];
+}
+
 export async function getPublicPack(slug: string): Promise<PublicPack> {
   if (!slug?.trim()) return { state: 'unknown' };
   try {
@@ -2235,16 +2262,54 @@ export interface LinkPreviewData {
  * take a section of the document down with it.
  */
 export async function fetchLinkPreview(url: string): Promise<LinkPreviewData | null> {
-  if (!url?.trim()) return null;
-  try {
-    const { data, error } = await supabase.functions.invoke('link-preview', {
-      body: { url: url.trim() },
-    });
-    if (error) return null;
-    const preview = data as LinkPreviewData;
-    return preview?.ok ? preview : null;
-  } catch {
-    return null;
+  const key = url?.trim();
+  if (!key) return null;
+  if (linkPreviews.has(key)) return linkPreviews.get(key) ?? null;
+  const pending = linkPreviewsInFlight.get(key);
+  if (pending) return pending;
+  const p = (async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke('link-preview', { body: { url: key } });
+      if (error) return null;
+      const preview = data as LinkPreviewData;
+      return preview?.ok ? preview : null;
+    } catch {
+      return null;
+    }
+  })();
+  linkPreviewsInFlight.set(key, p);
+  const result = await p;
+  linkPreviewsInFlight.delete(key);
+  linkPreviews.set(key, result);
+  return result;
+}
+
+/**
+ * Previews already fetched this session, including the ones that came back
+ * empty — a dead link asked once is not asked again — and the lookups under
+ * way, so two cards for one URL share a request.
+ *
+ * The point of the cache is `peekLinkPreview`: a card that can read its
+ * answer synchronously renders as a card on its first paint, where one that
+ * must await renders as a plain link and then jumps into a card. The public
+ * page warms it with `prefetchLinkPreviews` as soon as the pack arrives, so
+ * the Registration tab's cards are ready before the tab is opened (Chris,
+ * 2026-12-14: "they start loading when the tab is clicked").
+ */
+const linkPreviews = new Map<string, LinkPreviewData | null>();
+const linkPreviewsInFlight = new Map<string, Promise<LinkPreviewData | null>>();
+
+/** The cached answer for a URL: the preview, null for "none to be had", undefined for "not asked yet". */
+export function peekLinkPreview(url: string): LinkPreviewData | null | undefined {
+  const key = url?.trim();
+  return key ? linkPreviews.get(key) : null;
+}
+
+/** Ask for every link in a pack's category rows at once, and do not wait. */
+export function prefetchLinkPreviews(rows: Pick<PackCategoryRow, 'content'>[]): void {
+  for (const r of rows) {
+    const url = (r.content as { url?: unknown } | null)?.url;
+    if (typeof url === 'string' && url.trim()) void fetchLinkPreview(url);
   }
 }
 

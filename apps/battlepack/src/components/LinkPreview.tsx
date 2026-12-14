@@ -16,7 +16,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { fetchLinkPreview } from '../lib/packs';
+import { fetchLinkPreview, peekLinkPreview } from '../lib/packs';
 import type { LinkPreviewData } from '../lib/packs';
 
 export interface LinkPreviewProps {
@@ -31,7 +31,9 @@ function hostOf(url: string): string {
 }
 
 const LinkPreview = ({ url, label }: LinkPreviewProps) => {
-  const [preview, setPreview] = useState<LinkPreviewData | null>(null);
+  // From the cache when it is already there, so a card the page prefetched
+  // is a card on its first paint rather than a link that becomes one.
+  const [preview, setPreview] = useState<LinkPreviewData | null>(() => peekLinkPreview(url) ?? null);
   // A dead image URL is common — hotlinked artwork rots, CDNs move. Hiding the
   // element rather than leaving a torn-icon placeholder in the card, and
   // tracked in state rather than mutated in the DOM so a re-render cannot
@@ -41,9 +43,11 @@ const LinkPreview = ({ url, label }: LinkPreviewProps) => {
 
   useEffect(() => {
     let stale = false;
-    setPreview(null);
     setImageBroken(false);
     setIconBroken(false);
+    const cached = peekLinkPreview(url);
+    if (cached !== undefined) { setPreview(cached); return; }
+    setPreview(null);
     fetchLinkPreview(url).then(p => { if (!stale) setPreview(p); });
     return () => { stale = true; };
   }, [url]);
