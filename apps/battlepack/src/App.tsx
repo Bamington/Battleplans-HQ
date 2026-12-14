@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Outlet, useParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Outlet, useParams, useSearchParams } from 'react-router-dom';
 import { useGameArtCatalogue, ProfilePage, LocationNewsPage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
@@ -17,6 +17,19 @@ import ManageUpdates from './pages/admin/ManageUpdates.tsx';
 
 /** The root is shared: "/@handle" is someone's profile, anything else a pack.
  *  A slug can never start with "@", so the two can't collide. */
+/**
+ * Sign-in normally ends at /app, but a reader who started from an event page
+ * carries a `next` through the OAuth round-trip so they come back to the
+ * event they were joining — see safeNext in Login.tsx for why that matters.
+ * Only same-site absolute paths are honoured.
+ */
+function AuthCallbackRoute() {
+  const [searchParams] = useSearchParams();
+  const next = searchParams.get('next');
+  const safe = next && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
+  return <AuthCallback redirectTo={safe} />;
+}
+
 function SlugRoute() {
   const { slug = '' } = useParams();
   return slug.startsWith('@') ? <ProfilePage appName="BattlePack" param="slug" /> : <PublicPack />;
@@ -99,7 +112,7 @@ export default function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/stores" element={<StoresPage />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/auth/callback" element={<AuthCallback />} />
+        <Route path="/auth/callback" element={<AuthCallbackRoute />} />
         <Route path="/auth/reset-password" element={<ResetPassword className="bg-gray-950" />} />
 
         {/* Component gallery — dev tool, not a user-facing screen */}
