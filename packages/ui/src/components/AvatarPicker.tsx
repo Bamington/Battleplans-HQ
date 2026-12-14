@@ -46,7 +46,7 @@ const JPEG_QUALITY   = 0.85;
  * — the canvas is a fixed size rather than the crop rect's, so a 4000px phone
  * photo lands as a ~60 KB avatar instead of a multi-megabyte one.
  */
-function getCroppedSquare(imageSrc: string, pixelCrop: Area): Promise<Blob> {
+function getCroppedSquare(imageSrc: string, pixelCrop: Area, png = false): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -63,7 +63,7 @@ function getCroppedSquare(imageSrc: string, pixelCrop: Area): Promise<Blob> {
       );
       canvas.toBlob(
         blob => (blob ? resolve(blob) : reject(new Error('Could not process that image.'))),
-        'image/jpeg',
+        png ? 'image/png' : 'image/jpeg',
         JPEG_QUALITY,
       );
     };
@@ -89,6 +89,12 @@ export interface AvatarPickerProps {
   disabled?: boolean;
   /** Field label — "Profile picture" by default; e.g. "Logo" for a venue. */
   label?: string;
+  /**
+   * Keep see-through areas: a PNG or WebP comes out as a PNG rather than a
+   * JPEG, which would fill them with black. For logos. A JPEG stays a JPEG,
+   * and the caller must upload the blob as its own `type`.
+   */
+  keepTransparency?: boolean;
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -99,7 +105,10 @@ export default function AvatarPicker({
   onChange,
   disabled = false,
   label = 'Profile picture',
+  keepTransparency = false,
 }: AvatarPickerProps) {
+  // Whether the file being cropped could have see-through areas at all.
+  const [cropIsPng,   setCropIsPng]   = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Object URL of the file being cropped — null when the crop dialog is closed.
@@ -142,6 +151,7 @@ export default function AvatarPicker({
     setCrop({ x: 0, y: 0 });
     setZoom(1);
     setCroppedArea(null);
+    setCropIsPng(keepTransparency && file.type !== 'image/jpeg' && file.type !== 'image/jpg');
     setCropSrc(URL.createObjectURL(file));
   }
 
@@ -157,7 +167,7 @@ export default function AvatarPicker({
     setBusy(true);
     setError(null);
     try {
-      const blob = await getCroppedSquare(cropSrc, croppedArea);
+      const blob = await getCroppedSquare(cropSrc, croppedArea, cropIsPng);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       setPreviewUrl(URL.createObjectURL(blob));
       setRemoved(false);

@@ -1133,7 +1133,15 @@ export function useLocationHasApp(locationId: string | null, appSlug: string) {
 
 // ── useVenueEvents ────────────────────────────────────────────────────────────
 //
-// The BattlePacks running at a venue — the BattlePlan half of the integration.
+// The BattlePacks running at a venue — the BattlePlan half of the integration —
+// and the ones it is running somewhere else.
+//
+// A pack names two locations: where it is held (location_id) and who is
+// running it (host_location_id). A club mostly runs its events in stores, so
+// asking only "what is held here" left a club's column empty while its own
+// painting competition was on. Both are asked for; an event held elsewhere
+// says where (`heldAt`) and shows no table hold, because the tables it takes
+// are the other venue's.
 //
 // A venue's staff work the counter on the day an event fills the shop, so they
 // are the people who most need to know it is coming. They cannot edit a pack;
@@ -1169,12 +1177,19 @@ export interface VenueEvent {
   /** Null when the event holds no tables — most drafts, and any venue that
    *  runs its bookings elsewhere. */
   hold:      VenueEventHold | null;
+  /**
+   * The venue's name, when this location is running the event somewhere else.
+   * Unset for an event held here.
+   */
+  heldAt?:   string | null;
 }
 
 interface RawPackRow {
   id: string; name: string; status: string;
   starts_on: string | null; ends_on: string | null; owner_id: string | null;
+  location_id: string | null;
   game: { id: string; name: string; slug: string } | null;
+  location: { name: string } | null;
 }
 
 interface RawHoldRow {
@@ -1239,8 +1254,10 @@ export function useVenueEvents(locationIds: string[], userId: string | null) {
 
       const { data: packData, error } = await supabase
         .from('battlepacks')
-        .select('id, name, status, starts_on, ends_on, owner_id, game:games(id, name, slug)')
-        .in('location_id', locationIds);
+        // Held here, or run from here. A pack links to locations twice, so the
+        // venue join has to say which link it means.
+        .select('id, name, status, starts_on, ends_on, owner_id, location_id, game:games(id, name, slug), location:locations!location_id(name)')
+        .or(`location_id.in.(${key}),host_location_id.in.(${key})`);
 
       if (cancelled) return;
       // The battlepack tables may not be readable at all (a venue whose staff
@@ -1276,6 +1293,7 @@ export function useVenueEvents(locationIds: string[], userId: string | null) {
         id: p.id, name: p.name, status: p.status,
         starts_on: p.starts_on, ends_on: p.ends_on, game: p.game,
         hold: holds.get(p.id) ?? null,
+        heldAt: p.location_id && !locationIds.includes(p.location_id) ? (p.location?.name ?? 'another venue') : null,
       })));
       setLoading(false);
     })();
@@ -1357,7 +1375,7 @@ export function useMyEvents(userId: string | null) {
 
       const { data, error } = await supabase
         .from('battlepacks')
-        .select('id, name, status, starts_on, ends_on, owner_id, game:games(id, name, slug), location:locations(id, name)')
+        .select('id, name, status, starts_on, ends_on, owner_id, game:games(id, name, slug), location:locations!location_id(id, name)')
         .eq('owner_id', userId);
 
       if (cancelled) return;

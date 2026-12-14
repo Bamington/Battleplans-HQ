@@ -25,9 +25,10 @@ import { useFriends } from '../hooks/useFriends';
 import { useCurrentApp } from '../lib/currentApp';
 import { ProfileView, profilePath, type FriendProfileState } from './FriendProfileModal';
 import LocationProfileView, { type LocationProfile, type LocationProfileEvent } from './LocationProfileView';
-import { listLocationPosts, locationNewsPath, locationPagePath, locationPostPath, type LocationPostsPayload } from '../lib/locationContent';
+import { listLocationPosts, useBareLocation, locationNewsPath, locationPagePath, locationPostPath, type LocationPostsPayload } from '../lib/locationContent';
 import ProfileSections from '../bench/ProfileSections';
 import Button from './Button';
+import EditLocationProfileModal from './EditLocationProfileModal';
 
 /** Where the other apps live, for links out of one that isn't them. */
 const BATTLEPLAN_URL = 'https://battleplan.app';
@@ -89,6 +90,8 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
   };
   const isProfile = segment.startsWith('@') && segment.length > 1;
   const handle = segment.slice(1);
+  // "/mini-myths": a store or club named without its "@". See useBareLocation.
+  const bare = useBareLocation(isProfile ? null : segment);
 
   // undefined = loading, null = no such user / location
   const [profile, setProfile] = useState<PublicProfile | null | undefined>(undefined);
@@ -100,6 +103,8 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
   // Its pages, the same way: links that appear when they arrive.
   const [pages, setPages] = useState<LocationPostsPayload | null>(null);
   const app = useCurrentApp();
+  // The profile editor, opened from the header by the location's admins.
+  const [managing, setManaging] = useState(false);
 
   useEffect(() => {
     if (!isProfile) return;
@@ -146,15 +151,36 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
   };
   const eventHref = (slug: string) => app === 'battlepack' ? `/${slug}` : `${BATTLEPACK_URL}/${slug}`;
 
+  /** After the editor closes: read the profile and its pages again, in place. */
+  const refreshPlace = () => {
+    supabase.rpc('get_location_profile', { p_handle: handle })
+      .then(({ data }) => { if (data) setPlace(data as LocationProfile); });
+    listLocationPosts(handle, { kind: 'page', limit: 50 })
+      .then(p => setPages(p))
+      .catch(() => { /* keep what's shown */ });
+  };
+
   // Still settling which of the two this name is.
   const loading = profile === undefined || myId === undefined || (profile === null && place === undefined);
 
-  if (!isProfile) return <Navigate to="/" replace />;
+  if (!isProfile) {
+    // Blank while asking: one round trip, and a spinner would only flash.
+    if (bare === undefined) return <div className="min-h-dvh bg-neutral-950" />;
+    return <Navigate to={bare ? profilePath(bare) : '/'} replace />;
+  }
 
   return (
     <div className="min-h-dvh bg-neutral-950 flex flex-col">
-      <header className="h-14 px-4 border-b border-neutral-800 flex items-center justify-between">
+      {/* From md up the header stays put, and a store or club's navigation
+          sticks beneath it. On a phone it scrolls away and leaves the room. */}
+      <header className="h-14 shrink-0 px-4 bg-neutral-950 border-b border-neutral-800 flex items-center justify-between md:sticky md:top-0 md:z-40">
         <Link to="/" className="font-heading text-white text-base tracking-wide">{appName}</Link>
+        <div className="flex items-center gap-2">
+        {myId && !profile && place?.viewer.can_manage && (
+          <Button size="xs" variant="outline" color="secondary" onClick={() => setManaging(true)}>
+            Manage {place.location.kind === 'club' ? 'club' : 'store'}
+          </Button>
+        )}
         {myId ? (
           // Signed in, a profile is somewhere you visited from the app (the user
           // menu, a booking, a friend), so close it back to where you were.
@@ -168,9 +194,21 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
             Sign in
           </Link>
         )}
+        </div>
       </header>
 
-      <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-8 flex flex-col gap-8">
+      {myId && !profile && place?.viewer.can_manage && (
+        <EditLocationProfileModal
+          open={managing}
+          onClose={() => { setManaging(false); refreshPlace(); }}
+          location={{ id: place.location.id, name: place.location.name, icon: place.location.icon, slug: place.location.slug, kind: place.location.kind }}
+          onSaved={updated => { if (updated.slug && updated.slug !== handle) navigate(profilePath(updated.slug), { replace: true }); }}
+        />
+      )}
+
+      {/* A store or club's page runs its cover edge to edge and lays out its
+          own column, so it gets the full width; everything else is the column. */}
+      <main className={!loading && !profile && place ? 'flex-1 w-full flex flex-col' : 'flex-1 w-full max-w-2xl mx-auto px-4 py-8 flex flex-col gap-8'}>
         {loading ? (
           <p className="py-16 text-center font-body text-sm text-neutral-400">Loading…</p>
         ) : !profile && place ? (
@@ -183,6 +221,7 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
             newsHref={locationNewsPath(place.location.slug)}
             pages={pages?.items}
             pageHref={slug => locationPagePath(place.location.slug, slug)}
+            homeHref={profilePath(place.location.slug)}
             loadPastEvents={async () => {
               const { data, error } = await supabase.rpc('get_location_past_events', { p_handle: place.location.slug });
               if (error) throw error;
@@ -190,7 +229,6 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
             }}
             onBook={() => openInBattleplan(`/app?book=${place.location.id}`)}
             onBookDate={myId ? date => openInBattleplan(`/app?book=${place.location.id}&date=${date}`) : undefined}
-            onManage={() => openInBattleplan(`/app/manage-store?venue=${place.location.id}`)}
           />
         ) : !profile ? (
           <div className="py-16 text-center flex flex-col items-center gap-3">

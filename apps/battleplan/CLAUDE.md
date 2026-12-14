@@ -11,6 +11,10 @@ Before every production deploy, bump the version in `package.json`:
 
 The build date and version shown in the app are injected automatically at build time from `package.json` — no other files need updating.
 
+**A marketing-site change is the exception and bumps nothing** — see the root
+`CLAUDE.md`. The version is the app's, and a public page a signed-in user never
+sees is not a release to them.
+
 **After bumping the version, ask whether they want an update note** — a News & Updates entry published through Manage Updates. Ask; never write one unprompted, and never skip asking. If the change is something users must understand before carrying on, ask whether it warrants a welcome flow too. See the root `CLAUDE.md` for both.
 
 ## UI Components

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 /**
  * locationContent.ts — what a store or club writes for its profile.
  *
@@ -39,8 +40,25 @@ export interface LocationContentSummary {
   /** Width ÷ height, so the page can hold the space before the image loads. */
   cover_aspect: number | null;
   published: boolean;
+  /**
+   * Whether a published item is linked from the profile. False on a published
+   * page is "Hidden": its address works and nothing points at it. Missing
+   * means true.
+   */
+  listed?: boolean;
   published_at: string | null;
 }
+
+/**
+ * The three things a page can be. A post only ever uses the outer two.
+ *   draft   only the location's admins can open it
+ *   hidden  anyone with the address can read it; the profile doesn't link it
+ *   public  linked from the profile
+ */
+export type ContentStatus = 'draft' | 'hidden' | 'public';
+
+export const contentStatus = (item: { published: boolean; listed?: boolean }): ContentStatus =>
+  !item.published ? 'draft' : item.listed === false ? 'hidden' : 'public';
 
 /** One item in full. */
 export interface LocationContentItem extends LocationContentSummary {
@@ -68,11 +86,36 @@ export interface LocationContentDraft {
   cover_url: string | null;
   cover_aspect: number | null;
   published: boolean;
+  /** Linked from the profile once published. Left out, the stored answer stands. */
+  listed?: boolean;
   /** YYYY-MM-DD, or '' to let publishing stamp today. */
   published_on: string;
 }
 
 const COVER_BUCKET = 'location-icons';
+const FILE_BUCKET  = 'location-files';
+
+/** What a post or page may attach. The bucket enforces both; the editor checks first. */
+export const CONTENT_FILE_MAX_BYTES = 10 * 1024 * 1024;
+export const CONTENT_FILE_ACCEPT    = 'application/pdf,.pdf';
+
+/**
+ * Where an attached file's link points until the post is saved. Nothing is
+ * uploaded before Save, so the editor links a chosen file here and the save
+ * swaps each one still in the text for the real address.
+ */
+export const PENDING_FILE_PREFIX = 'https://pending-upload.invalid/';
+
+/** Why this file can't be attached, as a sentence — or null when it can. */
+export function locationFileProblem(file: { name: string; type: string; size: number }): string | null {
+  const isPdf = file.type === 'application/pdf' || (!file.type && /\.pdf$/i.test(file.name));
+  if (!isPdf) return 'Only PDF files can be attached. Save your document as a PDF and try again.';
+  if (file.size > CONTENT_FILE_MAX_BYTES) {
+    return `That file is ${(file.size / 1024 / 1024).toFixed(1)} MB. Attachments can be up to ${CONTENT_FILE_MAX_BYTES / 1024 / 1024} MB.`;
+  }
+  if (file.size === 0) return 'That file is empty.';
+  return null;
+}
 
 /** The public news index and post addresses, under the location's profile. */
 export const locationNewsPath = (handle: string) => `/@${handle}/news`;
@@ -144,7 +187,7 @@ export async function listLocationContentForAdmin(
 ): Promise<LocationContentItem[]> {
   const query = supabase
     .from('location_content')
-    .select('id, slug, kind, title, body, cover_url, cover_aspect, published, published_at, updated_at')
+    .select('id, slug, kind, title, body, cover_url, cover_aspect, published, listed, published_at, updated_at')
     .eq('location_id', locationId)
     .eq('kind', kind);
   const { data, error } = await (kind === 'page'
@@ -166,6 +209,22 @@ export async function uploadLocationContentCover(locationId: string, blob: Blob)
   return supabase.storage.from(COVER_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
+/**
+ * Upload a PDF into the location's own folder and return its public address.
+ * The file keeps a readable name, so what someone downloads isn't a string of
+ * digits; the stamp in front keeps two uploads of "rules.pdf" apart.
+ */
+export async function uploadLocationFile(locationId: string, file: File): Promise<string> {
+  const base = file.name.replace(/\.pdf$/i, '').toLowerCase()
+    .normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'file';
+  const path = `${locationId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${base}.pdf`;
+  const { error } = await supabase.storage
+    .from(FILE_BUCKET)
+    .upload(path, file, { contentType: 'application/pdf', upsert: false });
+  if (error) throw error;
+  return supabase.storage.from(FILE_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
 /** Create (id null) or update. Returns the row's id and its permanent slug. */
 export async function saveLocationContent(
   locationId: string,
@@ -183,6 +242,7 @@ export async function saveLocationContent(
       cover_url: draft.cover_url ?? '',
       cover_aspect: draft.cover_aspect,
       published: draft.published,
+      ...(draft.listed === undefined ? {} : { listed: draft.listed }),
       // Midday, so the date reads the same in any time zone nearby.
       published_at: draft.published_on ? `${draft.published_on}T12:00:00` : '',
     },
@@ -200,4 +260,43 @@ export async function moveLocationContent(id: string, up: boolean): Promise<void
 export async function deleteLocationContent(id: string): Promise<void> {
   const { error } = await supabase.rpc('delete_location_content', { p_id: id });
   if (error) throw error;
+}
+
+/**
+ * A store or club's address WITHOUT the "@": battleplan.app/mini-myths.
+ *
+ * The "@" address stays the real one. A bare name is a second way in, for an
+ * address read out loud or printed on a flyer, and it lands on "/@name" — so
+ * there is still one address per page for links, previews and the canonical
+ * tag. Three things keep it narrow:
+ *
+ *   - Only a STORE OR CLUB answers. A player's page is "/@handle" and nothing
+ *     else: a bare word is never looked up as a person.
+ *   - Every route an app declares wins. This is asked only by the catch-all,
+ *     about a word nothing else claimed (and, in BattlePack, after the word
+ *     turned out not to be an event's address).
+ *   - A profile the reader may not see answers exactly as a name nobody has.
+ *
+ * Returns undefined while asking, the location's slug when there is one, and
+ * null when there is not. Pass null to ask nothing.
+ */
+export function useBareLocation(name: string | null): string | null | undefined {
+  const askable = !!name && /^[a-z0-9][a-z0-9-]{0,63}$/i.test(name);
+  // The answer is kept WITH the name it answers, so a name that has just
+  // changed reads as "asking" on that very render rather than showing the
+  // last name's answer for a frame.
+  const [answer, setAnswer] = useState<{ name: string; slug: string | null } | null>(null);
+  useEffect(() => {
+    if (!askable || !name) return;
+    let cancelled = false;
+    supabase.rpc('get_location_profile', { p_handle: name })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const found = (data as { location?: { slug?: string | null } } | null)?.location?.slug;
+        setAnswer({ name, slug: found || null });
+      }, () => { if (!cancelled) setAnswer({ name, slug: null }); });
+    return () => { cancelled = true; };
+  }, [askable, name]);
+  if (!askable) return null;
+  return answer?.name === name ? answer.slug : undefined;
 }

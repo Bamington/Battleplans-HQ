@@ -77,7 +77,9 @@ import { ProfileSectionsView, type ProfileSectionsData } from '../bench/ProfileS
 import LocationProfileView, { type LocationProfile, type LocationProfileSlot } from '../components/LocationProfileView';
 import ManageLocationContent from '../components/ManageLocationContent';
 import LocationNewsPage from '../components/LocationNewsPage';
-import type { LocationContentItem } from '../lib/locationContent';
+import LocationProfileNav from '../components/LocationProfileNav';
+import EditLocationProfileModal from '../components/EditLocationProfileModal';
+import { CONTENT_FILE_ACCEPT, locationFileProblem, type LocationContentItem } from '../lib/locationContent';
 import type { SharedModel } from '../bench/SharedViews';
 import type { Opponent, SelectedOpponent } from '../hooks/useOpponents';
 import Pagination from '../components/Pagination';
@@ -1436,7 +1438,7 @@ const DEMO_CLUB_PROFILE: LocationProfile = {
   ],
   events: [
     // Started three weeks ago, five to run: Happening Now, not Upcoming.
-    { id: 'e-0', name: 'Purple Palette 6', slug: 'purple-palette-6', starts_on: demoDay(-21), ends_on: demoDay(35), hosted: true, event_style: 'hobby', game: null, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
+    { id: 'e-0', name: 'Purple Palette 6', slug: 'purple-palette-6', starts_on: demoDay(-21), ends_on: demoDay(35), hosted: true, event_style: 'hobby', banner_path: 'https://picsum.photos/seed/purple-palette/1200/640', banner_aspect: 1200 / 640, game: null, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
     { id: 'e-1', name: 'Spring Crusade GT', slug: 'spring-crusade', starts_on: demoDay(14), ends_on: demoDay(15), hosted: true, format: '2000 points', event_style: 'competitive', game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
     { id: 'e-3', name: 'Mini Myths Open', slug: 'mm-open', starts_on: null, ends_on: null, hosted: true, game: null, venue: { name: 'Top Deck Arena', slug: null } },
   ],
@@ -1481,7 +1483,7 @@ const DEMO_POSTS: LocationContentItem[] = [
 const DEMO_PAGES: LocationContentItem[] = [
   {
     id: 'page-1', slug: 'hobby-standards', kind: 'page', title: 'Hobby Standards',
-    body: 'Every Mini Myths event asks for a **fully painted army**. Here is what that means.\n\n### The minimum\n\n- Three colours on every model\n- Bases finished: texture or paint, no bare plastic\n- Proxies agreed with the organiser before the day\n\nNot sure whether yours counts? [Ask us](https://example.com) — we would rather help than turn you away.',
+    body: 'Every Mini Myths event asks for a **fully painted army**. Here is what that means.\n\n# Hobby standards\n\n## Modelling standards\n\n### Lenient\n\nProxies are welcome when your opponent can tell what they are.\n\n### Strict\n\nEvery model is the model it claims to be, on the right base.\n\n## Painting standards\n\n### The minimum\n\n- Three colours on every model\n- Bases finished: texture or paint, no bare plastic\n- Proxies agreed with the organiser before the day\n\n# Community code of conduct\n\n## Treat people with kindness\n\nNot sure whether yours counts? [Ask us](https://example.com) — we would rather help than turn you away.',
     excerpt: 'Every Mini Myths event asks for a **fully painted army**. Here is what that means.',
     cover_url: null, cover_aspect: null, published: true, published_at: '2026-09-01T12:00:00',
   },
@@ -1489,7 +1491,7 @@ const DEMO_PAGES: LocationContentItem[] = [
     id: 'page-2', slug: 'game-aids', kind: 'page', title: 'Game Aids',
     body: 'Print these before your first event.\n\n- [Turn sequence cheat sheet](https://example.com/turn-sequence.pdf)\n- [Scoring card](https://example.com/scoring-card.pdf)\n- [Terrain rules summary](https://example.com/terrain.pdf)',
     excerpt: 'Print these before your first event.',
-    cover_url: null, cover_aspect: null, published: true, published_at: '2026-09-02T12:00:00',
+    cover_url: null, cover_aspect: null, published: true, listed: false, published_at: '2026-09-02T12:00:00',
   },
   {
     id: 'page-3', slug: 'committee', kind: 'page', title: 'Committee',
@@ -1608,6 +1610,7 @@ export const SHARED_GALLERY_PAGES: GalleryPage[] = [
       { href: '#nav-profile-sections',     label: 'Profile Sections',     icon: <Star className="w-5 h-5" /> },
       { href: '#nav-location-profile',     label: 'Location Profile',     icon: <UsersGroupRounded className="w-5 h-5" /> },
       { href: '#nav-location-news',        label: 'Location News & Pages',        icon: <Notebook className="w-5 h-5" /> },
+      { href: '#nav-location-profile-editor', label: 'Edit Location Profile', icon: <Notebook className="w-5 h-5" /> },
     ],
   },
 ];
@@ -1637,6 +1640,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
   const [counterDefault, setCounterDefault] = useState(1);
   // The News manager demo: an in-memory list, so New / Edit / Delete all work.
   const [newsOpen, setNewsOpen] = useState(false);
+  const [profileEdit, setProfileEdit] = useState<'venue' | 'club' | null>(null);
   const [demoPosts, setDemoPosts] = useState<LocationContentItem[]>(DEMO_POSTS);
   const [pagesOpen, setPagesOpen] = useState(false);
   const [demoPages, setDemoPages] = useState<LocationContentItem[]>(DEMO_PAGES);
@@ -2115,6 +2119,18 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           <Button variant="ghost" color="warning">Warning</Button>
           <Button variant="ghost" color="dark">Dark</Button>
         </div>
+        <div className="flex flex-wrap gap-3">
+          <Button variant="ghost" color="primary" active>Active</Button>
+          <Button variant="ghost" color="secondary" active>Active</Button>
+          <Button variant="ghost" color="success" active>Active</Button>
+          <Button variant="ghost" color="danger" active>Active</Button>
+          <Button variant="ghost" color="warning" active>Active</Button>
+          <Button variant="ghost" color="dark" active>Active</Button>
+        </div>
+        <GalleryNote>
+          `active` marks the current one of a set (the page you are on, in a row of links):
+          a ghost button holds its hover fill and brightens, and carries aria-current.
+        </GalleryNote>
       </GallerySection>
 
       {/* ════════════════════════════════════════════════════════════════
@@ -2394,11 +2410,11 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
             posts={{ total: 5, items: DEMO_POSTS.filter(p => p.published) }}
             postHref={slug => `#${slug}`}
             newsHref="#nav-location-news"
-            pages={DEMO_PAGES.filter(p => p.published)}
+            pages={DEMO_PAGES.filter(p => p.published && p.listed !== false)}
             pageHref={slug => `#${slug}`}
+            homeHref="#nav-location-profile"
             onBook={() => {}}
             onBookDate={() => {}}
-            onManage={() => {}}
           />
         </div>
         <div className="w-full max-w-2xl">
@@ -2462,7 +2478,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
               const slug = draft.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'page';
               setDemoPages(ps => [...ps, {
                 id, slug, kind: 'page', title: draft.title.trim(), body: draft.body, excerpt: draft.body.slice(0, 600),
-                cover_url: null, cover_aspect: null, published: draft.published,
+                cover_url: null, cover_aspect: null, published: draft.published, listed: draft.listed,
                 published_at: draft.published ? new Date().toISOString() : null,
               }]);
               return { id, slug, published: draft.published };
@@ -2520,7 +2536,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
         </div>
         <p className="font-body text-xs text-gray-400 dark:text-gray-500">A page — /@name/&lt;slug&gt;</p>
         <div className="w-full max-w-3xl border border-neutral-800 rounded-lg overflow-hidden [&>div]:min-h-0">
-          <LocationNewsPage appName="BattlePlan" kind="page" data={{ post: { location: DEMO_NEWS_LOCATION, viewer: { can_manage: false }, post: DEMO_PAGES[1] } }} />
+          <LocationNewsPage appName="BattlePlan" kind="page" data={{ post: { location: DEMO_NEWS_LOCATION, viewer: { can_manage: false }, post: DEMO_PAGES[0] }, pages: DEMO_PAGES.filter(p => p.published && p.listed !== false), tagline: 'Est. 2022' }} />
         </div>
         <GalleryNote>
           LocationNewsPage is all three addresses. A page (kind="page") reads like a
@@ -2530,6 +2546,70 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           draft is shown only to the location's admins, marked as one. A missing or
           private post reads as "We couldn't find that post".
         </GalleryNote>
+        <div className="w-full border border-neutral-800 rounded-xl overflow-hidden">
+          <LocationProfileNav
+            location={DEMO_NEWS_LOCATION}
+            tagline="Est. 2022"
+            pages={DEMO_PAGES.filter(p => p.published && p.listed !== false)}
+            active="hobby-standards"
+            homeHref="#nav-location-news"
+            pageHref={slug => `#${slug}`}
+            pinned
+            stickyClassName="static"
+            actions={<><Button>Join our Discord</Button><Button variant="outline" color="secondary">Manage club</Button></>}
+          />
+        </div>
+        <div className="w-full max-w-sm border border-neutral-800 rounded-xl overflow-hidden">
+          <LocationProfileNav
+            location={DEMO_NEWS_LOCATION}
+            pages={DEMO_PAGES.filter(p => p.published && p.listed !== false)}
+            active="home"
+            homeHref="#nav-location-news"
+            pageHref={slug => `#${slug}`}
+            pinned
+            stickyClassName="static"
+          />
+        </div>
+        <GalleryNote>
+          LocationProfileNav is a store or club's own navigation: Home and its public
+          pages as ghost buttons, the current one active, under an identity bar (logo,
+          name, tagline, main actions). On a profile the bar is closed until the profile
+          card scrolls under the links, then opens in its place; on a page it is always
+          open (shown here). Below md the links are one dropdown and the actions are left
+          out. The live scroll behaviour is on the LocationProfileView club demo above.
+        </GalleryNote>
+      </GallerySection>
+
+      {/* ════════════════════════════════════════════════════════════════
+          EDIT LOCATION PROFILE
+          "Edit Store Profile" / "Edit Club Profile" in BattlePlan's user menu, and
+          "Manage club" / "Manage store" in a profile's header in every app.
+      ════════════════════════════════════════════════════════════════ */}
+      <GallerySection id="nav-location-profile-editor" title="Edit Location Profile">
+        <div className="w-full max-w-2xl flex flex-col gap-2">
+          <div className="flex gap-2">
+            <Button onClick={() => setProfileEdit('venue')}>Open as a Store</Button>
+            <Button variant="outline" onClick={() => setProfileEdit('club')}>Open as a Club</Button>
+          </div>
+          <GalleryNote>
+            Opened from BattlePlan's user menu by a venue or club admin while that
+            location is picked in the Viewing selector (staff only get View), and from
+            "Manage club" in the header of the profile and its pages. Tabs: Basics,
+            Info, Pages (ManageLocationContent embedded) and, for a club, Venues. The store demo has
+            an emoji icon, which reads as no logo (initials), and the club demo has
+            none. Saving goes through <code>update_location_profile</code> and the
+            logo to <code>location-icons/&lt;location id&gt;/</code>, so it fails
+            here without a real location you administer. A taken or malformed
+            profile name is caught before Save.
+          </GalleryNote>
+          <EditLocationProfileModal
+            open={profileEdit !== null}
+            onClose={() => setProfileEdit(null)}
+            location={profileEdit === 'club'
+              ? { id: 'loc-2', name: 'Fitzroy Wargamers', icon: null, slug: 'fitzroy-wargamers', kind: 'club' }
+              : { id: 'loc-1', name: 'Battleground North', icon: '🎲', slug: 'battleground-north', kind: 'venue' }}
+          />
+        </div>
       </GallerySection>
 
       <GallerySection id="nav-avatar-picker" title="AvatarPicker">
@@ -3700,6 +3780,21 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           <RichTextEditor
             value={"**Bold text**, *italic text*, and ~~strikethrough~~.\n\n- Bullet one\n- Bullet two\n\n> A blockquote"}
             onChange={() => {}}
+          />
+          <p className="font-body text-xs text-gray-400 dark:text-gray-500">
+            With <code>allowLinks</code> and <code>onAttachFile</code> — the Link button, and a paperclip that
+            hands the chosen file to the caller and links it by name. This demo accepts PDFs under 10 MB and
+            uploads nothing; pick anything else to see the refusal.
+          </p>
+          <RichTextEditor
+            value={"Print these before your **first** event.\n\n- [Scoring card](https://example.com/scoring-card.pdf)"}
+            onChange={() => {}}
+            allowLinks
+            attachAccept={CONTENT_FILE_ACCEPT}
+            onAttachFile={file => {
+              const problem = locationFileProblem(file);
+              return problem ? { error: problem } : { href: `https://example.com/${encodeURIComponent(file.name)}` };
+            }}
           />
         </div>
       </GallerySection>

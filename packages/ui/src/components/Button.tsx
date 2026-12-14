@@ -51,9 +51,16 @@ export interface ButtonProps {
   disabled?: boolean;
   /** HTML button type attribute */
   type?: 'button' | 'submit' | 'reset';
-  onClick?: React.MouseEventHandler<HTMLButtonElement>;
+  /** With `href` it is the link's click: a router can take the navigation over. */
+  onClick?: React.MouseEventHandler<HTMLElement>;
   /** Render as a link to this address instead of a <button>. */
   href?: string;
+  /**
+   * The one of a set that is current — the page you are on, in a row of
+   * links. A ghost button holds its hover fill and brightens; the other
+   * variants are already solid and look the same. Sets aria-current.
+   */
+  active?: boolean;
   /** With `href`: open in a new tab (target=_blank, rel=noreferrer). */
   external?: boolean;
   /**
@@ -135,6 +142,16 @@ const colorClasses: Record<ButtonVariant, Record<ButtonColor, string>> = {
   },
 };
 
+/** What `active` adds to a ghost button: its hover fill, held, and a brighter label. */
+const ghostActiveClasses: Record<ButtonColor, string> = {
+  primary:   'bg-primary-50 dark:bg-primary-950 dark:text-primary-300',
+  secondary: 'bg-gray-100   dark:bg-gray-800    dark:text-white',
+  success:   'bg-green-50   dark:bg-green-950   dark:text-green-300',
+  danger:    'bg-red-50     dark:bg-red-950     dark:text-red-300',
+  warning:   'bg-amber-50   dark:bg-amber-950   dark:text-amber-300',
+  dark:      'bg-gray-100   dark:bg-gray-800    dark:text-white',
+};
+
 // ── Spinner ───────────────────────────────────────────────────────────────────
 
 /** Animated loading spinner — inherits the button's current text colour */
@@ -173,6 +190,7 @@ const Button = ({
   onClick,
   href,
   external = false,
+  active = false,
   className = '',
   children,
   'aria-label': ariaLabel,
@@ -184,6 +202,7 @@ const Button = ({
     sizeClasses[size],
     shapeClasses[shape],
     colorClasses[variant][color],
+    active && variant === 'ghost' ? ghostActiveClasses[color] : '',
     isDisabled ? 'opacity-50 cursor-not-allowed' : '',
     className,
   ].filter(Boolean).join(' ');
@@ -194,6 +213,8 @@ const Button = ({
         href={href}
         className={classes}
         aria-label={ariaLabel}
+        aria-current={active ? 'page' : undefined}
+        onClick={onClick}
         {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
       >
         {leftIcon}
@@ -210,6 +231,7 @@ const Button = ({
       onClick={onClick}
       className={classes}
       aria-label={ariaLabel}
+      aria-current={active ? 'true' : undefined}
     >
       {loading ? <Spinner /> : leftIcon}
       {children}

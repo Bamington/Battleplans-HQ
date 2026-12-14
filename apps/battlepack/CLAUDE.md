@@ -429,6 +429,33 @@ and in the calendar entry (`keyInfoRows`, `calendar.ts`) and is never written
 to `locations`; blank means the venue's own, which is why that is the
 placeholder.
 
+## Resources can point at a club's or store's pages
+
+A club writes its hobby standards once, as a page on its profile (Manage
+Pages in BattlePlan — `location_content`, kind `page`; see the root
+`CLAUDE.md`). An event that plays by them points at the page (0.41.0,
+20261208120000) rather than carrying a copy.
+
+- **By reference, on the Resources row.** The pick is `pages: [id]` beside
+  `items` in that category's jsonb — no table, no new write path. The form
+  ([TitledListForm](src/components/forms/TitledListForm.tsx)) shows a
+  `MultiSelectDropdown` above the list, only for Resources and only when
+  there is something to pick.
+- **The pages on offer are the host club's and the venue's, published ones
+  only** — `battlepack_page_options`, which answers editors and nobody
+  else. The editor re-reads it when the host or venue changes.
+- **The stored ids are never trusted.** `battlepack_pages_json` (the
+  `pages` key of `battlepack_by_slug`) answers a page only while it is
+  published, belongs to the event's CURRENT host or venue, and that profile
+  is one the reader may see. Unpublish a page or change the host and it
+  drops off the event with nothing to tidy; `linkedPages()` in packs.ts is
+  the one reading both renderers use.
+- **The row shows the page's own title**, read live, and "From <club>". It
+  links to `/@name/<slug>`, which this app routes. Pages come before the
+  organiser's own entries.
+- A linked page alone makes Resources complete, and counts as content when
+  the category is removed.
+
 ## Factions and Teams are two different things
 
 A participant row carries two nullable labels (20261204000000), and the whole
@@ -816,6 +843,23 @@ Live in production since 2026-08-14: `url` is `https://battlepack.app/app` and
 preview, so **never point `url` at a preview URL** — it repoints the app
 switcher for every user in production. Reach a preview by its own URL instead.
 
+## The marketing site
+
+`/` and `/stores` are the public marketing pages — see
+[src/marketing/CLAUDE.md](src/marketing/CLAUDE.md). The design system is
+`packages/marketing`, deliberately exempt from the UI component rules at the
+bottom of this file.
+
+Two things matter from here:
+
+- **`stores` is a reserved slug**, because `/stores` is a route this app
+  serves. The list lives in `App.tsx`, `battlepack_reserved_slugs()`
+  (20261211120000), the `vercel.json` rewrite, and here — all four have to
+  agree. A third marketing page means all four again.
+- **The site must never offer a signup**, because access is not self-serve
+  (see the access rules above). Its call to action is the form on `/stores`,
+  which writes a `venue_leads` row with `app = 'battlepack'`.
+
 ## Deploying to Production
 
 Before every production deploy, bump the version in `package.json`:
@@ -826,6 +870,14 @@ Before every production deploy, bump the version in `package.json`:
 The build date and version shown in the app are injected at build time from
 `package.json` — no other files need updating. That injection is the
 `__APP_VERSION__` / `__APP_BUILD_DATE__` `define` block in `vite.config.ts`.
+
+**A marketing-site change is the exception and bumps nothing** — see the root
+`CLAUDE.md`. The version is the app's, and a public page a signed-in user never
+sees is not a release to them.
+
+That rule arrived late: 0.43.0, 0.44.0 and 0.45.0 were all bumped for work on
+`src/marketing/` and would not be bumped today. They stand rather than being
+rewound, so 0.45.0 is the version the marketing site first ships under.
 
 **After bumping the version, ask whether they want an update note** — a News & Updates entry published through Manage Updates. Ask; never write one unprompted, and never skip asking. If the change is something users must understand before carrying on, ask whether it warrants a welcome flow too. See the root `CLAUDE.md` for both.
 

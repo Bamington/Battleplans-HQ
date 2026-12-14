@@ -25,6 +25,10 @@
       "destination": "/api/share-og?token=:token"
     },
     {
+      "source": "/:handle((?!(?:app|login|auth|gallery|api|s)$)[A-Za-z0-9][A-Za-z0-9-]*)",
+      "destination": "/api/profile-og?handle=:handle&bare=1"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

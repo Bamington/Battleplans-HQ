@@ -77,6 +77,27 @@ understand to keep using the app, or when we need data back from them.
 Each app's `CLAUDE.md` carries the rule for bumping its `package.json` version
 before a production deploy.
 
+### A marketing-site change does not bump the app version
+
+**The version is the APP's.** It is injected into the build, shown to signed-in
+users in the app, and it is what a News & Updates entry is written against. A
+public marketing page is not something those users ever see, so shipping one is
+not a release to them and must not look like one (Chris, 2026-12-12).
+
+So a change confined to any of these bumps nothing:
+
+- `apps/<app>/src/marketing/`
+- `packages/marketing/`
+- the marketing routes in an app's `App.tsx` and the rewrites in its
+  `vercel.json` that exist to serve them
+
+It follows that **there is nothing to ask about an update note either** — that
+question is triggered by a bump, and there is no bump. A marketing change
+simply rides out with whatever version the next app change sets.
+
+A change that touches BOTH the app and its marketing site is an app change:
+bump it, and ask about the note as usual.
+
 **Whenever you bump a version, ask whether they want an accompanying update
 note** — a News & Updates entry, published through Manage Updates and shown via
 `UpdateModal`. Ask; do not assume either way, and do not write one unprompted.
@@ -167,6 +188,20 @@ draft/published switch owned by one location.
 - **A post is dated; a page is ordered.** Posts list newest first. Pages list
   by `sort_order`, which only `move_location_content` changes (Up and Down
   in the manager), and show no date.
+- **A page is Draft, Hidden or Public; a post is a draft or published.** Two
+  switches, not a status: `published` is "may this be read" and every single
+  read, link preview and event link asks only that; `listed` (20261211100000)
+  is "does the profile link it" and only the list (`get_location_posts`)
+  asks it. Hidden is published and not listed. `contentStatus()` in
+  `lib/locationContent.ts` is the one reading.
+- **A profile and its pages share one navigation**, `LocationProfileNav`:
+  Home, then every Public page, sticky under the app header. Its identity bar
+  (logo, name, actions) opens on the profile once the profile card has
+  scrolled away and is always open on a page. Below `md` the links are one
+  dropdown. No public pages, no navigation on the profile.
+- **A page written under headings gets a table of contents** (h1 to h3, two
+  or more), built in `LocationNewsPage` from the rendered headings, which is
+  also what gives them their `#section` ids.
 - **The slug is made from the title on first save and never changes.** It is
   the address people shared. Renaming a post keeps its link.
 - **There are no write policies.** `save_location_content` and
@@ -185,13 +220,38 @@ draft/published switch owned by one location.
   (BattlePack: `/:slug/…`) and rewritten in every `vercel.json` to
   `api/profile-og` for the link preview. A new address needs both, in all of
   them.
+- **The "@" is optional when typing, never when linking.** `/mini-myths`
+  lands on `/@mini-myths` (and `/mini-myths/news`, `/mini-myths/<page>`
+  on theirs): `useBareLocation` in `lib/locationContent.ts`, asked by
+  each app's catch-all only about a word no route claimed — and in
+  BattlePack only after the word turned out not to be an event's address,
+  so an event's slug always wins. Stores and clubs only; a player is
+  `/@handle` and nothing else. The "@" address stays the one we link,
+  preview and mark canonical. Each `vercel.json` sends a bare root name to
+  `api/profile-og?bare=1` for the link preview, with that app's own
+  top-level routes listed as exceptions — **a new top-level route has to be
+  added to that list**, or it is served the preview function's copy of the
+  shell (harmless, but an extra lookup). BattlePack has no such rule: its
+  root belongs to events.
 - **A page's slug shares `/@name/` with everything else we put there.**
   `save_location_content` holds a `reserved` list (`news`, `events`,
   `photos`…) that a page's slug steps around. Before adding a new address
   under a profile, check the word is on that list — and if it isn't, check no
   page already has it.
-- **Admins reach it from BattlePlan's user menu** — Manage News and Manage
-  Pages, beside Edit Store/Club Profile, while that location is selected.
+- **A post or page may attach PDFs**, kept in the public `location-files`
+  bucket under `<location id>/` (PDF only, 10 MB — checked in the editor by
+  `locationFileProblem`, enforced by the bucket). Nothing uploads before
+  Save: the editor links a chosen file at a placeholder address and the save
+  uploads each one still in the text. A file is never overwritten, because its
+  address has been shared; removing the link does not delete the file.
+- **Admins reach it through the profile editor** (`EditLocationProfileModal`,
+  `packages/ui`): pages are its Pages tab, news is Manage News in BattlePlan's
+  user menu. The editor opens from "Manage club / store" in the header of the
+  profile and its pages, in every app, and from Edit Store/Club Profile in
+  BattlePlan's user menu. House Rules / Code of Conduct are no longer edited
+  or shown — a club writes them as a page; the columns remain, untouched.
+- **Where We Play is exactly the club's Venues tab** (20261211110000). A
+  store's Clubs That Play Here still adds clubs that ran events there.
 
 ## Error messages
 

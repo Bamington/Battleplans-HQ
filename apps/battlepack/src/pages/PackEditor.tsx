@@ -44,7 +44,7 @@ import {
   listGames, listMyLocations, publishPack, unpublishPack, bannerUrl,
   listMyClubs, getLocation, calendarAudienceSize, pendingNotifyCount, updateSegment, addSegment, deleteSegment,
   syncLeagueDates, moveSegment, listTeams, listFactions, listParticipants, listScores, listMatches,
-  listRulesets, BUNDLED_RULESETS,
+  listRulesets, BUNDLED_RULESETS, listPageOptions, readLinkedPageIds,
 } from '../lib/packs';
 import AddCategoryModal from '../components/AddCategoryModal';
 import { categoryBody, formatDate, formatTime, keyInfoRows as keyInfoRowsShared, signupRow } from '../components/packBody';
@@ -52,10 +52,11 @@ import { describeRecurrence } from '../lib/recurrence';
 // Still needed here, by hasContent() rather than by the document rendering.
 import { readChecklist } from '../components/forms/ChecklistSectionForm';
 import { readFaq } from '../components/forms/FaqSectionForm';
+import { readTitledList } from '../components/forms/TitledListForm';
 import PublishPanel from '../components/PublishPanel';
 import EventAdminsPanel from '../components/EventAdminsPanel';
 import type {
-  Faction, GameOption, LocationOption, Match, Pack, PackCategoryRow, PackTimeline, Participant, Ruleset, ScheduleItem,
+  Faction, GameOption, LinkedPage, LocationOption, Match, Pack, PackCategoryRow, PackTimeline, Participant, Ruleset, ScheduleItem,
   ScheduleSegment, Score, Team,
 } from '../lib/packs';
 import { friendlyError } from '@battleplans/ui';
@@ -203,6 +204,19 @@ export default function PackEditor() {
   const [factions, setFactions] = useState<Faction[]>([]);
   /** Every scoring ruleset; the bundled three if the table cannot be read. */
   const [rulesets, setRulesets] = useState<Ruleset[]>(BUNDLED_RULESETS);
+  /** The host club's and the venue's published pages, for the Resources picker. */
+  const [pages, setPages] = useState<LinkedPage[]>([]);
+  const pagesFor = pack ? `${pack.id}|${pack.host_location_id ?? ''}|${pack.location_id ?? ''}` : '';
+  useEffect(() => {
+    if (!pagesFor) return;
+    let cancelled = false;
+    // Best-effort: without it the picker is simply not offered.
+    listPageOptions(pagesFor.split('|')[0])
+      .then(p => { if (!cancelled) setPages(p); })
+      .catch(() => { if (!cancelled) setPages([]); });
+    return () => { cancelled = true; };
+    // Re-read when the host or the venue changes: the pages on offer are theirs.
+  }, [pagesFor]);
   /**
    * How many are on the roster, for the Registration section's read-back. The
    * organiser can see the names in the form; the document shows the number,
@@ -405,7 +419,7 @@ export default function PackEditor() {
     return () => { cancelled = true; };
   }, [pack?.location_id, listedVenue]);
   const venue = listedVenue ?? (otherVenue?.id === pack?.location_id ? otherVenue : null);
-  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, venue, teams, factions, rulesets, played } : null;
+  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, venue, teams, factions, rulesets, pages, played } : null;
   // The host may be a club this user administers but which is not in `venues`
   // (that list is venues you can run events AT), so it is looked up separately.
   const [host, setHost] = useState<LocationOption | null>(null);
@@ -727,6 +741,12 @@ export default function PackEditor() {
       return readChecklist(rows[key]?.content).some(i => i.text.trim() || i.url?.trim());
     }
 
+    // Titled lists keep `items`, and Resources may point at pages as well.
+    if (key === 'prizes' || key === 'resources') {
+      return readTitledList(rows[key]?.content).some(i => i.title.trim() || i.description.trim() || i.url?.trim())
+        || readLinkedPageIds(rows[key]?.content).length > 0;
+    }
+
     const content = rows[key]?.content as { body?: string; url?: string } | null | undefined;
     return Boolean(content?.body?.trim() || content?.url?.trim());
   }
@@ -810,7 +830,7 @@ export default function PackEditor() {
    *  page at /:slug, so the organiser and the attendee see one document. */
   const bodyFor = (c: typeof categories[number]) =>
     categoryBody({
-      category: c, pack, rows, segments, schedule, teams, going, waiting, scores: scoreRows, matches: matchRows, dropped: droppedHandles, guests: guestHandles,
+      category: c, pack, rows, segments, schedule, teams, pages, going, waiting, scores: scoreRows, matches: matchRows, dropped: droppedHandles, guests: guestHandles,
       editing: {
         onSelectSegment: id => { setFocusSegment({ id }); selectCategory('rounds-breaks'); },
         onMoveSegment: (from, to) => { void moveSegmentChecked(from, to); },

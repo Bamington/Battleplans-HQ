@@ -10,6 +10,10 @@
  * instead: the same list, in the order the admin chose rather than by date,
  * with Up and Down on each row to change it.
  *
+ * Pass `embedded` and the same list renders in place, with no modal, heading
+ * or Done of its own: the profile editor's Pages tab is that. The page editor
+ * still opens as a modal, over whatever holds the list.
+ *
  * The reads and writes can be replaced through `source`, which is how the
  * gallery shows it without a database.
  *
@@ -35,7 +39,7 @@ import AltArrowUp from '../icons/AltArrowUp';
 import AltArrowDown from '../icons/AltArrowDown';
 import { friendlyError } from '../lib/errors';
 import {
-  deleteLocationContent, excerptOf, formatContentDate, listLocationContentForAdmin, moveLocationContent,
+  contentStatus, deleteLocationContent, excerptOf, formatContentDate, listLocationContentForAdmin, moveLocationContent,
   type LocationContentItem, type LocationContentKind,
 } from '../lib/locationContent';
 
@@ -50,6 +54,11 @@ export interface ManageLocationContentProps {
   noun?: string;
   /** Where readers see a published item. Omit and rows have no View link. */
   hrefFor?: (slug: string) => string;
+  /**
+   * Render the list in place rather than in its own modal: no heading, no
+   * Done. `open` still says when to load, and `onClose` is unused.
+   */
+  embedded?: boolean;
   /** Replace the database — for the gallery. */
   source?: {
     list: () => Promise<LocationContentItem[]>;
@@ -61,7 +70,7 @@ export interface ManageLocationContentProps {
 }
 
 export default function ManageLocationContent({
-  open, onClose, location, kind = 'post', title = 'News', noun = 'post', hrefFor, source,
+  open, onClose, location, kind = 'post', title = 'News', noun = 'post', hrefFor, embedded = false, source,
 }: ManageLocationContentProps) {
   // undefined = loading
   const [items,    setItems]    = useState<LocationContentItem[] | undefined>(undefined);
@@ -126,24 +135,14 @@ export default function ManageLocationContent({
     }
   }
 
-  return (
-    <>
-      <Modal open={open && editing === undefined} onClose={onClose} className="max-w-2xl">
-        <div className="p-5 flex flex-col gap-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex flex-col gap-1 min-w-0">
-              <h1 className="font-heading text-white text-[19.8px] leading-7 tracking-[-0.5px]">{title}</h1>
-              <p className="font-body text-base text-gray-300 leading-6">
-                {isPage
-                  ? `Pages linked from ${location.name}’s profile, in this order. Drafts are only visible here.`
-                  : `What ${location.name} has written for its page. Drafts are only visible here.`}
-              </p>
-            </div>
-            <Button size="sm" leftIcon={<AddCircle className="w-4 h-4" />} onClick={() => setEditing(null)} className="shrink-0">
-              New {noun}
-            </Button>
-          </div>
+  const newButton = (
+    <Button size="sm" leftIcon={<AddCircle className="w-4 h-4" />} onClick={() => setEditing(null)} className="shrink-0">
+      New {noun}
+    </Button>
+  );
 
+  const list = (
+    <>
           {error && <p className="font-body text-sm text-red-400">{error}</p>}
 
           {items === undefined ? (
@@ -151,7 +150,7 @@ export default function ManageLocationContent({
           ) : items.length === 0 ? (
             <p className="font-body text-sm text-gray-400 bg-gray-900 border border-gray-700 rounded-lg px-4 py-6 text-center">
               {isPage
-                ? 'Nothing yet. Write your first page and it will be linked from your profile once it’s published.'
+                ? 'Nothing yet. Write your first page and it will be linked from your profile once it’s public.'
                 : `Nothing yet. Write your first ${noun} and it will appear on your page once it’s published.`}
             </p>
           ) : (
@@ -162,9 +161,11 @@ export default function ManageLocationContent({
                     <div className="flex flex-col flex-1 min-w-0 gap-0.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-heading text-base text-white leading-6 break-words">{item.title}</span>
-                        {item.published
-                          ? <Badge color="success">Published</Badge>
-                          : <Badge variant="outline" color="gray">Draft</Badge>}
+                        {contentStatus(item) === 'draft'
+                          ? <Badge variant="outline" color="gray">Draft</Badge>
+                          : contentStatus(item) === 'hidden'
+                            ? <Badge variant="outline" color="warning">Hidden</Badge>
+                            : <Badge color="success">{isPage ? 'Public' : 'Published'}</Badge>}
                       </div>
                       {!isPage && item.published_at && (
                         <span className="font-body text-xs text-gray-400">{formatContentDate(item.published_at)}</span>
@@ -211,9 +212,35 @@ export default function ManageLocationContent({
             </ul>
           )}
 
-          <Button variant="outline" color="secondary" onClick={onClose}>Done</Button>
+    </>
+  );
+
+  return (
+    <>
+      {embedded ? (
+        <div className="flex flex-col gap-3">
+          <div className="flex justify-end">{newButton}</div>
+          {list}
         </div>
-      </Modal>
+      ) : (
+        <Modal open={open && editing === undefined} onClose={onClose} className="max-w-2xl">
+          <div className="p-5 flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-col gap-1 min-w-0">
+              <h1 className="font-heading text-white text-[19.8px] leading-7 tracking-[-0.5px]">{title}</h1>
+              <p className="font-body text-base text-gray-300 leading-6">
+                {isPage
+                  ? `${location.name}’s pages. Public ones are linked from its profile, in this order. Hidden ones can be read by anyone with the link. Drafts are only visible here.`
+                  : `What ${location.name} has written for its page. Drafts are only visible here.`}
+              </p>
+            </div>
+              {newButton}
+            </div>
+            {list}
+            <Button variant="outline" color="secondary" onClick={onClose}>Done</Button>
+          </div>
+        </Modal>
+      )}
 
       <LocationContentEditor
         open={open && editing !== undefined}

@@ -8,15 +8,20 @@
  *
  * Stores and clubs share every section; labels follow `kind`.
  *
- *   cover    — a banner across the page, at most 400px tall
- *   header   — logo, name, tagline, @slug, kind, address
+ *   cover    — a banner across the full width of whatever holds the view,
+ *              up to COVER_HEIGHT tall, cropped from its middle to fit
+ *   header   — a card overlapping the cover: logo (drawn as uploaded, so a
+ *              transparent one sits straight on the card), name, tagline,
+ *              @slug, kind, address
  *              (venues; opens in Google Maps), links
  *   actions  — Book a table (a venue with opening hours), else the first link
- *              as the main button; Manage (its admins)
+ *              as the main button. Managing the profile is in the page's
+ *              header (ProfilePage), not here.
  *   sections — About · News · Happening Now · Upcoming Events · Opening Hours (venue)
- *              / Club Nights (club) · Store/Club Stats · Past Events · House
- *              Rules (venue) / Code of Conduct (club) · Where We Play (club) /
- *              Clubs That Play Here (venue). Each is hidden when it has nothing
+ *              / Club Nights (club) · Store/Club Stats · Past Events · Where We
+ *              Play (club: exactly its Venues tab) / Clubs That Play Here (venue).
+ *              House Rules / Code of Conduct are no longer shown: a club writes
+ *              them as a page. Each is hidden when it has nothing
  *              to say, except a venue's Opening Hours.
  *
  * Events come from BattlePack. One can be held AT a store and run BY a club,
@@ -35,27 +40,32 @@
  *
  * An event that has started and not finished is Happening Now rather than
  * Upcoming — an eight-week painting challenge shouldn't read as "coming up"
- * for eight weeks. The split is made here, on the viewer's own date.
+ * for eight weeks. The split is made here, on the viewer's own date. What is
+ * on now gets the visual tile the battle grid uses (EventTile): the event's
+ * banner on top, its game's icon and the same lines of text underneath.
+ *
+ * The view lays out its own column: the cover spans its container and
+ * everything else sits in a 640px column beneath, so give it the full width.
  *
  * Past Events shows the newest few. "Show all" loads the whole archive through
  * `loadPastEvents` (the profile itself only carries the latest 20), then
  * groups it by year and offers filters by game, year and style.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Button from './Button';
 import Badge from './Badge';
 import Select from './Select';
 import MarkdownBody from './MarkdownBody';
+import LocationProfileNav, { LocationLogo } from './LocationProfileNav';
 import MapPin from '../icons/MapPin';
 import Trophy from '../icons/Trophy';
 import Calendar from '../icons/Calendar';
-import Settings from '../icons/Settings';
 import ExternalLink from '../icons/ExternalLink';
-import UsersGroupRounded from '../icons/UsersGroupRounded';
 import { GAME_ICONS } from '../lib/gameArt';
 import { EVENT_STYLES, eventStyleLabel } from '../lib/eventStyles';
 import { excerptOf, formatContentDate, type LocationContentSummary } from '../lib/locationContent';
+import { packBannerUrl } from '../lib/packBanner';
 
 export type LocationProfileKind = 'venue' | 'club';
 
@@ -69,6 +79,10 @@ export interface LocationProfileEvent {
   format?: string | null;
   /** battlepacks.event_style — see lib/eventStyles. Null when the organiser didn't say. */
   event_style?: string | null;
+  /** battlepacks.banner_path — a key in the pack-banners bucket (or an address). */
+  banner_path?: string | null;
+  /** Width ÷ height of the banner. */
+  banner_aspect?: number | null;
   /** Hosted by this club but held somewhere else. Superseded by `venue`. */
   hosted: boolean;
   game: { name: string; slug: string | null } | null;
@@ -182,8 +196,6 @@ export interface LocationProfileViewProps {
    * Hours row. Pass it only for a signed-in viewer; omit and the rows have none.
    */
   onBookDate?: (date: string) => void;
-  /** Manage this location. Shown only to its own staff, and only when given. */
-  onManage?: () => void;
   /**
    * The location's published news, newest first, with the total so the
    * section can offer the rest. Omit (or pass none) and there is no News.
@@ -195,6 +207,8 @@ export interface LocationProfileViewProps {
   newsHref?: string;
   /** The location's published pages, in its admin's order. */
   pages?: LocationContentSummary[] | null;
+  /** The profile's own address, for the navigation's Home. Left out, there is no navigation. */
+  homeHref?: string;
   /** Where a page is read. Needed for the page links to show. */
   pageHref?: (slug: string) => string;
   /**
@@ -214,24 +228,26 @@ const PAST_PREVIEW = 5;
 /** How many past events get_location_profile returns; that many means there may be more. */
 const PAST_PAGE = 20;
 
-/** The cover banner is never taller than this, at any width. */
+/** The cover is never taller than this on the page, at any width. */
+export const COVER_HEIGHT = 512;
+/**
+ * The widest a profile page gets. Generous: it is there so the cover stops at
+ * roughly 3:1 instead of stretching across an ultrawide monitor, where a
+ * 512px-tall strip of a 5000px-wide image shows almost none of the picture.
+ * The `min-[1600px]` variant on the cover has to match this number.
+ */
+export const PAGE_MAX_WIDTH = 1600;
+/** The tallest shape the editor lets a cover be cropped to: 640 × this. */
 export const COVER_MAX_HEIGHT = 400;
 /**
- * The tallest shape a cover may be (width ÷ height): COVER_MAX_HEIGHT at the
- * page's 640px content width. The editor crops uploads to it.
+ * The tallest shape a cover may be (width ÷ height). The editor crops uploads
+ * to it; the page then fills its banner from the middle of that image.
  */
 export const COVER_MIN_ASPECT = 640 / COVER_MAX_HEIGHT;
 
 /** About is a short introduction, not a history: at most this many words. */
 export const ABOUT_MAX_WORDS = 200;
 
-/**
- * House Rules / Code of Conduct: room for a real one (a club's full code runs
- * to a couple of thousand words). The database's backstop is 25,000 characters.
- */
-export const RULES_MAX_WORDS = 3000;
-/** Rules longer than this start collapsed on the page, behind "Show more". */
-const RULES_PREVIEW_WORDS = 120;
 
 /**
  * Words as update_location_profile counts them (public.word_count): runs of
@@ -303,23 +319,6 @@ function shortUrl(url: string): string {
   return url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
 }
 
-function Logo({ icon, kind, size = 160, className = '' }: { icon: string | null; kind: LocationProfileKind; size?: number; className?: string }) {
-  return (
-    <div
-      className={`rounded-lg overflow-hidden bg-neutral-700 flex items-center justify-center shrink-0 ${className}`}
-      style={{ width: size, height: size }}
-    >
-      {icon?.startsWith('http')
-        ? <img src={icon} alt="" className="w-full h-full object-cover" />
-        : icon
-          ? <span className="leading-none" style={{ fontSize: size * 0.45 }}>{icon}</span>
-          : kind === 'club'
-            ? <UsersGroupRounded className="w-[35%] h-[35%] text-neutral-400" />
-            : <MapPin className="w-[35%] h-[35%] text-neutral-400" />}
-    </div>
-  );
-}
-
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
@@ -373,14 +372,77 @@ export function LocationPostCard({ post, href }: { post: LocationContentSummary;
   );
 }
 
-/** An event, naming whichever of venue and host this page isn't. */
-function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href: string; past?: boolean }) {
-  const icon = e.game?.slug ? GAME_ICONS[e.game.slug] : undefined;
+/** What an event's row and tile both say: name, game · format · where, dates, style. */
+function EventText({ event: e, small }: { event: LocationProfileEvent; small?: boolean }) {
   const where = e.host ? `Run by ${e.host.name}` : e.venue ? `at ${e.venue.name}` : e.hosted ? 'Hosted elsewhere' : null;
   const type = eventStyleLabel(e.event_style);
   // A game-agnostic pack has no game on purpose, and 'Other' is the catch-all
   // people pick when theirs isn't listed: say nothing rather than "No game" or "Other".
   const facts = [e.game?.slug === 'other' ? null : e.game?.name, e.format?.trim(), where].filter(Boolean).join(' · ');
+  return (
+    <div className="flex flex-col flex-1 min-w-0">
+      <span className={`font-heading text-white leading-6 line-clamp-2 ${small ? 'text-base' : 'text-lg'}`}>{e.name}</span>
+      {facts && (
+        <span className="font-body text-sm font-bold text-neutral-300 leading-5 opacity-50 truncate">{facts}</span>
+      )}
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
+        <span className="font-body text-sm text-neutral-50 leading-5">
+          {formatEventDates(e.starts_on, e.ends_on)}
+        </span>
+        {type && <Badge variant="outline" color="primary">{type}</Badge>}
+      </span>
+    </div>
+  );
+}
+
+/** The widest and tallest a tile's picture may be (width ÷ height). */
+const TILE_ASPECT_MIN = 16 / 9;
+const TILE_ASPECT_MAX = 3;
+
+/**
+ * An event as a picture-led tile, after the battle grid's card (BattleGridItem):
+ * the event's banner on top, then its game's icon beside the text. With no
+ * banner the top is the game's icon over a blur of itself, or a trophy.
+ */
+function EventTile({ event: e, href }: { event: LocationProfileEvent; href: string }) {
+  const icon = e.game?.slug ? GAME_ICONS[e.game.slug] : undefined;
+  const banner = packBannerUrl(e.banner_path);
+  const aspect = banner
+    ? Math.min(Math.max(e.banner_aspect ?? TILE_ASPECT_MIN, TILE_ASPECT_MIN), TILE_ASPECT_MAX)
+    : TILE_ASPECT_MAX;
+  return (
+    <a href={href} className={`${PANEL} hover:border-neutral-500 flex flex-col overflow-hidden`}>
+      <div
+        className="relative w-full shrink-0 overflow-hidden bg-neutral-900 flex items-center justify-center"
+        style={{ aspectRatio: String(aspect) }}
+      >
+        {banner ? (
+          <img src={banner} alt="" className="absolute inset-0 w-full h-full object-cover" />
+        ) : icon ? (
+          <>
+            <img src={icon} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-2xl scale-125 opacity-40" />
+            <img src={icon} alt="" className="relative w-24 h-24 rounded-lg object-cover shadow-lg" />
+          </>
+        ) : (
+          <Trophy className="w-12 h-12 text-neutral-600" />
+        )}
+      </div>
+      <div className="flex gap-3 items-center p-3">
+        {icon && (
+          <div className="w-16 h-16 rounded overflow-hidden shrink-0 bg-neutral-700">
+            <img src={icon} alt="" className="w-full h-full object-cover" />
+          </div>
+        )}
+        <EventText event={e} />
+        <ExternalLink className="w-4 h-4 text-neutral-500 shrink-0" />
+      </div>
+    </a>
+  );
+}
+
+/** An event, naming whichever of venue and host this page isn't. */
+function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href: string; past?: boolean }) {
+  const icon = e.game?.slug ? GAME_ICONS[e.game.slug] : undefined;
   return (
     <a
       href={href}
@@ -391,18 +453,7 @@ function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href:
           ? <img src={icon} alt="" className="w-full h-full object-cover" />
           : <Trophy className="w-7 h-7 text-neutral-500" />}
       </div>
-      <div className="flex flex-col flex-1 min-w-0">
-        <span className={`font-heading text-white leading-6 line-clamp-2 ${past ? 'text-base' : 'text-lg'}`}>{e.name}</span>
-        {facts && (
-          <span className="font-body text-sm font-bold text-neutral-300 leading-5 opacity-50 truncate">{facts}</span>
-        )}
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
-          <span className="font-body text-sm text-neutral-50 leading-5">
-            {formatEventDates(e.starts_on, e.ends_on)}
-          </span>
-          {type && <Badge variant="outline" color="primary">{type}</Badge>}
-        </span>
-      </div>
+      <EventText event={e} small={past} />
       <ExternalLink className="w-4 h-4 text-neutral-500 shrink-0" />
     </a>
   );
@@ -412,7 +463,7 @@ function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href:
 function PlaceRow({ place, kind, href }: { place: LocationProfilePlace; kind: LocationProfileKind; href?: string }) {
   const body = (
     <>
-      <Logo icon={place.icon} kind={kind} size={40} className="rounded-md" />
+      <LocationLogo icon={place.icon} kind={kind} size={40} className="rounded-md" />
       <div className="flex flex-col flex-1 min-w-0">
         <span className="font-heading text-base text-white leading-6 truncate">{place.name}</span>
         {place.address && <span className="font-body text-xs text-neutral-400 leading-4 truncate">{place.address}</span>}
@@ -430,13 +481,15 @@ function PlaceRow({ place, kind, href }: { place: LocationProfilePlace; kind: Lo
   );
 }
 
-export default function LocationProfileView({ profile, eventHref, placeHref, onBook, onBookDate, onManage, loadPastEvents, posts, postHref, newsHref, pages, pageHref }: LocationProfileViewProps) {
+export default function LocationProfileView({ profile, eventHref, placeHref, onBook, onBookDate, loadPastEvents, posts, postHref, newsHref, pages, pageHref, homeHref }: LocationProfileViewProps) {
+  // The name in the profile card: once it scrolls under the navigation, the
+  // navigation's own identity bar opens in its place.
+  const nameRef = useRef<HTMLHeadingElement>(null);
   const { location: loc, viewer, events } = profile;
   const [showAllPast, setShowAllPast] = useState(false);
   // undefined = not asked for yet; the full archive once "Show all" has loaded it.
   const [archive, setArchive] = useState<LocationProfileEvent[] | undefined>(undefined);
   const [archiveLoading, setArchiveLoading] = useState(false);
-  const [rulesOpen, setRulesOpen] = useState(false);
   const [pastGame, setPastGame] = useState('');
   const [pastYear, setPastYear] = useState('');
   const [pastStyle, setPastStyle] = useState('');
@@ -508,33 +561,60 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
     setShowAllPast(true);
   };
   const hasCover = !!content?.cover_url;
+  const hasActions = canBook || !!leadLink;
+  /** The profile's main actions: stacked in the card, side by side in the navigation's bar. */
+  const actions = (stacked: boolean) => {
+    const width = stacked ? 'w-full justify-center' : '';
+    return (
+      <>
+        {canBook && (
+          <Button color="primary" leftIcon={<Calendar className="w-4 h-4" />} className={width} onClick={onBook}>
+            Book a table
+          </Button>
+        )}
+        {leadLink && (
+          <Button href={leadLink.url} external color="primary" rightIcon={<ExternalLink className="w-4 h-4" />} className={width}>
+            {leadLink.label || shortUrl(leadLink.url)}
+          </Button>
+        )}
+      </>
+    );
+  };
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col">
-      {/* The cover is a banner across the page, wider than the card, and never
-          taller than COVER_MAX_HEIGHT. The editor crops to COVER_MIN_ASPECT, the
-          shape that height gives at the page's full width, so what an admin
-          crops is what shows. */}
+    <>
+    {homeHref && pageHref && (
+      <LocationProfileNav
+        location={loc}
+        tagline={content?.tagline}
+        pages={pages ?? []}
+        active="home"
+        homeHref={homeHref}
+        pageHref={pageHref}
+        anchor={nameRef}
+        actions={hasActions ? actions(false) : undefined}
+      />
+    )}
+    <div className="flex flex-col w-full mx-auto" style={{ maxWidth: PAGE_MAX_WIDTH }}>
+      {/* The cover runs edge to edge of the page, up to PAGE_MAX_WIDTH, and is
+          never taller than COVER_HEIGHT; narrower than that it keeps a
+          banner's shape. It is filled from the middle of the image, so how
+          much of the sides shows depends on the screen. Past the page's width
+          it stops growing and its bottom corners round off, so on an
+          ultrawide screen it reads as a banner rather than a letterbox slit. */}
       {hasCover && (
-        <div
-          className="w-full rounded-xl overflow-hidden bg-neutral-800"
-          style={{ aspectRatio: String(Math.max(content!.cover_aspect ?? COVER_MIN_ASPECT, COVER_MIN_ASPECT)), maxHeight: COVER_MAX_HEIGHT }}
-        >
+        <div className="w-full overflow-hidden bg-neutral-800 min-[1600px]:rounded-b-xl" style={{ height: `clamp(180px, 48vw, ${COVER_HEIGHT}px)` }}>
           <img src={content!.cover_url!} alt="" className="w-full h-full object-cover" />
         </div>
       )}
-      <article
-        className={`relative max-w-md mx-auto bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl overflow-hidden ${
-          // On a phone the card is as wide as the banner: inset it a little and
-          // overlap less, so the banner still reads as a banner.
-          hasCover ? 'w-[calc(100%-1.5rem)] -mt-8 sm:w-full sm:-mt-16' : 'w-full'}`}
-      >
+      {/* Everything else: one 640px column, its first card overlapping the cover. */}
+      <div className={`relative w-full max-w-2xl mx-auto px-4 pb-8 flex flex-col gap-8 ${hasCover ? '-mt-10 sm:-mt-20' : 'pt-8'}`}>
+      <article className="w-full bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl overflow-hidden">
         <div className="p-6 gap-4 flex flex-col items-center">
-          <Logo icon={loc.icon} kind={loc.kind} size={hasCover ? 128 : 160} />
+          <LocationLogo icon={loc.icon} kind={loc.kind} size={128} />
 
           <div className="flex flex-col w-full items-center gap-1">
-            <h1 className="font-heading text-white text-4xl leading-10 text-center break-words [text-shadow:0px_0px_4px_rgba(255,255,255,0.1)]">
+            <h1 ref={nameRef} className="font-heading text-white text-4xl leading-[44px] text-center break-words [text-shadow:0px_0px_4px_rgba(255,255,255,0.1)]">
               {loc.name}
             </h1>
             {content?.tagline && (
@@ -579,48 +659,15 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
             </div>
           )}
 
-          {(canBook || leadLink || (viewer.can_manage && onManage)) && (
-            <div className="flex flex-col gap-2 w-full pt-1">
-              {canBook && (
-                <Button color="primary" leftIcon={<Calendar className="w-4 h-4" />} className="w-full justify-center" onClick={onBook}>
-                  Book a table
-                </Button>
-              )}
-              {leadLink && (
-                <Button
-                  href={leadLink.url}
-                  external
-                  color="primary"
-                  rightIcon={<ExternalLink className="w-4 h-4" />}
-                  className="w-full justify-center"
-                >
-                  {leadLink.label || shortUrl(leadLink.url)}
-                </Button>
-              )}
-              {viewer.can_manage && onManage && (
-                <Button variant="outline" color="secondary" leftIcon={<Settings className="w-4 h-4" />} className="w-full justify-center" onClick={onManage}>
-                  Manage {KIND_LABEL[loc.kind].toLowerCase()}
-                </Button>
-              )}
-            </div>
+          {hasActions && (
+            <div className="flex flex-col gap-2 w-full max-w-[300px]">{actions(true)}</div>
           )}
         </div>
       </article>
-      </div>
-
-      {pageHref && pages && pages.length > 0 && (
-        <nav aria-label="Pages" className="flex flex-wrap gap-2 -mt-3">
-          {pages.map(p => (
-            <Button key={p.id} size="sm" variant="outline" color="secondary" href={pageHref(p.slug)}>{p.title}</Button>
-          ))}
-        </nav>
-      )}
 
       {content?.about && (
         <Section title="About">
-          <div className={`${PANEL} p-[13px]`}>
-            <MarkdownBody className="text-sm leading-6 text-neutral-200">{content.about}</MarkdownBody>
-          </div>
+          <MarkdownBody className="text-sm leading-5 text-neutral-200">{content.about}</MarkdownBody>
         </Section>
       )}
 
@@ -639,8 +686,9 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
 
       {runningEvents.length > 0 && (
         <Section title="Happening Now">
-          <div className="flex flex-col gap-1.5">
-            {runningEvents.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} />)}
+          {/* One event gets the column's width; several sit two abreast. */}
+          <div className={`grid gap-1.5 ${runningEvents.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+            {runningEvents.map(e => <EventTile key={e.id} event={e} href={eventHref(e.slug)} />)}
           </div>
         </Section>
       )}
@@ -799,44 +847,6 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
         </Section>
       )}
 
-      {(content?.rules || content?.rules_url) && (
-        <Section title={isClub ? 'Code of Conduct' : 'House Rules'}>
-          <div className={`${PANEL} p-[13px] flex flex-col gap-3`}>
-            {content.rules && (
-              countWords(content.rules) > RULES_PREVIEW_WORDS ? (
-                <>
-                  {/* A full code of conduct would bury everything under it. Collapsed,
-                      it fades out; the whole text is still in the page for anyone
-                      searching it. */}
-                  <div className={rulesOpen ? '' : 'relative max-h-48 overflow-hidden'}>
-                    <MarkdownBody className="text-sm leading-6 text-neutral-200">{content.rules}</MarkdownBody>
-                    {!rulesOpen && (
-                      <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-neutral-800 to-transparent pointer-events-none" />
-                    )}
-                  </div>
-                  <Button size="xs" variant="outline" color="secondary" className="self-start" onClick={() => setRulesOpen(v => !v)}>
-                    {rulesOpen ? 'Show less' : 'Show more'}
-                  </Button>
-                </>
-              ) : (
-                <MarkdownBody className="text-sm leading-6 text-neutral-200">{content.rules}</MarkdownBody>
-              )
-            )}
-            {content.rules_url && (
-              <a
-                href={content.rules_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 font-body text-sm text-primary-400 hover:text-primary-300 self-start"
-              >
-                Read the full {isClub ? 'Code of Conduct' : 'house rules'}
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
-          </div>
-        </Section>
-      )}
-
       {places.length > 0 && (
         <Section title={isClub ? 'Where We Play' : 'Clubs That Play Here'}>
           <ul className={`${PANEL} divide-y divide-neutral-700/70 overflow-hidden`}>
@@ -851,6 +861,8 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
           </ul>
         </Section>
       )}
+      </div>
     </div>
+    </>
   );
 }

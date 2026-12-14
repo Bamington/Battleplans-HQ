@@ -162,6 +162,9 @@ export async function profileOgHandler(req: Request, site: string): Promise<Resp
   const postSlug = (url.searchParams.get('post') ?? '').trim();
   const isNews = url.searchParams.has('news');
   const pageSlug = (url.searchParams.get('page') ?? '').trim();
+  // "/mini-myths", the address without its "@": only a store or club answers
+  // to that, exactly as in the app (useBareLocation). Never a player.
+  const bare = url.searchParams.has('bare');
 
   // The page itself, as the build wrote it. A real file, so this can't loop.
   const shell = await (await fetch(`${origin}/index.html`)).text();
@@ -205,7 +208,7 @@ export async function profileOgHandler(req: Request, site: string): Promise<Resp
     // Both at once, as the page does. A player would win, though the database
     // keeps the two namespaces from ever overlapping.
     const [player, place] = await Promise.all([
-      rpc(supabaseUrl, anonKey, 'get_public_profile', handle),
+      bare ? Promise.resolve(null) : rpc(supabaseUrl, anonKey, 'get_public_profile', handle),
       rpc(supabaseUrl, anonKey, 'get_location_profile', handle),
     ]) as [{ handle: string; avatar_path: string | null } | null, LocationPayload | null];
 

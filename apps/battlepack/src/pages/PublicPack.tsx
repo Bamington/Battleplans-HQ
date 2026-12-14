@@ -22,7 +22,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
   AppFooter, Bookmark, BookmarkBold, Button, ButtonPair, Callout, GAME_BANNERS, GAME_ICONS, Input, Modal, Notebook,
   SearchSelect, Select, Tabs, eventStyleLabel, supabase,
@@ -42,7 +42,7 @@ import {
 import { packCalendarEvents } from '../lib/calendar';
 import type { Choice, Match, MyParticipation, Opponent, PublicPack as PublicPackData, Score } from '../lib/packs';
 import { impliedOutcome } from '../lib/pairings';
-import { friendlyError } from '@battleplans/ui';
+import { friendlyError, useBareLocation } from '@battleplans/ui';
 
 
 /** What an unresolvable slug says, by why it did not resolve. */
@@ -65,6 +65,8 @@ export default function PublicPack() {
   const { slug = '' } = useParams();
   const navigate = useNavigate();
   const [data, setData] = useState<PublicPackData | null>(null);
+  // Asked only when no event answers to this address. See the redirect below.
+  const club = useBareLocation(data?.state === 'unknown' ? slug : null);
 
   useEffect(() => {
     let stale = false;
@@ -400,6 +402,14 @@ export default function PublicPack() {
   // Deliberately blank rather than a spinner. The lookup is one round trip and
   // a spinner that shows for 200ms is a flash, not information.
   if (!data) return <div className="min-h-dvh bg-gray-950" />;
+
+  // No event has ever had this address, but a store or club may: "/mini-myths"
+  // is "/@mini-myths" without the "@". An event's slug always wins — this is
+  // asked only once the word has turned out not to be one.
+  if (data.state === 'unknown') {
+    if (club === undefined) return <div className="min-h-dvh bg-gray-950" />;
+    if (club) return <Navigate to={`/@${club}`} replace />;
+  }
 
   if (data.state !== 'published' || !data.pack) {
     const copy = MISSING_COPY[data.state] ?? MISSING_COPY.unknown;
@@ -767,7 +777,7 @@ export default function PublicPack() {
         <div key={c.key} className={group.length > 1 ? 'flex-1 min-w-0' : ''}>
           <DocumentSection categoryKey={c.key} title={c.documentLabel ?? c.label}>
             {categoryBody({
-              category: c, pack, rows, segments, schedule, teams: data.teams,
+              category: c, pack, rows, segments, schedule, teams: data.teams, pages: data.pages,
               /* The Registration section gets the same button Key Info has,
                  so a reader who came to that section finds the door there. */
               going: data.going, waiting: data.waiting, signup: goingRow || closedRow || undefined,
