@@ -77,6 +77,7 @@ import { ProfileSectionsView, type ProfileSectionsData } from '../bench/ProfileS
 import LocationProfileView, { type LocationProfile, type LocationProfileSlot } from '../components/LocationProfileView';
 import ManageLocationContent from '../components/ManageLocationContent';
 import LocationNewsPage from '../components/LocationNewsPage';
+import type { LocationPayments } from '../lib/payments';
 import LocationProfileNav from '../components/LocationProfileNav';
 import EditLocationProfileModal from '../components/EditLocationProfileModal';
 import { CONTENT_FILE_ACCEPT, locationFileProblem, type LocationContentItem } from '../lib/locationContent';
@@ -1641,6 +1642,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
   // The News manager demo: an in-memory list, so New / Edit / Delete all work.
   const [newsOpen, setNewsOpen] = useState(false);
   const [profileEdit, setProfileEdit] = useState<'venue' | 'club' | null>(null);
+  const [profilePayments, setProfilePayments] = useState<LocationPayments | undefined>(undefined);
   const [demoPosts, setDemoPosts] = useState<LocationContentItem[]>(DEMO_POSTS);
   const [pagesOpen, setPagesOpen] = useState(false);
   const [demoPages, setDemoPages] = useState<LocationContentItem[]>(DEMO_PAGES);
@@ -2582,20 +2584,34 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
 
       {/* ════════════════════════════════════════════════════════════════
           EDIT LOCATION PROFILE
-          "Edit Store Profile" / "Edit Club Profile" in BattlePlan's user menu, and
+          "Edit Store Profile" / "Edit Club Profile" in every app's user menu, and
           "Manage club" / "Manage store" in a profile's header in every app.
       ════════════════════════════════════════════════════════════════ */}
       <GallerySection id="nav-location-profile-editor" title="Edit Location Profile">
         <div className="w-full max-w-2xl flex flex-col gap-2">
-          <div className="flex gap-2">
-            <Button onClick={() => setProfileEdit('venue')}>Open as a Store</Button>
-            <Button variant="outline" onClick={() => setProfileEdit('club')}>Open as a Club</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => { setProfilePayments(undefined); setProfileEdit('venue'); }}>Open as a Store</Button>
+            <Button variant="outline" onClick={() => { setProfilePayments(undefined); setProfileEdit('club'); }}>Open as a Club</Button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {([
+              ['Payments: not connected', { connected: false, ready: false, currency: null }],
+              ['Payments: not finished',  { connected: true,  ready: false, currency: 'aud' }],
+              ['Payments: connected',     { connected: true,  ready: true,  currency: 'aud' }],
+            ] as [string, LocationPayments][]).map(([label, state]) => (
+              <Button key={label} size="sm" variant="outline" color="secondary"
+                onClick={() => { setProfilePayments(state); setProfileEdit('club'); }}>
+                {label}
+              </Button>
+            ))}
           </div>
           <GalleryNote>
-            Opened from BattlePlan's user menu by a venue or club admin while that
+            Opened from any app's user menu by a venue or club admin while that
             location is picked in the Viewing selector (staff only get View), and from
             "Manage club" in the header of the profile and its pages. Tabs: Basics,
-            Info, Pages (ManageLocationContent embedded) and, for a club, Venues. The store demo has
+            Info, Pages (ManageLocationContent embedded) and, for a club, Venues. A location allowed to take payments
+            (Allow Stripe Payments in Manage Locations) also gets Payments, in the three states
+            above; with five tabs a phone shows a dropdown. The store demo has
             an emoji icon, which reads as no logo (initials), and the club demo has
             none. Saving goes through <code>update_location_profile</code> and the
             logo to <code>location-icons/&lt;location id&gt;/</code>, so it fails
@@ -2605,6 +2621,7 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           <EditLocationProfileModal
             open={profileEdit !== null}
             onClose={() => setProfileEdit(null)}
+            demoPayments={profilePayments}
             location={profileEdit === 'club'
               ? { id: 'loc-2', name: 'Fitzroy Wargamers', icon: null, slug: 'fitzroy-wargamers', kind: 'club' }
               : { id: 'loc-1', name: 'Battleground North', icon: '🎲', slug: 'battleground-north', kind: 'venue' }}

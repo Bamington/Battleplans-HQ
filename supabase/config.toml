@@ -438,6 +438,24 @@ verify_jwt = false
 [functions.auth-handoff]
 verify_jwt = false
 
+# The payments functions. The first three are called by a browser and check the
+# caller themselves, for the same preflight reason as auth-handoff. The webhook's
+# gate is Stripe's signature, and the sweep's is the shared secret.
+[functions.payments-connect]
+verify_jwt = false
+
+[functions.payments-checkout]
+verify_jwt = false
+
+[functions.payments-refund]
+verify_jwt = false
+
+[functions.payments-webhook]
+verify_jwt = false
+
+[functions.payments-sweep]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

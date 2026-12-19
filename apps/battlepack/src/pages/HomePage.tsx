@@ -24,7 +24,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AppFooter, Button, ButtonPair, Dropdown, DropdownItem, Input, Modal, NewsColumn, ScrollColumn,
-  Select, StoreSelector, useAdminLocations,
+  Select, StoreSelector, useViewingLocation,
   supabase, AddCircle, Bookmark, GAME_ICONS, Magnifer, MenuDots, Shield, TrashBinMinimalistic,
   COLUMN_ROW, ColumnTabBar,
 } from '@battleplans/ui';
@@ -65,21 +65,14 @@ const MANAGES: PackRelation[] = ['organising', 'admin'];
 /** Today as yyyy-mm-dd, to compare against the date columns without parsing. */
 const today = () => new Date().toISOString().slice(0, 10);
 
-/**
- * Which store the home screen is pointed at, kept across reloads.
- *
- * As BattlePlan's useSelectedVenue: '' means Your Profile, a real choice
- * worth keeping; null means nothing has ever been chosen, which is what lets
- * a first visit open on the first store rather than on the personal view.
- */
-const STORE_KEY = 'battlepack:selected-venue';
-
 export default function HomePage() {
   const navigate = useNavigate();
 
   const [packs,   setPacks]   = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState<string | null>(null);
+  /** Why a delete was refused. Said in its own dialog: `error` is only read when the list is empty. */
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [filter,  setFilter]  = useState<Filter>('upcoming');
   const [search,  setSearch]  = useState('');
   const [creating, setCreating] = useState(false);
@@ -104,6 +97,7 @@ export default function HomePage() {
   const [deleteAudience, setDeleteAudience] = useState(0);
   useEffect(() => {
     setDeleteAudience(0);
+    setDeleteError(null);
     if (!pendingDelete) return;
     let cancelled = false;
     calendarAudienceSize(pendingDelete.id).then(n => { if (!cancelled) setDeleteAudience(n); });
@@ -117,23 +111,9 @@ export default function HomePage() {
     supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? null));
   }, []);
 
-  const { locations: myStores, loading: storesLoading } = useAdminLocations(userId);
-
-  // The stored choice, and the one this page can honour: a store they no
-  // longer administer falls back to the first without overwriting the choice.
-  const [storedId, setStoredId] = useState<string | null>(() => {
-    try { return localStorage.getItem(STORE_KEY); } catch { return null; }
-  });
-  const selectStore = (id: string) => {
-    setStoredId(id);
-    try { localStorage.setItem(STORE_KEY, id); } catch { /* private mode / quota */ }
-  };
-  const storeId =
-    myStores.length === 0 ? ''
-    : storedId === null ? myStores[0].id
-    : storedId === '' ? ''
-    : myStores.some(s => s.id === storedId) ? storedId
-    : myStores[0].id;
+  const {
+    locations: myStores, loading: storesLoading, selectedId: storeId, selected: store, select: selectStore, refetch: refetchStores,
+  } = useViewingLocation('battlepack', userId);
   const viewingStore = storeId !== '';
 
   // One list per view. Re-read when the view changes rather than holding both:
@@ -162,13 +142,13 @@ export default function HomePage() {
   async function confirmDelete() {
     if (!pendingDelete || deleting) return;
     setDeleting(true);
-    setError(null);
+    setDeleteError(null);
     try {
       await deletePack(pendingDelete.id);
       setPacks(prev => prev.filter(p => p.id !== pendingDelete.id));
       setPendingDelete(null);
     } catch (e) {
-      setError(friendlyError(e, 'Could not delete that pack.'));
+      setDeleteError(friendlyError(e, 'Could not delete that pack.'));
     } finally {
       setDeleting(false);
     }
@@ -246,7 +226,11 @@ export default function HomePage() {
     // this frame was duplicated from, and following it would leave a blue-tinted
     // page behind an untinted column.
     <div className="h-dvh overflow-hidden flex flex-col bg-neutral-950">
-      <AppNavbar fixed={false}>
+      <AppNavbar
+        fixed={false}
+        venue={store && { ...store, role: 'admin' }}
+        onVenueSaved={refetchStores}
+      >
         {/* Shown to everyone attached to a store, even single-store admins,
             because the picker is also how they get back to their own view.
             Somebody with no store has only that view and needs no picker. */}
@@ -409,6 +393,7 @@ export default function HomePage() {
               ahead — their calendar entry stays until they remove it themselves.
             </p>
           )}
+          {deleteError && <p role="alert" className="font-body text-sm text-red-400">{deleteError}</p>}
           <ButtonPair>
             <Button color="danger" onClick={confirmDelete} disabled={deleting}>
               {deleting ? 'Deleting…' : 'Delete'}

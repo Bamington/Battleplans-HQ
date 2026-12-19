@@ -162,6 +162,20 @@ multi-select in Edit User, `admin_set_user_test_apps`); `admin_list_users`
 returns it as `test_apps`. Admin "view as" does not touch it, like the venue
 branches: it is about who you are, not what you are acting as.
 
+## Admin Tools
+
+The same list in every app (`ADMIN_TOOLS` in `packages/ui`'s `AdminToolsPage`).
+
+- **A tool that edits platform data is shared**: a page in
+  `packages/ui/src/pages`, with its route in `adminRoutes()`, which every app
+  mounts once. Add it there and to `ADMIN_TOOLS`, never to one app's `App.tsx`.
+- **A tool built on one app's own code stays in that app** (Card Games, Card
+  Packs, Paint Packs, Box Contents). It is still listed everywhere: give its
+  entry an `app` and the hub takes the admin across.
+- **Two tools never share a name.** BattlePlan's and BattleCards' old Manage
+  Games are now Bookable Games and Card Games.
+- **Allow Stripe Payments** in Manage Locations is `locations.payments_enabled`.
+
 ## Database migrations
 
 One Supabase database sits behind production **and** every preview deploy.
@@ -245,10 +259,12 @@ draft/published switch owned by one location.
   uploads each one still in the text. A file is never overwritten, because its
   address has been shared; removing the link does not delete the file.
 - **Admins reach it through the profile editor** (`EditLocationProfileModal`,
-  `packages/ui`): pages are its Pages tab, news is Manage News in BattlePlan's
+  `packages/ui`): pages are its Pages tab, news is Manage News in the
   user menu. The editor opens from "Manage club / store" in the header of the
   profile and its pages, in every app, and from Edit Store/Club Profile in
-  BattlePlan's user menu. House Rules / Code of Conduct are no longer edited
+  every app's user menu while one is picked in the Viewing selector (the
+  `venue` prop on the shared `Navbar`). Where payments are allowed it also has
+  a Payments tab, where an admin joins the location to its own Stripe account. House Rules / Code of Conduct are no longer edited
   or shown — a club writes them as a page; the columns remain, untouched.
 - **Where We Play is exactly the club's Venues tab** (20261211110000). A
   store's Clubs That Play Here still adds clubs that ran events there.

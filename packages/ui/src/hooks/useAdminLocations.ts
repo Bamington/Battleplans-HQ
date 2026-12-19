@@ -21,6 +21,9 @@ export interface AdminLocation {
   name: string;
   icon: string | null;
   address: string | null;
+  /** The @name of its profile page. */
+  slug: string | null;
+  kind: 'venue' | 'club';
 }
 
 export interface UseAdminLocations {
@@ -29,6 +32,8 @@ export interface UseAdminLocations {
   loading: boolean;
   /** Whether they administer anything at all. False while loading. */
   isStoreAdmin: boolean;
+  /** Read the list again, e.g. after one is renamed. */
+  refetch: () => void;
 }
 
 export function useAdminLocations(userId: string | null): UseAdminLocations {
@@ -37,6 +42,7 @@ export function useAdminLocations(userId: string | null): UseAdminLocations {
   // rather than set asynchronously, so it is never stale within a render: the
   // moment userId changes, loading flips true until that fetch resolves.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,7 +50,7 @@ export function useAdminLocations(userId: string | null): UseAdminLocations {
 
     supabase
       .from('locations')
-      .select('id, name, icon, address')
+      .select('id, name, icon, address, slug, kind')
       .contains('admins', [userId])
       // A space is a borrowed room, not an organisation you administer.
       .neq('kind', 'space')
@@ -56,9 +62,9 @@ export function useAdminLocations(userId: string | null): UseAdminLocations {
       });
 
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, version]);
 
   const loading = !!userId && loadedFor !== userId;
 
-  return { locations, loading, isStoreAdmin: !loading && locations.length > 0 };
+  return { locations, loading, isStoreAdmin: !loading && locations.length > 0, refetch: () => setVersion(v => v + 1) };
 }

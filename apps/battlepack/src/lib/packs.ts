@@ -209,6 +209,15 @@ export interface Pack {
    * (the only mode before 0.26.0). See Scheme and 20261205040000.
    */
   scoring_scheme: Scheme | null;
+  /**
+   * What it costs, and how it is paid. See lib/payments.ts. Optional because a
+   * read older than 20261219100000 does not carry them: absent means free.
+   */
+  payment_mode?: 'free' | 'native' | 'link';
+  entry_price_cents?: number | null;
+  entry_currency?: string | null;
+  /** Where people pay when the organiser uses a page of their own. */
+  payment_url?: string | null;
   owner_id: string;
   status: PackStatus;
   slug: string | null;
@@ -1609,14 +1618,24 @@ export async function setParticipantChoice(packId: string, userId: string, choic
  * A plain delete of your own row — there is nothing to resolve and nothing to
  * check beyond it being yours, which the policy already says. The same call an
  * organiser makes to remove somebody, allowed by the other half of that policy.
+ *
+ * Somebody who paid through us cannot simply be deleted, and a policy refuses
+ * by deleting nothing and reporting success. So nothing deleted is looked into:
+ * a row still there means it was refused.
  */
 export async function leavePack(packId: string, userId: string): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('battlepack_participants')
     .delete()
     .eq('pack_id', packId)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .select('user_id');
   if (error) throw error;
+  if (data && data.length > 0) return;
+
+  const { data: still } = await supabase
+    .from('battlepack_participants').select('user_id').eq('pack_id', packId).eq('user_id', userId).maybeSingle();
+  if (still) throw new Error('That place has been paid for, so it has to be refunded before it can be given up.');
 }
 
 /**
@@ -1881,13 +1900,25 @@ export async function updatePack(id: string, patch: Partial<Pack>): Promise<void
  * remove — not a prefix sweep of the folder. And it is best-effort: a pack that
  * survives its own deletion because an image would not delete is the worse
  * outcome, so a failure here leaves an orphan and carries on.
+ *
+ * The database refuses to delete an event people have paid for, which it can
+ * only say after the banner has gone. So the same question is asked first.
  */
 export async function deletePack(id: string): Promise<void> {
   const { data: pack } = await supabase
     .from('battlepacks')
-    .select('banner_path')
+    .select('banner_path, starts_on, ends_on')
     .eq('id', id)
     .maybeSingle();
+
+  const { data: orders } = await supabase
+    .from('battlepack_orders').select('status')
+    .eq('pack_id', id).eq('source', 'stripe').in('status', ['pending', 'paid']);
+  const lastDay = pack?.ends_on ?? pack?.starts_on ?? null;
+  const over = lastDay != null && lastDay < new Date().toISOString().slice(0, 10);
+  if (orders?.some(o => o.status === 'pending' || !over)) {
+    throw new Error('People have paid for this event. Refund them before deleting it.');
+  }
 
   await deleteBannerObject(pack?.banner_path);
 
@@ -2085,6 +2116,10 @@ export interface PublicPack {
   going?: number;
   /** How many are on the waitlist, when the event has a cap. */
   waiting?: number;
+  /** Places held by people at the checkout right now. They count as taken. */
+  held?: number;
+  /** Whether a paid event can take money at this moment. */
+  payments_ready?: boolean;
   /**
    * The sides, with a headcount each. `members` is filled in only when the
    * organiser has made the teams public. Empty when the event has no teams.

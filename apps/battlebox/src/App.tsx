@@ -1,16 +1,12 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { useAuthDestination, useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
+import { adminRoutes, useAuthDestination, useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
 import { GAME_ICONS } from './components/gameIcons';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
 import CollectionStatsPage from './pages/CollectionStatsPage.tsx';
-import AdminPage from './pages/admin/AdminPage.tsx';
 import ManagePaintPacks from './pages/admin/ManagePaintPacks.tsx';
-import ManageUsers from './pages/admin/ManageUsers.tsx';
-import ReviewGames from './pages/admin/ReviewGames.tsx';
 import PaintPackEditor from './pages/admin/PaintPackEditor.tsx';
 import ManageBoxContents from './pages/admin/ManageBoxContents.tsx';
-import ManageUpdates from './pages/admin/ManageUpdates.tsx';
 import ComponentGallery from './pages/ComponentGallery.tsx';
 import SharedItemPage from './pages/SharedItemPage.tsx';
 
@@ -34,13 +30,11 @@ export function appRoutes() {
     }>
       <Route path="/app" element={<HomePage />} />
       <Route path="/app/stats" element={<CollectionStatsPage />} />
-      <Route path="/app/admin" element={<AdminPage />} />
-      <Route path="/app/admin/users" element={<ManageUsers />} />
-      <Route path="/app/admin/review-games" element={<ReviewGames />} />
+      {/* The hub and every shared tool. */}
+      {adminRoutes(<span className="font-heading text-white text-base tracking-wide">BattleBench</span>)}
       <Route path="/app/admin/paint-packs" element={<ManagePaintPacks />} />
       <Route path="/app/admin/paint-packs/:packId" element={<PaintPackEditor />} />
       <Route path="/app/admin/box-contents" element={<ManageBoxContents />} />
-      <Route path="/app/admin/updates" element={<ManageUpdates />} />
     </Route>
   );
 }
