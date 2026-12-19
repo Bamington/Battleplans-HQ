@@ -141,10 +141,11 @@ pack's.
    your payment" until the order is paid.
 4. `payments-webhook` verifies Stripe's signature, marks the order paid and
    inserts the participant in one transaction, then sends our confirmation
-   email. **The webhook is the only thing that gives a place**; returning to
-   the page proves nothing.
-5. Abandoned: the session expires after 30 minutes (Stripe's minimum) and the
-   place is released. Pressing Cancel releases it at once.
+   email. **Only Stripe's word gives a place**; returning to the page proves
+   nothing. The page may ask us to check with Stripe, so a slow webhook is not
+   something the player has to wait out.
+5. Abandoned: the session expires after 35 minutes (Stripe's minimum is 30) and
+   the place is released. Pressing Cancel releases it at once.
 
 A hold is released when **Stripe says the session is expired**, never by our
 own clock. Otherwise someone could pay a second after we gave the place away.
@@ -205,10 +206,30 @@ Each phase ships on its own.
 
 **Phase 0 — setup.** Chris: create the Stripe platform account, complete the
 Connect profile, put test and live keys in Supabase's secrets. Me: prove
-connect, pay, webhook and refund end to end in test mode. This also settles two
-things the docs left open: whether to use the older Accounts v1 (which the
-Standard page describes) or v2 (whose examples use a preview version), and
-whether a shop that already has Stripe can reuse its details cleanly.
+connect, pay, webhook and refund end to end in test mode. This also settles
+whether a shop that already has Stripe can reuse its details cleanly. Accounts
+v1 is used: it is still supported for new platforms, and v2 gains us nothing.
+
+Code for this is written (`supabase/functions/payments-*`) and tested against a
+stand-in for Stripe, not yet against Stripe itself. To switch on test mode, in
+this order:
+
+1. Chris: create the Stripe platform account and turn on Connect, in test mode.
+2. Chris: in Supabase, under Edge Functions > Secrets, add
+   `STRIPE_TEST_SECRET_KEY`.
+3. Apply `20261219100000_battlepack_payments.sql`.
+4. Deploy `payments-connect`, `payments-checkout`, `payments-webhook`,
+   `payments-refund` and `payments-sweep`.
+5. Chris: in Stripe (test mode), add a webhook endpoint at
+   `https://dezjjuumsrpfioyfhyzg.supabase.co/functions/v1/payments-webhook`
+   that listens to **connected accounts**, for the events listed at the top of
+   `payments-webhook/index.ts`. Add its signing secret to Supabase as
+   `STRIPE_TEST_WEBHOOK_SECRET`.
+6. Apply `20261219110000_battlepack_payments_sweep.sql`. It turns on
+   `pg_cron`, the database's scheduler, for the check on old holds.
+
+Live mode later repeats 1, 2 and 5 with `STRIPE_LIVE_SECRET_KEY` and
+`STRIPE_LIVE_WEBHOOK_SECRET`.
 
 **Phase 1 — take money.** Connect, price, checkout, webhook, order records,
 roster badges, confirmation email, and full refund from the roster. Refunds and

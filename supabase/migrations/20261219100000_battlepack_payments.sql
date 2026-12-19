@@ -118,6 +118,11 @@ create table if not exists public.battlepack_orders (
   created_at          timestamptz not null default now(),
   paid_at             timestamptz,
   refunded_at         timestamptz,
+  -- We hold money we could give no place for. Stays true until a refund is
+  -- recorded, so a crash in between is picked up by the next retry or sweep.
+  needs_refund        boolean not null default false,
+  -- When the confirmation went out, so a repeated event does not send another.
+  emailed_at          timestamptz,
   constraint battlepack_orders_source_check  check (source in ('stripe', 'manual')),
   constraint battlepack_orders_status_check  check (status in ('pending', 'paid', 'refunded', 'expired', 'voided')),
   constraint battlepack_orders_dispute_check check (dispute_status in ('open', 'won', 'lost')),
@@ -134,7 +139,7 @@ create unique index if not exists battlepack_orders_one_live
   on public.battlepack_orders (pack_id, user_id) where status in ('pending', 'paid');
 create index if not exists battlepack_orders_user on public.battlepack_orders (user_id);
 create index if not exists battlepack_orders_pending
-  on public.battlepack_orders (created_at) where status = 'pending';
+  on public.battlepack_orders (created_at) where status = 'pending' or needs_refund;
 
 alter table public.battlepack_orders enable row level security;
 revoke all on public.battlepack_orders from public, anon, authenticated;
@@ -603,6 +608,10 @@ begin
      or (o.checkout_session_id is not null and o.checkout_session_id is distinct from p_session) then
     raise exception 'That payment does not match the order.' using errcode = '22023';
   end if;
+  -- Asked again because the refund never got recorded. Same answer.
+  if o.needs_refund then
+    return 'unseatable';
+  end if;
   if o.status not in ('pending', 'expired') then
     return 'already';
   end if;
@@ -615,7 +624,8 @@ begin
     where x.pack_id = o.pack_id and x.user_id = o.user_id and x.status in ('pending', 'paid')
   ) then
     update public.battlepack_orders x
-    set checkout_session_id = p_session, payment_intent_id = p_intent where x.id = o.id;
+    set checkout_session_id = p_session, payment_intent_id = p_intent, needs_refund = true
+    where x.id = o.id;
     return 'unseatable';
   end if;
 
@@ -624,12 +634,14 @@ begin
   where x.id = o.id;
 
   if p.id is null or not exists (select 1 from auth.users u where u.id = o.user_id) then
+    update public.battlepack_orders x set needs_refund = true where x.id = o.id;
     return 'unseatable';
   end if;
 
   select * into pt from public.battlepack_participants x
   where x.pack_id = p.id and x.user_id = o.user_id for update;
   if pt.dropped_at is not null then
+    update public.battlepack_orders x set needs_refund = true where x.id = o.id;
     return 'unseatable';
   end if;
   if pt.user_id is not null and not pt.waitlisted then
@@ -640,6 +652,7 @@ begin
     select count(*) into going from public.battlepack_participants x
     where x.pack_id = p.id and not x.waitlisted and x.dropped_at is null;
     if going + public.battlepack_held_places(p.id, o.user_id) >= p.player_cap then
+      update public.battlepack_orders x set needs_refund = true where x.id = o.id;
       return 'unseatable';
     end if;
   end if;
@@ -724,6 +737,7 @@ begin
   update public.battlepack_orders x
   set refunded_cents = p_refunded,
       status         = new_status,
+      needs_refund   = x.needs_refund and new_status <> 'refunded',
       refunded_at    = case when p_refunded > 0 then coalesce(x.refunded_at, now()) end
   where x.id = o.id;
   return new_status;
