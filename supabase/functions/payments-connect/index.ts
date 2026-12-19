@@ -18,7 +18,7 @@
  */
 
 import {
-  asService, browserFunction, Refusal, returnSite, rpc, stripeFor, uuid,
+  asService, browserFunction, Refusal, returnApp, rpc, stripeFor, uuid,
 } from '../_shared/payments.ts';
 
 Deno.serve(browserFunction(
@@ -54,8 +54,9 @@ Deno.serve(browserFunction(
     }
     if (body.action !== 'start') throw new Refusal('That request didn’t make sense.');
 
-    // Only a path, and only into the app: never a redirect to somewhere else.
-    const path = typeof body.return_path === 'string' && /^\/app(\/[\w-]+)*$/.test(body.return_path) ? body.return_path : '/app';
+    // Only a path, and only into the app or a profile (/@name): never a
+    // redirect to somewhere else.
+    const path = typeof body.return_path === 'string' && /^\/(app(\/[\w-]+)*|@[\w-]+)$/.test(body.return_path) ? body.return_path : '/app';
 
     if (!row) {
       if (!location.country) throw new Refusal('Add a country to this store or club before setting up payments.');
@@ -87,7 +88,7 @@ Deno.serve(browserFunction(
       if (account.charges_enabled && account.details_submitted) return { ready: true };
     }
 
-    const site = returnSite(req, livemode);
+    const site = returnApp(req, livemode);
     const link = await stripe.accountLinks.create({
       account: row.stripe_account_id,
       type: 'account_onboarding',

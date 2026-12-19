@@ -1,37 +1,41 @@
+/**
+ * ManageLocationsPage.tsx — every store, club and space, for platform admins.
+ *
+ * Shared, like Manage Users: a location belongs to the platform, not to the app
+ * you happen to be in. Mounted everywhere by adminRoutes.
+ *
+ * ALLOW STRIPE PAYMENTS is read and written apart from the rest of the row, so
+ * that a database without the payments migration still has a working page and
+ * simply no switch. Once that is in production the two can be one.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  AdminRoute,
-  AltArrowLeft,
-  Badge,
-  Button,
-  Checkbox,
-  Select,
-  Dropdown,
-  DropdownDivider,
-  DropdownItem,
-  Home,
-  Input,
-  Letter,
-  MenuDots,
-  Modal,
-  Pen2,
-  SearchSelect,
-  TrashBinMinimalistic,
-  UploadMinimalistic,
-  UsersGroupRounded,
-  supabase,
-  COUNTRIES,
-  normalisePostcode,
-  regionFor,
-  regionLabel,
-  validatePostcode,
-  normaliseHandle,
-  validateHandle,
-} from '@battleplans/ui';
-import AppNavbar from '../../components/AppNavbar';
-import type { LocationKind } from '../../hooks/useBookingData';
-import { friendlyError } from '@battleplans/ui';
+import { supabase } from '../lib/supabase';
+import { friendlyError } from '../lib/errors';
+import { normaliseHandle, validateHandle } from '../lib/handles';
+import { COUNTRIES, normalisePostcode, regionFor, regionLabel, validatePostcode } from '../lib/regions';
+import AltArrowLeft from '../icons/AltArrowLeft';
+import Home from '../icons/Home';
+import Letter from '../icons/Letter';
+import MenuDots from '../icons/MenuDots';
+import Pen2 from '../icons/Pen2';
+import TrashBinMinimalistic from '../icons/TrashBinMinimalistic';
+import UploadMinimalistic from '../icons/UploadMinimalistic';
+import UsersGroupRounded from '../icons/UsersGroupRounded';
+import Badge from '../components/Badge';
+import Button from '../components/Button';
+import Checkbox from '../components/Checkbox';
+import Dropdown, { DropdownDivider, DropdownItem } from '../components/Dropdown';
+import Input from '../components/Input';
+import Modal from '../components/Modal';
+import Navbar from '../components/Navbar';
+import type { Breadcrumb } from '../components/Navbar';
+import SearchSelect from '../components/SearchSelect';
+import Select from '../components/Select';
+
+/** 'venue' is a shop, 'club' a group of people, 'space' a borrowed room. */
+type LocationKind = 'venue' | 'club' | 'space';
 
 type LocationRow = {
   id: string;
@@ -104,17 +108,27 @@ type LocationFormState = {
   /** For a club only. '' = none chosen. */
   meets_at_id: string;
   is_test: boolean;
+  /** May charge for entry to its events. See payments_enabled. */
+  payments: boolean;
 };
 
 const EMPTY_FORM: LocationFormState = {
   name: '', address: '', country: 'AU', postcode: '', icon: '', store_email: '',
   admins: [], apps: [], kind: 'venue', owner_location_id: '', meets_at_id: '',
-  is_test: false,
+  is_test: false, payments: false,
 };
 
-const BattlePlanLogo = () => (
-  <span className="font-heading text-white text-base tracking-wide">BattlePlan</span>
-);
+export interface ManageLocationsPageProps {
+  logo?: React.ReactNode;
+  /** Breadcrumb trail. Defaults to Home / Admin Tools / Manage Locations. */
+  breadcrumbs?: Breadcrumb[];
+}
+
+const DEFAULT_CRUMBS: Breadcrumb[] = [
+  { label: 'Home', href: '/app' },
+  { label: 'Admin Tools', href: '/app/admin' },
+  { label: 'Manage Locations' },
+];
 
 // ── Icon upload widget ──────────────────────────────────────────────────────
 
@@ -247,6 +261,47 @@ function AppsField({ apps, value, onChange, disabled }: {
       <p className="font-body text-xs text-neutral-600 mt-1">
         Its admins get the app in their switcher, and see it inside BattlePlan.
       </p>
+    </div>
+  );
+}
+
+/**
+ * Whether this store or club may take money through Stripe.
+ *
+ * It only opens the door: its own admins then connect an account from the
+ * Payments tab of its profile editor. Turning it off stops new payments and
+ * leaves the account, and anything already paid, alone.
+ */
+function PaymentsField({ form, onChange, disabled }: {
+  form: LocationFormState;
+  onChange: (patch: { payments?: boolean; country?: string }) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="font-body text-xs text-neutral-500 uppercase tracking-wider">Payments</p>
+      <div className="mt-1">
+        <Checkbox
+          label="Allow Stripe Payments"
+          helperText="Its admins can connect a Stripe account from its profile, and charge for entry to its events."
+          checked={form.payments}
+          disabled={disabled}
+          onChange={e => onChange({ payments: e.target.checked })}
+        />
+      </div>
+      {/* Stripe opens an account in a country. A store gives one with its
+          address; a club has no address, so it is asked here. */}
+      {form.payments && !needsAddress(form.kind) && (
+        <div className="mt-2">
+          <Select
+            label="Country of its Stripe account"
+            options={COUNTRIES.map(c => ({ value: c.code, label: c.name }))}
+            value={form.country}
+            onChange={e => onChange({ country: e.target.value })}
+            disabled={disabled}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -400,6 +455,15 @@ function KindField({ value, owner, owners, meetsAt, spaces, isTest, onChange, di
  * Whether the form can be saved. A space needs an owner on top of the usual
  * name and address.
  */
+/**
+ * The country to store. A club is only asked for one when it may take payments;
+ * otherwise what it already had is kept, so an unrelated edit never clears the
+ * country its Stripe account was opened in.
+ */
+function countryColumn(f: LocationFormState, was: string | null): string | null {
+  return needsAddress(f.kind) || f.payments ? f.country : was;
+}
+
 function formIsValid(f: LocationFormState): boolean {
   if (!f.name.trim()) return false;
   // Mirrors locations_address_required_unless_club — saving without this would
@@ -423,12 +487,14 @@ function formIsValid(f: LocationFormState): boolean {
 
 // ── Main component ──────────────────────────────────────────────────────────
 
-function ManageLocationsInner() {
+export default function ManageLocationsPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: ManageLocationsPageProps) {
   const navigate = useNavigate();
   const [locations, setLocations] = useState<LocationRow[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [storeApps, setStoreApps] = useState<StoreApp[]>([]);
   const [appsByLocation, setAppsByLocation] = useState<Map<string, string[]>>(new Map());
+  /** Who may take payments. Null when the database can't say: no switch is shown. */
+  const [paymentsOn, setPaymentsOn] = useState<Set<string> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -454,7 +520,22 @@ function ManageLocationsInner() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  useEffect(() => { fetchLocations(); fetchUsers(); fetchStoreApps(); fetchLocationApps(); }, []);
+  useEffect(() => { fetchLocations(); fetchUsers(); fetchStoreApps(); fetchLocationApps(); fetchPayments(); }, []);
+
+  async function fetchPayments() {
+    const { data, error } = await supabase.from('locations').select('id').eq('payments_enabled', true);
+    if (!error) setPaymentsOn(new Set((data ?? []).map(r => r.id as string)));
+  }
+
+  /** The part of a save that says whether it may take payments, if we know. A space never may. */
+  const paymentsColumn = (f: LocationFormState) =>
+    paymentsOn ? { payments_enabled: f.kind !== 'space' && f.payments } : {};
+  const rememberPayments = (id: string, f: LocationFormState) => setPaymentsOn(prev => {
+    if (!prev) return prev;
+    const next = new Set(prev);
+    if (f.kind !== 'space' && f.payments) next.add(id); else next.delete(id);
+    return next;
+  });
 
   /**
    * The apps a venue can be given: those granted to the 'store_admin'
@@ -559,9 +640,9 @@ function ManageLocationsInner() {
         // NULL rather than '' for a club. An empty string would satisfy the
         // database check while still being an address nobody typed.
         address: needsAddress(addForm.kind) ? addForm.address.trim() : null,
-        // Null on a club for the same reason as the address: a club has no
-        // place of its own, so it has no region of its own to record.
-        country:  needsAddress(addForm.kind) ? addForm.country : null,
+        // A club has no place of its own, so no postcode, and a country only
+        // when it may take payments.
+        country:  countryColumn(addForm, null),
         postcode: needsAddress(addForm.kind) ? normalisePostcode(addForm.postcode) : null,
         icon: addForm.icon || null,
         store_email: addForm.store_email.trim() || null,
@@ -570,6 +651,7 @@ function ManageLocationsInner() {
         // unseeable and undeletable. The form requires an owner for a space.
         owner_location_id: addForm.kind === 'space' ? addForm.owner_location_id : null,
         is_test: addForm.is_test,
+        ...paymentsColumn(addForm),
       })
       .select()
       .single();
@@ -579,6 +661,7 @@ function ManageLocationsInner() {
     // until now. The venue is already saved at this point, so a failure here is
     // reported without discarding it — the switches can be set from Edit.
     const created = data as LocationRow;
+    rememberPayments(created.id, addForm);
     if (addForm.apps.length > 0) {
       try {
         await syncLocationApps(created.id, addForm.apps);
@@ -614,6 +697,7 @@ function ManageLocationsInner() {
       owner_location_id: loc.owner_location_id ?? '',
       meets_at_id: loc.meets_at_id ?? '',
       is_test: loc.is_test,
+      payments: paymentsOn?.has(loc.id) ?? false,
     });
     setEditSlug(loc.slug ?? '');
     setEditError(null);
@@ -626,7 +710,7 @@ function ManageLocationsInner() {
     const next = {
       name: editForm.name.trim(),
       address: needsAddress(editForm.kind) ? editForm.address.trim() : null,
-      country:  needsAddress(editForm.kind) ? editForm.country : null,
+      country:  countryColumn(editForm, editTarget.country),
       postcode: needsAddress(editForm.kind) ? normalisePostcode(editForm.postcode) : null,
       icon: editForm.icon || null,
       store_email: editForm.store_email.trim() || null,
@@ -641,7 +725,7 @@ function ManageLocationsInner() {
     };
     const { error } = await supabase
       .from('locations')
-      .update(next)
+      .update({ ...next, ...paymentsColumn(editForm) })
       .eq('id', editTarget.id);
     if (error) {
       // 23505: a user or another location already goes by it.
@@ -649,6 +733,8 @@ function ManageLocationsInner() {
       setSaving(false);
       return;
     }
+
+    rememberPayments(editTarget.id, editForm);
 
     try {
       await syncLocationApps(editTarget.id, editForm.apps);
@@ -686,7 +772,7 @@ function ManageLocationsInner() {
 
   return (
     <div className="min-h-screen flex flex-col bg-neutral-950">
-      <AppNavbar fixed={false} logo={<BattlePlanLogo />} />
+      <Navbar fixed={false} logo={logo} breadcrumbs={breadcrumbs} />
 
       <div className="flex-1 flex flex-col items-center p-8 pt-10">
         <div className="w-full max-w-2xl flex flex-col gap-6">
@@ -783,6 +869,7 @@ function ManageLocationsInner() {
                           {storeApps.find(a => a.slug === slug)?.name ?? slug}
                         </Badge>
                       ))}
+                      {paymentsOn?.has(loc.id) && <Badge variant="outline" color="success">Payments</Badge>}
                     </div>
                   </div>
 
@@ -909,6 +996,14 @@ function ManageLocationsInner() {
             />
           )}
 
+          {paymentsOn && addForm.kind !== 'space' && (
+            <PaymentsField
+              form={addForm}
+              onChange={patch => setAddForm(f => ({ ...f, ...patch }))}
+              disabled={adding}
+            />
+          )}
+
           {addError && <p className="font-body text-sm text-red-400">{addError}</p>}
 
           <div className="flex items-center justify-end gap-3">
@@ -1025,6 +1120,14 @@ function ManageLocationsInner() {
               />
             )}
 
+            {paymentsOn && editForm.kind !== 'space' && (
+              <PaymentsField
+                form={editForm}
+                onChange={patch => setEditForm(f => ({ ...f, ...patch }))}
+                disabled={saving}
+              />
+            )}
+
             {editError && <p className="font-body text-sm text-red-400">{editError}</p>}
 
             <div className="flex items-center justify-end gap-3">
@@ -1065,13 +1168,5 @@ function ManageLocationsInner() {
       </Modal>
 
     </div>
-  );
-}
-
-export default function ManageLocations() {
-  return (
-    <AdminRoute>
-      <ManageLocationsInner />
-    </AdminRoute>
   );
 }

@@ -116,7 +116,7 @@ export default function ManagePacks() {
           {/* Header */}
           <div className="flex items-center gap-3">
             <Box className="size-6 text-blue-400 shrink-0" />
-            <h1 className="font-heading text-xl text-white">Manage Packs</h1>
+            <h1 className="font-heading text-xl text-white">Card Packs</h1>
             {!loading && (
               <span className="font-body text-sm text-gray-500 ml-auto">
                 {packs.length} {packs.length === 1 ? 'pack' : 'packs'}

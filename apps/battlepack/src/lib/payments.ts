@@ -9,7 +9,10 @@
  * facts, and somebody can have either without the other.
  */
 
-import { friendlyError, supabase } from '@battleplans/ui';
+import { callPayments as call, supabase } from '@battleplans/ui';
+
+// Joining the club to Stripe is shared: its profile editor does it in every app.
+export { connectPayments, refreshConnection } from '@battleplans/ui';
 import type { Pack } from './packs';
 
 /**
@@ -189,18 +192,6 @@ export async function removePaid(packId: string, userId: string): Promise<void> 
   if (error) throw error;
 }
 
-/**
- * Call a payments function. supabase-js reports any refusal as "non-2xx status
- * code" and leaves the sentence we wrote in the response, so it is read out.
- */
-async function call<T>(name: string, body: Record<string, unknown>, fallback: string): Promise<T> {
-  const { data, error } = await supabase.functions.invoke(name, { body });
-  if (!error) return data as T;
-  const context = (error as { context?: unknown }).context;
-  const said = context instanceof Response ? await context.json().catch(() => null) as { error?: string } | null : null;
-  throw new Error(said?.error ? friendlyError(said.error, fallback) : fallback);
-}
-
 const OFFLINE_PAYMENT = 'Couldn’t reach the payment page. You haven’t been charged. Please try again.';
 
 /** Hold a place and get the page to pay on. `status` instead when they already had paid. */
@@ -227,16 +218,4 @@ export async function cancelPayment(orderId: string): Promise<PaymentOutcome> {
 export async function refundOrder(orderId: string, remove: boolean): Promise<void> {
   await call('payments-refund', { order_id: orderId, remove },
     'Couldn’t confirm that refund. Please check it in your Stripe dashboard before trying again.');
-}
-
-/** Start, or carry on, setting up a store's or club's Stripe account. */
-export function connectPayments(locationId: string, returnPath: string): Promise<{ url?: string; ready?: boolean }> {
-  return call('payments-connect', { action: 'start', location_id: locationId, return_path: returnPath },
-    'Couldn’t reach Stripe. Please try again in a moment.');
-}
-
-/** Back from Stripe: ask it how things stand. */
-export function refreshConnection(locationId: string): Promise<{ ready: boolean; submitted: boolean }> {
-  return call('payments-connect', { action: 'refresh', location_id: locationId },
-    'Couldn’t reach Stripe. Please try again in a moment.');
 }

@@ -453,15 +453,17 @@ setup steps and what is left are in [docs/payments-plan.md](docs/payments-plan.m
   wording beside the button; change it when leaving refunds by itself.
 - **Removing a person and refunding them are two answers.** RosterPanel asks.
   Anyone removed unrefunded stays under "Paid, not on the list".
-- **Native is offered only where `locations.payments_enabled` is on**, set by
-  SQL for now, and takes money only once the account is connected
-  (`canTakePayment`). Connecting is for the location's admins; organisers are
+- **Native is offered only where `locations.payments_enabled` is on** (Allow
+  Stripe Payments in Manage Locations), and takes money only once the account is connected
+  (`canTakePayment`). Connecting is for the location's admins, from here or
+  from Payments in the club's profile editor, once per location; organisers are
   told to ask one.
 - **The app runs against a database without the payments migration.** The
   fields on `Pack` are optional and `getPaymentSetup` answers null, which
   hides every payment control. Keep that until the migration is in production.
 - [payments.ts](src/lib/payments.ts) is the one place that reads orders, calls
-  the functions and formats a price.
+  the functions and formats a price. Connecting to Stripe is the shared part:
+  `packages/ui/src/lib/payments.ts`.
 
 ## Resources can point at a club's or store's pages
 
@@ -498,8 +500,8 @@ design is in keeping them apart:
 - **A FACTION is a fact about the game.** "Space Marines" means the same at
   every Warhammer 40,000 event, so lists live on `game_factions`, keyed to a
   game, shared by every pack, and curated in **Game Factions**
-  (`/app/admin/game-factions`, a shared page in `packages/ui`, mounted by
-  BattlePack only). Admins seed and tidy; an organiser may ADD one through
+  (`/app/admin/game-factions`, a shared page in `packages/ui`, in every
+  app). Admins seed and tidy; an organiser may ADD one through
   `add_game_faction` — a missing army must not stop a sign-up — and that is
   all they may do. A pack with a game that has a list asks every player for
   one; a game with no list asks nothing, and there is NOTHING TO CONFIGURE on

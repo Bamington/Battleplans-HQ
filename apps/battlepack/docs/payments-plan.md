@@ -83,7 +83,8 @@ connection later.
 
 ### Off unless switched on
 
-`locations.payments_enabled`, default false, set only by a platform admin.
+`locations.payments_enabled`, default false, set only by a platform admin:
+**Allow Stripe Payments**, in Manage Locations > Edit Location.
 While it is off, that location's editors see no payment controls, and
 `payments-connect` and `payments-checkout` refuse. Switching it off later stops
 new sales; existing orders can still be refunded.
@@ -170,6 +171,10 @@ order.
   choice under BattlePack sign-ups, then the price. Elsewhere the form offers
   only free or a separate link. Not connected yet: "Connect payments" for an admin, or who to
   ask for everyone else. Publishing a priced event needs a working account.
+- **Club or store profile:** where payments are switched on, its profile editor
+  has a Payments tab for its admins, in every app. It says whether Stripe is
+  connected and opens Stripe to connect or finish. Once per location, not per
+  event. Stripe sends them back to the profile, which reopens on that tab.
 - **Event page:** price in Key Info and on the button. Signed-out players sign
   in first, as now. The refund rule sits beside the button.
 - **Roster:** Paid, Refunded, Paid in person, or Not paid beside each name.
@@ -227,6 +232,8 @@ this order:
    `STRIPE_TEST_WEBHOOK_SECRET`.
 6. Apply `20261219110000_battlepack_payments_sweep.sql`. It turns on
    `pg_cron`, the database's scheduler, for the check on old holds.
+7. Chris: in Manage Locations, tick Allow Stripe Payments for the location,
+   then connect it from Payments in its profile editor.
 
 Live mode later repeats 1, 2 and 5 with `STRIPE_LIVE_SECRET_KEY` and
 `STRIPE_LIVE_WEBHOOK_SECRET`.

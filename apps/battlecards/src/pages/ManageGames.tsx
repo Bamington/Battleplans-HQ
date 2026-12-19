@@ -163,7 +163,7 @@ export default function ManageGames() {
           {/* Header */}
           <div className="flex items-center gap-3">
             <Flag className="size-6 text-blue-400 shrink-0" />
-            <h1 className="font-heading text-xl text-white">Manage Games</h1>
+            <h1 className="font-heading text-xl text-white">Card Games</h1>
             {!loading && (
               <span className="font-body text-sm text-gray-500 ml-auto">
                 {games.filter(isEnabled).length} enabled of {games.length}

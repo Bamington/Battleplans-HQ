@@ -42,7 +42,7 @@
 import { useState, useEffect, useRef } from 'react';
 import AppNavbar from '../components/AppNavbar';
 import { AppFooter } from '@battleplans/ui';
-import { useIsAdmin } from '@battleplans/ui';
+import { useIsAdmin, StoreSelector, useViewingLocation } from '@battleplans/ui';
 import { NewsColumn, Pagination, useAutoPageSize, ColumnHeader, ColumnShell, COLUMN_ROW, ColumnTabBar } from '@battleplans/ui';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@battleplans/ui';
@@ -210,6 +210,7 @@ export default function AppHome() {
   }, [deckTotalPages, deckPage]);
   const [gameIdMap,  setGameIdMap]  = useState<Record<string, string>>({});
   const [userId,     setUserId]     = useState<string | null>(null);
+  const viewing = useViewingLocation('battlecards', userId);
   const [loading,    setLoading]    = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
@@ -695,7 +696,24 @@ export default function AppHome() {
     <div className="h-dvh overflow-hidden flex flex-col bg-gray-950">
 
       {/* Navbar — in-flow (not fixed) so content sits naturally below it */}
-      <AppNavbar fixed={false} />
+      <AppNavbar
+        fixed={false}
+        venue={viewing.selected && { ...viewing.selected, role: 'admin' }}
+        onVenueSaved={viewing.refetch}
+      >
+        {/* Nothing on this screen changes with it: it says whose options the
+            user menu carries, as in the other apps. */}
+        {viewing.locations.length > 0 && (
+          <StoreSelector
+            locations={viewing.locations}
+            selectedId={viewing.selectedId}
+            onSelect={viewing.select}
+            emptyOption
+            emptyLabel="Your Profile"
+            headerLabel="Viewing"
+          />
+        )}
+      </AppNavbar>
 
       {/* ── Body ──────────────────────────────────────────────────────────── */}
       <div className="flex flex-col flex-1 min-h-0 pt-3 md:pt-9 lg:px-9">

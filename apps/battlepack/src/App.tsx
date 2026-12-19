@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Outlet, useParams, useSearchParams } from 'react-router-dom';
-import { useGameArtCatalogue, ProfilePage, LocationNewsPage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
+import { adminRoutes, useGameArtCatalogue, ProfilePage, LocationNewsPage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
+import { BattlePackLogo } from './components/AppNavbar.tsx';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
 import PackEditor from './pages/PackEditor.tsx';
@@ -8,12 +9,6 @@ import LandingPage from './marketing/pages/LandingPage.tsx';
 import StoresPage from './marketing/pages/StoresPage.tsx';
 import PublicPack from './pages/PublicPack.tsx';
 import PackBoard from './pages/PackBoard.tsx';
-import AdminPage from './pages/admin/AdminPage.tsx';
-import ManageUsers from './pages/admin/ManageUsers.tsx';
-import ReviewGames from './pages/admin/ReviewGames.tsx';
-import GameFactions from './pages/admin/GameFactions.tsx';
-import GameScoring from './pages/admin/GameScoring.tsx';
-import ManageUpdates from './pages/admin/ManageUpdates.tsx';
 
 /** The root is shared: "/@handle" is someone's profile, anything else a pack.
  *  A slug can never start with "@", so the two can't collide. */
@@ -72,12 +67,8 @@ export function appRoutes() {
     }>
       <Route path="/app" element={<HomePage />} />
       <Route path="/app/:packId/edit" element={<PackEditor />} />
-      <Route path="/app/admin" element={<AdminPage />} />
-      <Route path="/app/admin/users" element={<ManageUsers />} />
-      <Route path="/app/admin/review-games" element={<ReviewGames />} />
-      <Route path="/app/admin/game-factions" element={<GameFactions />} />
-      <Route path="/app/admin/game-scoring" element={<GameScoring />} />
-      <Route path="/app/admin/updates" element={<ManageUpdates />} />
+      {/* The hub and every shared tool. */}
+      {adminRoutes(<BattlePackLogo />)}
     </Route>
   );
 }

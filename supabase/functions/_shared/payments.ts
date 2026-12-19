@@ -93,6 +93,17 @@ export function returnSite(req: Request, livemode: boolean): string {
   return !livemode && origin && isOurOrigin(origin) ? origin : SITE;
 }
 
+/**
+ * The same, for connecting a club, which can start in any of our apps. Their
+ * sign-in belongs to the one they left, so a live club goes back there too,
+ * as long as it is one of the real sites.
+ */
+export function returnApp(req: Request, livemode: boolean): string {
+  const origin = req.headers.get('Origin');
+  const real = !!origin && ALLOWED_HOSTS.some(h => origin === `https://${h}` || origin === `https://www.${h}`);
+  return real ? origin : returnSite(req, livemode);
+}
+
 export interface Caller { id: string; email: string | null; db: SupabaseClient }
 
 /**

@@ -24,7 +24,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AppFooter, Button, ButtonPair, Dropdown, DropdownItem, Input, Modal, NewsColumn, ScrollColumn,
-  Select, StoreSelector, useAdminLocations,
+  Select, StoreSelector, useViewingLocation,
   supabase, AddCircle, Bookmark, GAME_ICONS, Magnifer, MenuDots, Shield, TrashBinMinimalistic,
   COLUMN_ROW, ColumnTabBar,
 } from '@battleplans/ui';
@@ -64,15 +64,6 @@ const MANAGES: PackRelation[] = ['organising', 'admin'];
 
 /** Today as yyyy-mm-dd, to compare against the date columns without parsing. */
 const today = () => new Date().toISOString().slice(0, 10);
-
-/**
- * Which store the home screen is pointed at, kept across reloads.
- *
- * As BattlePlan's useSelectedVenue: '' means Your Profile, a real choice
- * worth keeping; null means nothing has ever been chosen, which is what lets
- * a first visit open on the first store rather than on the personal view.
- */
-const STORE_KEY = 'battlepack:selected-venue';
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -120,23 +111,9 @@ export default function HomePage() {
     supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? null));
   }, []);
 
-  const { locations: myStores, loading: storesLoading } = useAdminLocations(userId);
-
-  // The stored choice, and the one this page can honour: a store they no
-  // longer administer falls back to the first without overwriting the choice.
-  const [storedId, setStoredId] = useState<string | null>(() => {
-    try { return localStorage.getItem(STORE_KEY); } catch { return null; }
-  });
-  const selectStore = (id: string) => {
-    setStoredId(id);
-    try { localStorage.setItem(STORE_KEY, id); } catch { /* private mode / quota */ }
-  };
-  const storeId =
-    myStores.length === 0 ? ''
-    : storedId === null ? myStores[0].id
-    : storedId === '' ? ''
-    : myStores.some(s => s.id === storedId) ? storedId
-    : myStores[0].id;
+  const {
+    locations: myStores, loading: storesLoading, selectedId: storeId, selected: store, select: selectStore, refetch: refetchStores,
+  } = useViewingLocation('battlepack', userId);
   const viewingStore = storeId !== '';
 
   // One list per view. Re-read when the view changes rather than holding both:
@@ -249,7 +226,11 @@ export default function HomePage() {
     // this frame was duplicated from, and following it would leave a blue-tinted
     // page behind an untinted column.
     <div className="h-dvh overflow-hidden flex flex-col bg-neutral-950">
-      <AppNavbar fixed={false}>
+      <AppNavbar
+        fixed={false}
+        venue={store && { ...store, role: 'admin' }}
+        onVenueSaved={refetchStores}
+      >
         {/* Shown to everyone attached to a store, even single-store admins,
             because the picker is also how they get back to their own view.
             Somebody with no store has only that view and needs no picker. */}

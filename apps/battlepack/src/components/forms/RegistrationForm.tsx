@@ -215,7 +215,7 @@ const EntryFee = ({ pack, setup, onChange, reload, connect }: {
                 {connecting ? 'Opening Stripe\u2026' : setup.connected ? 'Finish on Stripe' : 'Connect payments'}
               </Button>
             </div>
-          ) : `${seller} isn\u2019t set up to take payments yet. Ask one of its admins to open this event and connect payments.`}
+          ) : `${seller} isn\u2019t set up to take payments yet. Ask one of its admins to connect payments, here or in Payments on its profile.`}
         </Callout>
       ) : null)}
       {connectError && <Callout flavour="bad" onDismiss={() => setConnectError(null)}>{connectError}</Callout>}
