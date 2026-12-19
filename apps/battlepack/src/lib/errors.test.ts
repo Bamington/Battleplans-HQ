@@ -23,6 +23,12 @@ describe('friendlyError', () => {
     expect(got).not.toMatch(/relation|constraint|location_profiles/);
   });
 
+  it('names the payment limits', () => {
+    const said = (name: string) => friendlyError({ code: '23514', message: `new row for relation "battlepacks" violates check constraint "${name}"` });
+    expect(said('battlepacks_entry_price_check')).toMatch(/between 1 and 2,000/);
+    expect(said('battlepacks_payment_url_check')).toMatch(/https/);
+  });
+
   it('reads an unlisted constraint from how it is named', () => {
     expect(friendlyError({ code: '23514', message: 'new row for relation "x" violates check constraint "things_title_len"' })).toMatch(/too long/);
     expect(friendlyError({ code: '23514', message: 'new row for relation "x" violates check constraint "battlepacks_event_style_known"' })).toMatch(/isn’t valid/);

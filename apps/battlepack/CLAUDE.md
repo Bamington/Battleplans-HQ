@@ -432,6 +432,37 @@ and in the calendar entry (`keyInfoRows`, `calendar.ts`) and is never written
 to `locations`; blank means the venue's own, which is why that is the
 placeholder.
 
+## Entry fees: an order is not a participant
+
+`battlepacks.payment_mode` says what a sign-up on BattlePack costs: `free`,
+`native` (paid by card through Stripe, into the club's or store's OWN account)
+or `link` (they sign up here, then pay on the organiser's page). The plan, the
+setup steps and what is left are in [docs/payments-plan.md](docs/payments-plan.md).
+
+- **This is a different axis from `registration_mode: 'link'`**, where nobody
+  signs up here at all. Both links stay: native payment is an extra, never a
+  replacement.
+- **An order holds a place; only a PAID order makes a participant**, and only
+  the Stripe functions say an order is paid. Coming back to
+  `?payment=done` proves nothing: the page asks `checkPayment` and says
+  "Confirming your payment" until it hears. Held places count against the cap
+  (`held` on `battlepack_by_slug`).
+- **A paid event has no waitlist.** Full is full, so the checkbox is hidden.
+- **Somebody who paid here cannot leave by themselves.** They ask the
+  organiser, who refunds from the roster. `REFUND_RULE` in packBody.tsx is the
+  wording beside the button; change it when leaving refunds by itself.
+- **Removing a person and refunding them are two answers.** RosterPanel asks.
+  Anyone removed unrefunded stays under "Paid, not on the list".
+- **Native is offered only where `locations.payments_enabled` is on**, set by
+  SQL for now, and takes money only once the account is connected
+  (`canTakePayment`). Connecting is for the location's admins; organisers are
+  told to ask one.
+- **The app runs against a database without the payments migration.** The
+  fields on `Pack` are optional and `getPaymentSetup` answers null, which
+  hides every payment control. Keep that until the migration is in production.
+- [payments.ts](src/lib/payments.ts) is the one place that reads orders, calls
+  the functions and formats a price.
+
 ## Resources can point at a club's or store's pages
 
 A club writes its hobby standards once, as a page on its profile (Manage

@@ -21,6 +21,7 @@ import {
 import { EmptySection, ScheduleTable } from './PackDocument';
 import { recurrencePattern } from '../lib/recurrence';
 import { leagueLabels } from '../lib/leagues';
+import { packPrice } from '../lib/payments';
 import LinkPreview from './LinkPreview';
 import { readChecklist } from './forms/ChecklistSectionForm';
 import { readFaq } from './forms/FaqSectionForm';
@@ -125,6 +126,9 @@ export function keyInfoRows(pack: Pack, venue?: LocationOption | null): KeyInfoR
     ? [venue.name, address].filter(Boolean).join(', ')
     : address;
 
+  // Only with sign-ups taken here: a link-out event states its own price.
+  const price = pack.registration_mode === 'battlepack' ? packPrice(pack) : null;
+
   return [
     ...(where ? [{ icon: <MapPin className="w-4 h-4" />, text: where }] : []),
     ...(when ? [{ icon: <Calendar className="w-4 h-4" />, text: when }] : []),
@@ -135,6 +139,7 @@ export function keyInfoRows(pack: Pack, venue?: LocationOption | null): KeyInfoR
     ...(pack.format
       ? [{ icon: <InfoCircle className="w-4 h-4" />, text: pack.format }]
       : []),
+    ...(price ? [{ icon: <InfoCircle className="w-4 h-4" />, text: `Entry ${price}` }] : []),
   ];
 }
 
@@ -167,7 +172,21 @@ export interface SignupRowProps {
    * Defaults to on, which is how every pack behaved before the switch.
    */
   waitlist?: boolean;
+  /**
+   * What it costs, when signing up here means paying here. The button then
+   * names the price, because pressing it leads to a payment page.
+   */
+  price?: string | null;
+  /** They left the payment page half way: their place is still held. */
+  paying?: boolean;
+  /** Places held at the checkout by other people. Taken, for now. */
+  held?: number;
+  /** A paid event that cannot take money yet: nobody can press the button. */
+  unavailable?: boolean;
 }
+
+/** The refund promise beside a pay button, and on the sheet that leads to one. */
+export const REFUND_RULE = 'Full refund if you pull out at least 7 days before the event. Ask the organiser.';
 
 /** Is the event full — every place taken, so the next sign-up waits. */
 export function isFull(going: number, cap: number | null): boolean {
@@ -188,14 +207,15 @@ export function isFull(going: number, cap: number | null): boolean {
  * The row keeps Key Info's px-4 py-3 so it lands flush in the card.
  */
 export function signupRow(p: SignupRowProps): ReactNode {
-  const full   = isFull(p.going, p.cap);
-  /** Full, with nowhere to wait: the one state a reader cannot press. */
-  const closed = p.state === 'none' && full && p.waitlist === false;
+  const full   = isFull(p.going + (p.held ?? 0), p.cap) && !p.paying;
+  /** Full with nowhere to wait, or not taking money yet: a reader cannot press. */
+  const closed = p.state === 'none' && (p.unavailable || (full && p.waitlist === false));
   const label = p.state === 'going' ? "You're going"
     : p.state === 'waitlisted' ? "You're on the waitlist"
     : p.state === 'dropped' ? 'You dropped out'
-    : closed ? 'Full'
+    : closed ? (p.unavailable ? 'Sign-ups open soon' : 'Full')
     : full ? 'Join the waitlist'
+    : p.price ? (p.paying ? `Finish paying ${p.price}` : `Pay ${p.price} to join`)
     : "I'm going";
   const icon = p.state === 'going' ? <CheckCircle className="w-4 h-4" />
     : p.state === 'waitlisted' ? <Pause className="w-4 h-4" />
@@ -208,7 +228,11 @@ export function signupRow(p: SignupRowProps): ReactNode {
   const count = p.cap != null
     ? `${p.going}/${p.cap} going`
     : p.going > 0 ? `${p.going} ${p.going === 1 ? 'person' : 'people'}` : '';
-  const tail = [p.choice, count, p.waiting > 0 ? `${p.waiting} waiting` : ''].filter(Boolean).join(' · ');
+  const tail = [
+    p.choice, count,
+    p.held ? `${p.held} paying now` : '',
+    p.waiting > 0 ? `${p.waiting} waiting` : '',
+  ].filter(Boolean).join(' · ');
   /** Still something to do, rather than something already said. */
   const cta = p.state === 'none' && !closed;
   const color = cta ? 'primary'
@@ -219,8 +243,10 @@ export function signupRow(p: SignupRowProps): ReactNode {
   // asked to see the row exactly as a reader does, and the row IS that —
   // the only difference is that theirs does not press, which is also how a
   // closed "Full" row behaves.
+  const refundNote = cta && p.price ? REFUND_RULE : null;
   return (
-    <div className={`w-full flex items-center gap-3 bg-gray-900 px-4 py-3${p.divider ? ' border-b border-gray-800' : ''}`}>
+    <div className={`w-full bg-gray-900 px-4 py-3${p.divider ? ' border-b border-gray-800' : ''}`}>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <Button
         size="sm"
         variant={cta ? 'filled' : 'outline'}
@@ -236,7 +262,24 @@ export function signupRow(p: SignupRowProps): ReactNode {
         <span className="min-w-0 truncate font-body text-sm text-gray-400">{tail}</span>
       )}
     </div>
+    {refundNote && <p className="mt-2 font-body text-xs text-gray-400">{refundNote}</p>}
+    </div>
   );
+}
+
+/**
+ * The row as somebody not on the list sees it, from the pack alone. What the
+ * editor draws, in both places it draws it.
+ */
+export function signupPreviewRow(pack: Pack, going: number, waiting: number, unavailable = false): ReactNode {
+  const native = pack.payment_mode === 'native';
+  return signupRow({
+    state: 'none', going, waiting, cap: pack.player_cap,
+    // A paid event has no waitlist: full is full.
+    waitlist: !native && pack.waitlist_open,
+    price: native ? packPrice(pack) : null,
+    unavailable,
+  });
 }
 
 export interface CategoryBodyArgs {
@@ -746,10 +789,7 @@ export function categoryBody(args: CategoryBodyArgs): ReactNode {
               with nothing around it saying so — that is the point. */}
           {args.signup ?? (args.editing ? (
             <div className="rounded-xl overflow-hidden">
-              {signupRow({
-                state: 'none', going: args.going ?? 0, waiting: args.waiting ?? 0, cap: pack.player_cap,
-                waitlist: pack.waitlist_open,
-              })}
+              {signupPreviewRow(pack, args.going ?? 0, args.waiting ?? 0)}
             </div>
           ) : null)}
         </div>

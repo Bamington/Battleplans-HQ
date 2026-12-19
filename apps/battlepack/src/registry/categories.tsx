@@ -58,6 +58,8 @@ import ScoringForm from '../components/forms/ScoringForm';
 import PairingsForm from '../components/forms/PairingsForm';
 import { linkedPages, scoringRounds } from '../lib/packs';
 import type { LinkedPage } from '../lib/packs';
+import { canTakePayment } from '../lib/payments';
+import type { PaymentSetup } from '../lib/payments';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -146,6 +148,12 @@ export interface CategoryContext {
    * the results. Absent in the gallery and anywhere else that has no board.
    */
   played?: Set<string>;
+  /**
+   * Who this event's money would go to and whether they can take it. Absent
+   * while unknown, and for a reader who may not ask: the Registration form
+   * then offers no payment choices at all.
+   */
+  payment?: PaymentSetup | null;
 }
 
 export interface CategoryFormProps extends CategoryContext {
@@ -424,7 +432,11 @@ export const CATEGORY_REGISTRY: CategoryDefinition[] = [
     // On BattlePack: nothing to write, the page does the asking. A visible
     // category with no mode chosen is the half-answer the publish check
     // should catch; the create flow never produces one, Add Category can.
-    isComplete: ({ pack, rows }) => pack.registration_mode === 'battlepack'
+    // A paid event is not finished until it can actually take the money.
+    isComplete: ({ pack, rows, payment }) => (pack.registration_mode === 'battlepack'
+        && (pack.payment_mode === 'native' ? canTakePayment(pack, payment)
+          : pack.payment_mode === 'link' ? !!pack.payment_url
+          : true))
       || (pack.registration_mode === 'link'
           && (sectionFilled('registration', 'body')({ pack, rows } as CategoryContext)
               || sectionFilled('registration', 'url')({ pack, rows } as CategoryContext))),

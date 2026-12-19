@@ -23,19 +23,28 @@
  * the event page offers and hides something the organiser has typed or
  * collected — the link, or the roster — and the tile they pressed shows none
  * of that. The first choice, on a category with no mode yet, goes straight in.
+ *
+ * WHAT IT COSTS is asked under sign-ups taken here: free, paid through the
+ * store or club running it, or paid on a page of the organiser's own. The last
+ * of those is always on offer; the middle one only where payments have been
+ * switched on. None of it is drawn until the editor knows which (`payment`).
  */
 
 import { useEffect, useState } from 'react';
 import {
-  Button, ButtonPair, Callout, Checkbox, Input, Modal, PanelSection, PickerTile, RichTextEditor,
+  Button, ButtonPair, Callout, Checkbox, Input, Modal, PanelSection, PickerTile, RichTextEditor, Select, friendlyError,
 } from '@battleplans/ui';
 import type { CategoryFormProps } from '../../registry/categories';
 import { CATEGORY_BY_KEY } from '../../registry/categories';
 import { saveCategoryContent } from '../../lib/packs';
-import type { RegistrationMode } from '../../lib/packs';
+import type { Pack, RegistrationMode } from '../../lib/packs';
+import {
+  CURRENCIES, connectPayments, parsePaymentUrl, parsePrice,
+} from '../../lib/payments';
+import type { PaymentMode, PaymentSetup } from '../../lib/payments';
 import { useDebouncedSave } from '../../hooks/useDebouncedSave';
 import RosterPanel from '../RosterPanel';
-import type { RosterOps } from '../RosterPanel';
+import type { RosterOps, RosterPaymentOps } from '../RosterPanel';
 import type { SaveSection } from './SectionForm';
 
 const MODES: { id: Exclude<RegistrationMode, 'none'>; title: string; description: string }[] = [
@@ -62,16 +71,219 @@ interface SectionValue {
   url: string;
 }
 
+/** Leaving a paid mode, said before it happens. Nobody already going is touched. */
+const PAYMENT_SWITCH_COPY: Record<PaymentMode, { title: string; body: string; confirm: string }> = {
+  free: {
+    title:   'Make this event free?',
+    body:    'Nobody new is asked to pay. Everyone going keeps their place, and anyone who has already paid stays marked as paid until you refund them.',
+    confirm: 'Make it free',
+  },
+  native: {
+    title:   'Take payment on BattlePack?',
+    body:    'People pay by card before they get a place, and your payment link is no longer shown. Everyone already going keeps their place and shows as Not paid until they pay. Paid events have no waitlist.',
+    confirm: 'Take payment here',
+  },
+  link: {
+    title:   'Use your own payment page?',
+    body:    'People get their place when they sign up and are then sent to your page to pay. BattlePack can\u2019t see those payments, so you mark who has paid. Anyone who already paid here stays marked as paid.',
+    confirm: 'Use my own page',
+  },
+};
+
+/** Send the organiser to Stripe, and where to bring them back to. Injectable for the gallery. */
+export type ConnectPayments = (locationId: string, returnPath: string) => Promise<{ url?: string; ready?: boolean }>;
+
+/**
+ * What it costs and who takes the money.
+ *
+ * Every field commits on blur, and an unusable one says so and keeps what was
+ * typed, rather than putting the old value back over it.
+ */
+const EntryFee = ({ pack, setup, onChange, reload, connect }: {
+  pack: Pack;
+  setup: PaymentSetup;
+  onChange: (patch: Record<string, unknown>) => void;
+  reload: () => Promise<void>;
+  connect: ConnectPayments;
+}) => {
+  const mode = pack.payment_mode ?? 'free';
+  const seller = setup.seller_name ?? 'the host';
+
+  const priceOf = (p: Pack) => (p.entry_price_cents == null ? '' : (p.entry_price_cents / 100).toFixed(2).replace(/\.00$/, ''));
+  const [price, setPrice] = useState(priceOf(pack));
+  useEffect(() => { setPrice(priceOf(pack)); }, [pack.entry_price_cents]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [url, setUrl] = useState(pack.payment_url ?? '');
+  useEffect(() => { setUrl(pack.payment_url ?? ''); }, [pack.payment_url]);
+  const [pending, setPending] = useState<PaymentMode | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
+
+  // A connected account takes one currency, so it is not the organiser's to choose.
+  const currency = mode === 'native' ? setup.currency : pack.entry_currency ?? setup.currency ?? 'aud';
+  const badPrice = parsePrice(price) === 'invalid';
+  const badUrl   = parsePaymentUrl(url) === 'invalid';
+
+  const commitPrice = () => {
+    const cents = parsePrice(price);
+    if (cents === 'invalid' || (cents === (pack.entry_price_cents ?? null) && currency === pack.entry_currency)) return;
+    onChange({ entry_price_cents: cents, entry_currency: currency });
+  };
+  const commitUrl = () => {
+    const next = parsePaymentUrl(url);
+    if (next === 'invalid' || next === (pack.payment_url ?? null)) return;
+    onChange({ payment_url: next });
+  };
+
+  const switchTo = (next: PaymentMode) => {
+    setPending(null);
+    // A price in the club's currency or none: 40 NZD must not become 40 AUD unasked.
+    const recount = next === 'native' && pack.entry_price_cents != null && setup.currency !== pack.entry_currency;
+    onChange({ payment_mode: next, ...(recount ? { entry_price_cents: null, entry_currency: setup.currency } : {}) });
+  };
+  const pick = (next: PaymentMode) => {
+    if (next === mode) return;
+    if (mode === 'free') switchTo(next); else setPending(next);
+  };
+
+  const startConnect = async () => {
+    if (!setup.seller_id) return;
+    setConnecting(true);
+    setConnectError(null);
+    try {
+      const { url: to } = await connect(setup.seller_id, `/app/${pack.id}/edit`);
+      if (to) { window.location.assign(to); return; }
+      await reload();
+    } catch (e) {
+      setConnectError(friendlyError(e, 'Couldn\u2019t reach Stripe. Please try again in a moment.'));
+    }
+    setConnecting(false);
+  };
+
+  const TILES: { id: PaymentMode; title: string; description: string }[] = [
+    { id: 'free', title: 'Free', description: 'Nothing to pay.' },
+    ...(setup.enabled || mode === 'native'
+      ? [{ id: 'native' as const, title: `Pay ${seller}`, description: 'They pay by card to sign up, straight into the club\u2019s or store\u2019s own account.' }]
+      : []),
+    { id: 'link', title: 'Separate payment link', description: 'They sign up here, then pay on a page of your own.' },
+  ];
+
+  const priceField = (
+    <Input
+      id="pack-entry-price"
+      label={mode === 'link' ? 'Price (optional)' : 'Price'}
+      inputMode="decimal"
+      placeholder="e.g. 40"
+      rightElement={<span className="font-body text-sm text-gray-400">{currency?.toUpperCase()}</span>}
+      state={badPrice ? 'error' : 'default'}
+      helperText={badPrice ? 'Enter an amount between 1 and 2,000, like 40 or 40.50.'
+        : mode === 'link' ? 'Shown on the event page.'
+        : 'Changing it only affects people who haven\u2019t paid yet.'}
+      value={price}
+      onChange={e => setPrice(e.target.value)}
+      onBlur={commitPrice}
+      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+    />
+  );
+  const switching = pending ? PAYMENT_SWITCH_COPY[pending] : null;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <span className="block font-body text-sm font-medium text-white">What it costs</span>
+        <div role="radiogroup" aria-label="What it costs" className="flex flex-col gap-1.5">
+          {TILES.map(t => (
+            <PickerTile key={t.id} align="start" title={t.title} description={t.description}
+              selected={mode === t.id} onSelect={() => pick(t.id)} />
+          ))}
+        </div>
+      </div>
+
+      {mode === 'native' && (!setup.enabled ? (
+        <Callout flavour="warning">
+          Payments have been switched off for {seller}, so nobody new can sign up. Use a separate payment link, or make the event free.
+        </Callout>
+      ) : !setup.ready ? (
+        <Callout flavour="warning" leadingIcon={false}>
+          {setup.can_connect ? (
+            <div className="flex flex-col items-start gap-2">
+              <span>
+                {setup.connected
+                  ? `Stripe still needs a few details before ${seller} can take payments.`
+                  : `Connect ${seller} to Stripe to take payments. You\u2019ll need its bank and business details.`}
+              </span>
+              <Button size="sm" disabled={connecting} onClick={() => void startConnect()}>
+                {connecting ? 'Opening Stripe\u2026' : setup.connected ? 'Finish on Stripe' : 'Connect payments'}
+              </Button>
+            </div>
+          ) : `${seller} isn\u2019t set up to take payments yet. Ask one of its admins to open this event and connect payments.`}
+        </Callout>
+      ) : null)}
+      {connectError && <Callout flavour="bad" onDismiss={() => setConnectError(null)}>{connectError}</Callout>}
+
+      {/* The account decides the currency, so there is no price to type before it exists. */}
+      {mode === 'native' && setup.currency && priceField}
+      {mode === 'native' && setup.currency && pack.entry_price_cents != null && pack.entry_currency !== setup.currency && (
+        <Callout flavour="warning">
+          {seller} takes payments in {setup.currency.toUpperCase()}. Enter the price again in that currency.
+        </Callout>
+      )}
+
+      {mode === 'link' && (
+        <>
+          <Input
+            id="pack-payment-url"
+            label="Payment link"
+            type="url"
+            inputMode="url"
+            placeholder="https://\u2026"
+            state={badUrl ? 'error' : 'default'}
+            helperText={badUrl ? 'That isn\u2019t a web address we can send people to. It needs to start with https://'
+              : 'Where people go to pay. You mark who has paid in the list below.'}
+            value={url}
+            onChange={e => setUrl(e.target.value)}
+            onBlur={commitUrl}
+            onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+          />
+          {priceField}
+          <Select
+            label="Currency"
+            value={currency ?? 'aud'}
+            onChange={e => onChange({ entry_currency: e.target.value })}
+            options={CURRENCIES.map(c => ({ value: c, label: c.toUpperCase() }))}
+          />
+        </>
+      )}
+
+      <Modal open={switching != null} onClose={() => setPending(null)} className="max-w-sm">
+        <div className="flex flex-col gap-4 p-5">
+          <h2 className="font-heading text-xl text-white">{switching?.title}</h2>
+          <p className="font-body text-sm text-gray-300">{switching?.body}</p>
+          <ButtonPair>
+            <Button onClick={() => pending && switchTo(pending)}>{switching?.confirm ?? 'Switch'}</Button>
+            <Button variant="outline" color="secondary" onClick={() => setPending(null)}>Keep it as it is</Button>
+          </ButtonPair>
+        </div>
+      </Modal>
+    </div>
+  );
+};
+
 const RegistrationForm = ({
-  pack, rows, teams, factions, played, onChange, reload,
+  pack, rows, teams, factions, played, payment, onChange, reload,
   save: saveFn = saveCategoryContent,
-  rosterOps,
-}: CategoryFormProps & { save?: SaveSection; rosterOps?: RosterOps }) => {
+  rosterOps, paymentOps, connect = connectPayments,
+}: CategoryFormProps & {
+  save?: SaveSection;
+  rosterOps?: RosterOps;
+  paymentOps?: RosterPaymentOps;
+  connect?: ConnectPayments;
+}) => {
   const definition = CATEGORY_BY_KEY['registration'];
   const content = rows['registration']?.content as { body?: string; url?: string } | null | undefined;
   const stored: SectionValue = { body: content?.body ?? '', url: content?.url ?? '' };
 
   const mode = pack.registration_mode;
+  const paidHere = pack.payment_mode === 'native';
 
   /** The mode a tile asked for, waiting on the dialog. */
   const [pendingMode, setPendingMode] = useState<Exclude<RegistrationMode, 'none'> | null>(null);
@@ -174,6 +386,10 @@ const RegistrationForm = ({
           />
         )}
 
+        {mode === 'battlepack' && payment && (
+          <EntryFee pack={pack} setup={payment} onChange={onChange} reload={reload} connect={connect} />
+        )}
+
         {mode === 'battlepack' && (
           <>
             {/* The cap. A number, not a switch and a number: an empty field
@@ -186,7 +402,9 @@ const RegistrationForm = ({
               inputMode="numeric"
               min={1}
               placeholder="No limit"
-              helperText="How many can be going. Blank for no limit. Add places later and you are asked about anyone waiting."
+              helperText={paidHere
+                ? 'How many can be going. Blank for no limit. Paid events have no waitlist: once the places are taken, the event is full.'
+                : 'How many can be going. Blank for no limit. Add places later and you are asked about anyone waiting.'}
               value={capText}
               onChange={e => setCapText(e.target.value)}
               onBlur={commitCap}
@@ -194,7 +412,7 @@ const RegistrationForm = ({
             />
             {/* Only meaningful with a cap: an uncapped event is never full,
                 so there is nothing to wait for. */}
-            {pack.player_cap != null && (
+            {pack.player_cap != null && !paidHere && (
               <Checkbox
                 label="Allow a waitlist"
                 helperText={pack.waitlist_open
@@ -205,7 +423,8 @@ const RegistrationForm = ({
               />
             )}
             <p className="font-body text-xs text-gray-500">
-              Readers get an <strong className="text-gray-300">I'm going</strong> button
+              Readers get {paidHere ? 'a ' : 'an '}
+              <strong className="text-gray-300">{paidHere ? 'Pay to join' : "I'm going"}</strong> button
               under Key Info and in this section — the document shows it as they will see it.
               {factions.length > 0 ? ' They are asked what they are bringing.' : ''}
               {pack.team_mode === 'player' ? ' They pick a side.' : ''}
@@ -223,6 +442,7 @@ const RegistrationForm = ({
           teams={teams}
           factions={factions}
           rosterOps={rosterOps}
+          paymentOps={paymentOps}
           played={played}
           /* Placing somebody changes a team's headcount, which the document
              shows — so the roster tells the editor and the editor re-reads. */

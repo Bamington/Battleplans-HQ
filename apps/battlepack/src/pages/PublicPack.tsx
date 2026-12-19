@@ -21,14 +21,16 @@
  * address", and a single 404 would throw that away.
  */
 
-import { useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AppFooter, Bookmark, BookmarkBold, Button, ButtonPair, Callout, GAME_BANNERS, GAME_ICONS, Input, Modal, Notebook,
   SearchSelect, Select, Tabs, UsersGroupRounded, eventStyleLabel, supabase,
 } from '@battleplans/ui';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
-import { categoryBody, groupIntoRows, isFull, keyInfoRows, signupRow } from '../components/packBody';
+import { REFUND_RULE, categoryBody, groupIntoRows, isFull, keyInfoRows, signupRow } from '../components/packBody';
+import { cancelPayment, checkPayment, formatPrice, myOrder, packPrice, paidOnline, startCheckout } from '../lib/payments';
+import type { Order, PaymentOutcome } from '../lib/payments';
 import { factionOptions } from '../lib/pickerOptions';
 import AddToCalendar from '../components/AddToCalendar';
 import { CATEGORY_TABS, tabLabel, visibleCategories } from '../registry/categories';
@@ -104,6 +106,11 @@ export default function PublicPack() {
   /** This reader's own row: null when not on the list, else what they have said and whether they are waiting. */
   const [mine, setMine] = useState<MyParticipation | null>(null);
   const [goingBusy, setGoingBusy] = useState(false);
+  /** This reader's payment for this event, if there is one. Its own record: being on the list is not having paid. */
+  const [order, setOrder] = useState<Order | null>(null);
+  /** What the page has to say about signing up or paying, at the top where it is seen. */
+  const [notice, setNotice] = useState<{ flavour: 'default' | 'good' | 'warning' | 'bad'; text: string } | null>(null);
+  const [params, setParams] = useSearchParams();
   /**
    * Whether this reader has SAVED the event — on their list without signing
    * up. Read from the table like `mine` is: the policy shows a caller their
@@ -166,6 +173,63 @@ export default function PublicPack() {
     myParticipation(packId).then(v => { if (!stale) setMine(v); }).catch(() => {});
     return () => { stale = true; };
   }, [packId]);
+
+  // Read whatever the event costs today: one made free after they paid still
+  // owes them the truth. Absent on a database without payments.
+  const knowsPayments = data?.pack?.payment_mode !== undefined;
+  useEffect(() => {
+    if (!packId || !knowsPayments) { setOrder(null); return; }
+    let stale = false;
+    myOrder(packId).then(o => { if (!stale) setOrder(o); }).catch(() => {});
+    return () => { stale = true; };
+  }, [packId, knowsPayments]);
+
+  /**
+   * Back from the payment page.
+   *
+   * Coming back proves nothing, so Stripe is asked, a few times, until it has
+   * an answer. Cancelling lets go of the held place, unless the payment went
+   * through first, in which case it counts. A ref, not state: React runs
+   * effects twice in development and this must happen once.
+   */
+  const returned = params.get('payment');
+  const returnedOrder = params.get('order');
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!returned || !returnedOrder || !packId || handled.current === returnedOrder) return;
+    handled.current = returnedOrder;
+    setParams(p => { p.delete('payment'); p.delete('order'); return p; }, { replace: true });
+
+    const settle = async (status: PaymentOutcome) => {
+      await refresh();
+      setNotice(
+        status === 'paid'     ? { flavour: 'good',    text: 'Payment received. You’re going!' }
+        : status === 'refunded' ? { flavour: 'warning', text: 'Your payment came through too late for a place, so it has been refunded in full.' }
+        : status === 'expired'  ? { flavour: 'default', text: 'You haven’t been charged, and your place has been let go. You can sign up again whenever you like.' }
+        : { flavour: 'warning', text: 'We haven’t heard back about your payment yet. Please don’t pay again. Reload this page in a few minutes.' });
+    };
+
+    void (async () => {
+      try {
+        if (returned === 'cancelled') { await settle(await cancelPayment(returnedOrder)); return; }
+        setNotice({ flavour: 'default', text: 'Confirming your payment…' });
+        let status: PaymentOutcome = 'open';
+        for (let n = 0; n < 8 && status === 'open'; n++) {
+          if (n > 0) await new Promise(r => setTimeout(r, 2000));
+          status = await checkPayment(returnedOrder);
+        }
+        await settle(status);
+      } catch (e) {
+        setNotice({
+          flavour: 'warning',
+          text: returned === 'cancelled'
+            ? friendlyError(e, 'Couldn’t cancel that payment.')
+            : 'We couldn’t check your payment just now. Please don’t pay again. Reload this page in a few minutes.',
+        });
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returned, returnedOrder, packId]);
 
   useEffect(() => {
     if (!packId) { setSaved(false); return; }
@@ -230,6 +294,26 @@ export default function PublicPack() {
    */
   const dropPath = going && !mine?.waitlisted && !mine?.dropped && myMatches.length > 0;
 
+  /** Signing up here means paying here. */
+  const native    = data?.pack?.payment_mode === 'native';
+  const price     = data?.pack ? packPrice(data.pack) : null;
+  const paid      = order?.status === 'paid';
+  /** Paid through us, so the place cannot just be given up: it is refunded first. */
+  const paidHere  = paidOnline(order);
+  const holding   = order?.status === 'pending';
+  /** What they would be charged: an open payment keeps the price it started at. */
+  const priceNow  = holding && order.amount_cents != null && order.currency ? formatPrice(order.amount_cents, order.currency) : price;
+  /** Where the organiser takes the money themselves. Checked again here: it is about to be followed. */
+  const payLink   = data?.pack?.payment_mode === 'link' && data.pack.payment_url?.startsWith('https://') ? data.pack.payment_url : null;
+  const hasPlace  = going && !mine?.waitlisted && !mine?.dropped;
+  const taken     = (data?.going ?? 0) + Math.max(0, (data?.held ?? 0) - (holding ? 1 : 0));
+  /** Somebody with no place yet needs one to be free; somebody already going does not. */
+  const canPayNow = native && !paid && data?.payments_ready === true
+    && (hasPlace || holding || !isFull(taken, data?.pack?.player_cap ?? null));
+  /** On the list and not paid: people who were going before a price was set, or who pay elsewhere. */
+  const owesHere  = going && !mine?.dropped && canPayNow;
+  const owesLink  = hasPlace && !paid ? payLink : null;
+
   const toLogin = () => navigate(`/login?next=${encodeURIComponent(`/${canonicalSlug}`)}`);
 
   /**
@@ -254,6 +338,7 @@ export default function PublicPack() {
   async function refresh() {
     setData(await getPublicPack(canonicalSlug));
     if (packId) setMine(await myParticipation(packId).catch(() => null));
+    if (packId && knowsPayments) setOrder(await myOrder(packId).catch(() => null));
     // The list may have changed by this very write; read it afresh next time.
     setWho(null);
   }
@@ -346,10 +431,33 @@ export default function PublicPack() {
     }
   }
 
+  /**
+   * Hold a place and go to the payment page. Leaves this page, so the busy
+   * state is only put back when it did not.
+   */
+  async function pay(choice: Choice) {
+    const { url, status } = await startCheckout(canonicalSlug, choice);
+    if (url) { window.location.assign(url); return true; }
+    await refresh();
+    if (status === 'paid') setNotice({ flavour: 'good', text: 'You’ve already paid for this event.' });
+    return false;
+  }
+
+  /** Signed up, and the organiser takes the money on a page of their own. Nobody waiting is sent to pay. */
+  async function sendToPayLink() {
+    if (!payLink || !packId) return false;
+    const row = await myParticipation(packId).catch(() => null);
+    if (!row || row.waitlisted) return false;
+    window.location.assign(payLink);
+    return true;
+  }
+
   /** The Key Info row was pressed. */
   async function pressGoing() {
     if (!packId) return;
-    if (asks || dropPath) {
+    // Anything to decide or be told opens the sheet. One tap still joins or
+    // leaves a plain free event.
+    if (asks || dropPath || (going && (paidHere || owesHere || owesLink))) {
       // Signed out gets sent to sign in before being asked anything, rather
       // than filling a sheet in and losing it on submit.
       const { data: auth } = await supabase.auth.getUser();
@@ -360,21 +468,41 @@ export default function PublicPack() {
       return;
     }
     setGoingBusy(true);
+    setNotice(null);
     try {
       if (going) {
         const { data: auth } = await supabase.auth.getUser();
         if (auth.user) await leavePack(packId, auth.user.id);
+      } else if (native) {
+        const { data: auth } = await supabase.auth.getUser();
+        if (!auth.user) { toLogin(); return; }
+        if (await pay({ faction_id: null, team_id: null })) return;
       } else {
         // False means signed out, which on a public page is a prompt rather
         // than an error: send them to sign in and back to this page.
         const ok = await joinPack(canonicalSlug);
         if (!ok) { toLogin(); return; }
+        if (await sendToPayLink()) return;
       }
       // The count on screen comes from the public read, so re-read it rather
       // than guessing: somebody else may have joined since the page loaded.
       await refresh();
-    } catch {
-      // Nothing destructive failed — the button simply did not take.
+    } catch (e) {
+      setNotice({ flavour: 'bad', text: friendlyError(e, 'That did not take. Try again.') });
+    } finally {
+      setGoingBusy(false);
+    }
+  }
+
+  /** The sheet's way to the payment page, for somebody signing up or already on the list. */
+  async function payFromSheet() {
+    setGoingBusy(true);
+    setSheetError(null);
+    try {
+      if (await pay(draft)) return;
+      setSheetOpen(false);
+    } catch (e) {
+      setSheetError(friendlyError(e, 'That did not take. Try again.'));
     } finally {
       setGoingBusy(false);
     }
@@ -387,6 +515,7 @@ export default function PublicPack() {
     try {
       const ok = going ? await setMyChoice(canonicalSlug, draft) : await joinPack(canonicalSlug, draft);
       if (!ok) { toLogin(); return; }
+      if (!going && await sendToPayLink()) return;
       await refresh();
       setSheetOpen(false);
     } catch (e) {
@@ -506,7 +635,9 @@ export default function PublicPack() {
 
   const goingCount   = data.going ?? 0;
   const waitingCount = data.waiting ?? 0;
-  const full         = isFull(goingCount, pack.player_cap);
+  // Places held at the checkout count as taken, except this reader's own.
+  const heldCount    = Math.max(0, (data.held ?? 0) - (holding ? 1 : 0));
+  const full         = isFull(goingCount + heldCount, pack.player_cap);
   // What you said, read back on the row so a blank one ("You're going ·
   // nothing chosen yet") is visibly a thing still to do.
   const choiceText = going && mine && (factionList.length > 0 || teamList.length > 0)
@@ -526,7 +657,12 @@ export default function PublicPack() {
     cap:     pack.player_cap,
     // A closed waitlist: the row says Full and does not press. The column
     // arrived in 20261207100000, so an older read gets the old behaviour.
-    waitlist: pack.waitlist_open ?? true,
+    // A paid event never has one.
+    waitlist: !native && (pack.waitlist_open ?? true),
+    price:    native ? priceNow : null,
+    paying:   native && holding,
+    held:     heldCount,
+    unavailable: native && !data.payments_ready,
     choice:  choiceText,
     onPress: mine?.dropped ? undefined : () => void pressGoing(),
     busy:    goingBusy,
@@ -536,6 +672,12 @@ export default function PublicPack() {
 
   // Once the day has passed the button goes, but the section it sat in
   // stays — so say what happened rather than leave the heading bare.
+  const noticeBox = notice && (
+    <div className="px-5 pt-5" role="status">
+      <Callout flavour={notice.flavour} onDismiss={() => setNotice(null)}>{notice.text}</Callout>
+    </div>
+  );
+
   const closedRow = takesSignups && isPast && !goingRow ? (
     <p className="font-body text-sm text-gray-500">
       {goingCount > 0 ? `${goingCount} ${goingCount === 1 ? 'person' : 'people'} went.` : 'Sign-ups have closed.'}
@@ -901,6 +1043,8 @@ export default function PublicPack() {
             subtitle={pack.format}
           />
 
+          {noticeBox}
+
           <div className="px-5 pt-5 pb-5">
             {/* Same rule as the editor: one tab is not a choice, so the bar is
                 dropped rather than rendered as a control that does nothing. */}
@@ -991,11 +1135,11 @@ export default function PublicPack() {
       >
         <div className="flex flex-col gap-4 p-5">
           <h2 className="font-heading text-xl text-white">
-            {mine?.waitlisted ? "You're on the waitlist" : going ? "You're going" : full ? 'Join the waitlist' : 'Sign up'}
+            {mine?.waitlisted ? "You're on the waitlist" : going ? "You're going" : full && !native ? 'Join the waitlist' : 'Sign up'}
           </h2>
           {/* Said up front, not after: nobody should fill a sheet in thinking
               they are getting a place. */}
-          {!going && full && (
+          {!going && full && !native && (
             <p className="font-body text-sm text-gray-400">
               Every place is taken. You will move up automatically if one opens.
             </p>
@@ -1007,10 +1151,39 @@ export default function PublicPack() {
             </p>
           )}
 
+          {/* Where they stand on the money, before anything they could press. */}
+          {going && paid && (
+            <p className="font-body text-sm text-gray-400">
+              {paidHere
+                ? `You've paid${order.amount_cents != null && order.currency ? ` ${formatPrice(order.amount_cents, order.currency)}` : ''}. If you can't make it, ask the organiser for a refund and they'll take you off the list.`
+                : 'The organiser has marked you as paid.'}
+            </p>
+          )}
+          {owesHere && (
+            <p className="font-body text-sm text-gray-400">
+              {order?.status === 'refunded' ? 'Your payment has been refunded. You still have a place.' : "You haven't paid yet."} Entry is {priceNow}. {REFUND_RULE}
+            </p>
+          )}
+          {owesLink && (
+            <p className="font-body text-sm text-gray-400">
+              {price ? `Entry is ${price}, paid` : 'You pay'} on the organiser's own page. If you've already paid, they'll mark you as paid.
+            </p>
+          )}
+          {!going && native && (
+            <p className="font-body text-sm text-gray-400">
+              Next you pay {priceNow} by card. Your place is held while you do. {REFUND_RULE}
+            </p>
+          )}
+          {!going && payLink && !full && (
+            <p className="font-body text-sm text-gray-400">
+              You'll then be sent to the organiser's page to pay{price ? ` ${price}` : ''}.
+            </p>
+          )}
+
           {/* Searchable, like the game and venue pickers: Age of Sigmar has
               twenty-four armies, and it carries a faction's artwork the day
               one exists. */}
-          {factionList.length > 0 && (
+          {asks && factionList.length > 0 && (
             <SearchSelect
               label="What are you bringing?"
               placeholder="Not decided yet"
@@ -1026,7 +1199,7 @@ export default function PublicPack() {
             />
           )}
 
-          {teamList.length > 0 && (
+          {asks && teamList.length > 0 && (
             <Select
               label="Which side?"
               helperText="A full team cannot be picked, but the organiser can still place you on it."
@@ -1047,19 +1220,38 @@ export default function PublicPack() {
             <Callout flavour="bad" onDismiss={() => setSheetError(null)}>{sheetError}</Callout>
           )}
 
-          <ButtonPair>
-            <Button disabled={goingBusy} onClick={() => { if (asks) void submitSheet(); else setSheetOpen(false); }}>
-              {goingBusy ? 'Saving…' : !asks ? 'Keep my place' : going ? 'Save' : full ? 'Join the waitlist' : "I'm going"}
-            </Button>
+          {/* Nothing to change and no way to leave: one button, to close it. */}
+          {going && !asks && !dropPath && paidHere ? (
+            <Button variant="outline" color="secondary" onClick={() => setSheetOpen(false)}>Close</Button>
+          ) : <ButtonPair>
+            {!going && native ? (
+              <Button disabled={goingBusy} onClick={() => void payFromSheet()}>
+                {goingBusy ? 'Opening payment…' : `Pay ${priceNow}`}
+              </Button>
+            ) : (
+              <Button disabled={goingBusy} onClick={() => { if (asks) void submitSheet(); else setSheetOpen(false); }}>
+                {goingBusy ? 'Saving…' : !asks ? 'Keep my place' : going ? 'Save' : full ? 'Join the waitlist' : "I'm going"}
+              </Button>
+            )}
             <Button variant="outline" color="secondary" disabled={goingBusy} onClick={() => setSheetOpen(false)}>
               Cancel
             </Button>
-          </ButtonPair>
+          </ButtonPair>}
+
+          {owesHere && (
+            <Button variant="outline" disabled={goingBusy} onClick={() => void payFromSheet()}>Pay {priceNow}</Button>
+          )}
+          {owesLink && (
+            <Button variant="outline" disabled={goingBusy} onClick={() => window.location.assign(owesLink)}>
+              Go to the payment page
+            </Button>
+          )}
 
           {/* Leaving is the third thing, apart from the pair: a reader who
               opened this to change their army should not find "I'm not going"
               beside Save. */}
-          {going && (
+          {/* Somebody who paid here has only the drop: leaving waits on a refund. */}
+          {going && (dropPath || !paidHere) && (
             <Button
               variant="ghost"
               color="danger"

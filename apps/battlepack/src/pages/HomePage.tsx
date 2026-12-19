@@ -80,6 +80,8 @@ export default function HomePage() {
   const [packs,   setPacks]   = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState<string | null>(null);
+  /** Why a delete was refused. Said in its own dialog: `error` is only read when the list is empty. */
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [filter,  setFilter]  = useState<Filter>('upcoming');
   const [search,  setSearch]  = useState('');
   const [creating, setCreating] = useState(false);
@@ -104,6 +106,7 @@ export default function HomePage() {
   const [deleteAudience, setDeleteAudience] = useState(0);
   useEffect(() => {
     setDeleteAudience(0);
+    setDeleteError(null);
     if (!pendingDelete) return;
     let cancelled = false;
     calendarAudienceSize(pendingDelete.id).then(n => { if (!cancelled) setDeleteAudience(n); });
@@ -162,13 +165,13 @@ export default function HomePage() {
   async function confirmDelete() {
     if (!pendingDelete || deleting) return;
     setDeleting(true);
-    setError(null);
+    setDeleteError(null);
     try {
       await deletePack(pendingDelete.id);
       setPacks(prev => prev.filter(p => p.id !== pendingDelete.id));
       setPendingDelete(null);
     } catch (e) {
-      setError(friendlyError(e, 'Could not delete that pack.'));
+      setDeleteError(friendlyError(e, 'Could not delete that pack.'));
     } finally {
       setDeleting(false);
     }
@@ -409,6 +412,7 @@ export default function HomePage() {
               ahead — their calendar entry stays until they remove it themselves.
             </p>
           )}
+          {deleteError && <p role="alert" className="font-body text-sm text-red-400">{deleteError}</p>}
           <ButtonPair>
             <Button color="danger" onClick={confirmDelete} disabled={deleting}>
               {deleting ? 'Deleting…' : 'Delete'}
