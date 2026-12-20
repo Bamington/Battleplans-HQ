@@ -1,8 +1,8 @@
 # Payments — plan before execution
 
-Status: **decisions agreed 2026-12-19. Phase 1 is written (database, Stripe
-functions and screens) on branch `battlepack-payments`. Nothing is applied or
-deployed, and it has only been tested against a stand-in for Stripe.** Chris's brief: *"payment
+Status: **decisions agreed 2026-12-19. Phase 1 (database, Stripe functions and
+screens) released 2026-12-20, switched off for every location. No payment has
+been made through real Stripe yet.** Chris's brief: *"payment
 processing. Ideally through Stripe, but I'm open to alternatives."*
 
 ## 1. What it is
