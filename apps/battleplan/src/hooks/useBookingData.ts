@@ -1182,10 +1182,21 @@ export interface VenueEvent {
    * Unset for an event held here.
    */
   heldAt?:   string | null;
+  /** Its address on battlepack.app. Null for a draft that has never had one. */
+  slug:      string | null;
+  /** Object key in the public `pack-banners` bucket; null falls back to the game's art. */
+  banner_path: string | null;
+  /**
+   * Whether this reader may open it in the editor — BattlePack's own
+   * `can_edit_battlepack`, asked rather than re-derived, so a venue admin, a
+   * nominated organiser, the hosting club and a named event admin all get the
+   * answer the editor itself will give them.
+   */
+  canEdit:   boolean;
 }
 
 interface RawPackRow {
-  id: string; name: string; status: string;
+  id: string; name: string; status: string; slug: string | null; banner_path: string | null;
   starts_on: string | null; ends_on: string | null; owner_id: string | null;
   location_id: string | null;
   game: { id: string; name: string; slug: string } | null;
@@ -1236,6 +1247,21 @@ function collectHolds(rows: RawHoldRow[] | null): Map<string, VenueEventHold> {
   return holds;
 }
 
+/**
+ * Which of these packs the reader may edit, by asking `can_edit_battlepack`
+ * once per pack. A column holds a handful, so a few small calls in parallel
+ * beat a new database function. A failed answer counts as "no": the worst
+ * case is a missing Edit item, never one that opens an editor that refuses.
+ */
+async function editablePacks(ids: string[], userId: string | null): Promise<Set<string>> {
+  if (!userId || ids.length === 0) return new Set();
+  const answers = await Promise.all(ids.map(async id => {
+    const { data, error } = await supabase.rpc('can_edit_battlepack', { pack: id });
+    return !error && data === true ? id : null;
+  }));
+  return new Set(answers.filter((id): id is string => id !== null));
+}
+
 export function useVenueEvents(locationIds: string[], userId: string | null) {
   const [events,  setEvents]  = useState<VenueEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1256,7 +1282,7 @@ export function useVenueEvents(locationIds: string[], userId: string | null) {
         .from('battlepacks')
         // Held here, or run from here. A pack links to locations twice, so the
         // venue join has to say which link it means.
-        .select('id, name, status, starts_on, ends_on, owner_id, location_id, game:games(id, name, slug), location:locations!location_id(name)')
+        .select('id, name, status, slug, banner_path, starts_on, ends_on, owner_id, location_id, game:games(id, name, slug), location:locations!location_id(name)')
         .or(`location_id.in.(${key}),host_location_id.in.(${key})`);
 
       if (cancelled) return;
@@ -1279,11 +1305,14 @@ export function useVenueEvents(locationIds: string[], userId: string | null) {
       // What each event actually takes out of the venue. Read from blocked_dates
       // rather than trusted from the pack, so the column shows what a customer
       // will really run into when they try to book.
-      const { data: holdData } = await supabase
-        .from('blocked_dates')
-        .select('battlepack_id, date, table_scope, blocked_date_tables(store_tables(name))')
-        .in('battlepack_id', packs.map(p => p.id))
-        .order('date');
+      const [{ data: holdData }, editable] = await Promise.all([
+        supabase
+          .from('blocked_dates')
+          .select('battlepack_id, date, table_scope, blocked_date_tables(store_tables(name))')
+          .in('battlepack_id', packs.map(p => p.id))
+          .order('date'),
+        editablePacks(packs.map(p => p.id), userId),
+      ]);
 
       if (cancelled) return;
 
@@ -1293,6 +1322,7 @@ export function useVenueEvents(locationIds: string[], userId: string | null) {
         id: p.id, name: p.name, status: p.status,
         starts_on: p.starts_on, ends_on: p.ends_on, game: p.game,
         hold: holds.get(p.id) ?? null,
+        slug: p.slug, banner_path: p.banner_path, canEdit: editable.has(p.id),
         heldAt: p.location_id && !locationIds.includes(p.location_id) ? (p.location?.name ?? 'another venue') : null,
       })));
       setLoading(false);
@@ -1375,7 +1405,7 @@ export function useMyEvents(userId: string | null) {
 
       const { data, error } = await supabase
         .from('battlepacks')
-        .select('id, name, status, starts_on, ends_on, owner_id, game:games(id, name, slug), location:locations!location_id(id, name)')
+        .select('id, name, status, slug, banner_path, starts_on, ends_on, owner_id, game:games(id, name, slug), location:locations!location_id(id, name)')
         .eq('owner_id', userId);
 
       if (cancelled) return;
@@ -1392,11 +1422,14 @@ export function useMyEvents(userId: string | null) {
 
       if (packs.length === 0) { setEvents([]); setLoading(false); return; }
 
-      const { data: holdData } = await supabase
-        .from('blocked_dates')
-        .select('battlepack_id, date, table_scope, blocked_date_tables(store_tables(name))')
-        .in('battlepack_id', packs.map(p => p.id))
-        .order('date');
+      const [{ data: holdData }, editable] = await Promise.all([
+        supabase
+          .from('blocked_dates')
+          .select('battlepack_id, date, table_scope, blocked_date_tables(store_tables(name))')
+          .in('battlepack_id', packs.map(p => p.id))
+          .order('date'),
+        editablePacks(packs.map(p => p.id), userId),
+      ]);
 
       if (cancelled) return;
       const holds = collectHolds(holdData as unknown as RawHoldRow[] | null);
@@ -1405,6 +1438,7 @@ export function useMyEvents(userId: string | null) {
         id: p.id, name: p.name, status: p.status,
         starts_on: p.starts_on, ends_on: p.ends_on, game: p.game,
         hold: holds.get(p.id) ?? null,
+        slug: p.slug, banner_path: p.banner_path, canEdit: editable.has(p.id),
         venueName: p.location?.name ?? null,
       })));
       setLoading(false);

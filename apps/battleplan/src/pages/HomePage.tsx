@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo, useRef, useCallback, type ChangeEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, type ChangeEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { supabase, AppFooter, Button, Modal, Input, Select, SearchSelect, Checkbox, ArrowRight, UserRounded, Widget2, NewsColumn, PaginatedColumn, ScrollColumn, ColumnShell, ColumnHeader, HR, Shield, RichTextEditor, ListCheck, Gallery, Callout, CheckCircle as CheckCircleIcon, CloseCircle, FriendsColumn, ColumnTabBar, useBookingShares, Dropdown, DropdownItem, TrashBinMinimalistic, MenuDots, ProfileModalProvider, HandleLink, Badge, Trophy, COLUMN_ROW, inRegionOf, OpponentPicker } from '@battleplans/ui';
+import { supabase, AppFooter, Button, Modal, Input, Select, SearchSelect, Checkbox, ArrowRight, UserRounded, Widget2, NewsColumn, PaginatedColumn, ScrollColumn, ColumnShell, ColumnHeader, HR, Shield, RichTextEditor, ListCheck, Gallery, Callout, CheckCircle as CheckCircleIcon, CloseCircle, FriendsColumn, ColumnTabBar, useBookingShares, Dropdown, DropdownItem, TrashBinMinimalistic, MenuDots, ProfileModalProvider, HandleLink, Badge, Trophy, COLUMN_ROW, inRegionOf, OpponentPicker, GAME_BANNERS, Pen2, ExternalLink, openInApp, usePlatformApps } from '@battleplans/ui';
 import type { IncomingBookingShare } from '@battleplans/ui';
 import { BattleItem } from '../components/BattleItem';
 import { BattleGridItem } from '../components/BattleGridItem';
@@ -1543,8 +1543,12 @@ function formatEventHold(hold: VenueEvent['hold']): string {
   return `${hold.tableNames.join(', ')} held`;
 }
 
-function EventItem({ event, venueName }: {
+function EventItem({ event, venueName, onOpen, menu }: {
   event: VenueEvent;
+  /** Opens the event's page (or its preview) in a modal. */
+  onOpen?: () => void;
+  /** The kebab, when there is anything in it. */
+  menu?: ReactNode;
   /**
    * Where it runs. Passed only by the organiser's own column, which spans
    * venues; the venue's column omits it because everything in it is already
@@ -1557,7 +1561,13 @@ function EventItem({ event, venueName }: {
   const isDraft = event.status !== 'published';
 
   return (
-    <div className="bg-neutral-800 border border-neutral-700 rounded-lg p-[13px] flex gap-1.5 items-center shadow-md overflow-hidden">
+    <div
+      className={`bg-neutral-800 border border-neutral-700 rounded-lg p-[13px] flex gap-1.5 items-center shadow-md overflow-hidden${onOpen ? ' cursor-pointer hover:border-neutral-600 transition-colors' : ''}`}
+      onClick={onOpen}
+      role={onOpen ? 'button' : undefined}
+      tabIndex={onOpen ? 0 : undefined}
+      onKeyDown={onOpen ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } } : undefined}
+    >
 
       {/* Same thumbnail as a booking row — the two columns sit side by side. */}
       <div className="w-16 h-16 rounded-sm overflow-hidden shrink-0 bg-neutral-700 flex items-center justify-center self-center">
@@ -1595,8 +1605,164 @@ function EventItem({ event, venueName }: {
         </div>
       )}
 
+      {/* Stops the click here so choosing from the menu doesn't also open the event. */}
+      {menu && <div className="self-start shrink-0" onClick={e => e.stopPropagation()}>{menu}</div>}
+
     </div>
   );
+}
+
+/** Where the public pages live when the app list hasn't said (signed-out, or no grant). */
+const BATTLEPACK_URL = 'https://battlepack.app';
+
+/**
+ * BattlePack as this user can reach it: the app entry, or null when they have
+ * no grant for it. An Edit or New Event action is only offered with it,
+ * because the editor and the creator are behind BattlePack's own access check
+ * and a button into a refusal is worse than no button.
+ */
+function useBattlePackApp() {
+  const { apps } = usePlatformApps();
+  return apps.find(a => a.slug === 'battlepack' && a.href !== '#') ?? null;
+}
+
+/** The kebab on an event row. Only rendered for someone who may edit it. */
+function EventMenu({ event, onEdit }: { event: VenueEvent; onEdit: () => void }) {
+  return (
+    <Dropdown
+      align="right"
+      trigger={
+        <button type="button" aria-label={`Options for ${event.name}`} className="p-1 opacity-50 hover:opacity-100 transition-opacity shrink-0">
+          <MenuDots className="w-4 h-4 text-white" />
+        </button>
+      }
+    >
+      <DropdownItem icon={<Pen2 className="w-4 h-4" />} onClick={onEdit}>Edit Event</DropdownItem>
+    </Dropdown>
+  );
+}
+
+/**
+ * An event, opened from a column.
+ *
+ * A PUBLISHED event shows its real public page from battlepack.app in a frame,
+ * so what a venue's people read is exactly what their customers read and the
+ * two can never drift. The frame has its own session (each app keeps its own),
+ * so it reads as signed out; "Open in BattlePack" carries the session across
+ * for anyone who wants to say they're going.
+ *
+ * Anything else — a draft, or one taken down — has no public page to show, so
+ * it gets a preview built from what the column already knows, saying plainly
+ * that nobody else can see it yet.
+ */
+function EventPreviewModal({ event, battlepack, onClose, onEdit }: {
+  event: VenueEvent | null;
+  battlepack: { slug?: string; href: string } | null;
+  onClose: () => void;
+  onEdit: (event: VenueEvent) => void;
+}) {
+  const navigate = useNavigate();
+  const isPublic = event?.status === 'published' && !!event.slug;
+  const base = battlepack?.href ?? BATTLEPACK_URL;
+
+  const banner = event?.banner_path
+    ? supabase.storage.from('pack-banners').getPublicUrl(event.banner_path).data.publicUrl
+    : (event?.game?.slug ? GAME_BANNERS[event.game.slug] : undefined);
+
+  const openFull = () => {
+    if (!event?.slug) return;
+    // Without a grant there is no session worth carrying: a plain new tab.
+    if (battlepack) void openInApp(battlepack, navigate, `/${event.slug}`);
+    else window.open(new URL(`/${event.slug}`, base).href, '_blank', 'noopener');
+  };
+
+  const actions = event && (
+    <div className="flex items-center gap-2 shrink-0">
+      {event.canEdit && battlepack && (
+        <Button variant="outline" color="primary" size="sm" leftIcon={<Pen2 className="w-4 h-4" />} onClick={() => onEdit(event)}>
+          Edit Event
+        </Button>
+      )}
+      {isPublic && (
+        <Button variant="outline" color="primary" size="sm" leftIcon={<ExternalLink className="w-4 h-4" />} onClick={openFull}>
+          <span className="hidden sm:inline">Open in BattlePack</span>
+          <span className="sm:hidden">Open</span>
+        </Button>
+      )}
+      <button type="button" aria-label="Close" onClick={onClose} className="text-neutral-400 hover:text-white p-1">
+        <CloseCircle className="w-6 h-6" />
+      </button>
+    </div>
+  );
+
+  return (
+    <Modal open={event !== null} onClose={onClose} className={isPublic ? 'max-w-[80%]' : 'max-w-lg'}>
+      {event && (isPublic ? (
+        <div className="flex flex-col h-[85dvh]">
+          <div className="flex items-center gap-3 px-4 py-3 border-b border-neutral-700">
+            <h2 className="font-heading text-xl text-white leading-7 truncate flex-1 min-w-0">{event.name}</h2>
+            {actions}
+          </div>
+          <iframe
+            key={event.id}
+            src={new URL(`/${event.slug}`, base).href}
+            title={event.name}
+            className="flex-1 w-full bg-gray-950 rounded-b-lg"
+          />
+        </div>
+      ) : (
+        <div className="flex flex-col">
+          {banner && <img src={banner} alt="" className="w-full aspect-[2/1] object-cover rounded-t-lg" />}
+          <div className="flex flex-col gap-3 p-5">
+            <div className="flex items-start gap-3">
+              <div className="flex flex-col flex-1 min-w-0">
+                <h2 className="font-heading text-2xl text-white leading-8">{event.name}</h2>
+                <span className="font-body text-sm font-bold text-neutral-300 opacity-50">
+                  {[event.game?.slug === 'other' ? null : event.game?.name, event.heldAt ? `at ${event.heldAt}` : null].filter(Boolean).join(' · ') || 'No game'}
+                </span>
+                <span className="font-body text-sm text-neutral-50">{formatEventDates(event.starts_on, event.ends_on)}</span>
+              </div>
+              <Badge variant="outline" color="gray">{event.status === 'unpublished' ? 'Unpublished' : 'Draft'}</Badge>
+            </div>
+            <Callout>
+              {event.status === 'unpublished'
+                ? 'This event has been taken down, so its public page is hidden. Only the people running it can see it here.'
+                : 'This event is still a draft. Only the people running it can see it — its public page appears once it is published.'}
+            </Callout>
+            {actions}
+          </div>
+        </div>
+      ))}
+    </Modal>
+  );
+}
+
+/**
+ * What both event columns share: the event that's open, and the way into the
+ * editor. Edit goes through openInApp, which carries the session across on the
+ * web and swaps the mounted app inside HQ.
+ */
+function useEventActions() {
+  const navigate = useNavigate();
+  const battlepack = useBattlePackApp();
+  const [viewing, setViewing] = useState<VenueEvent | null>(null);
+
+  const edit = (e: VenueEvent) => { if (battlepack) void openInApp(battlepack, navigate, `/app/${e.id}/edit`); };
+
+  const renderItem = (e: VenueEvent, venueName?: string | null) => (
+    <EventItem
+      event={e}
+      venueName={venueName}
+      onOpen={() => setViewing(e)}
+      menu={e.canEdit && battlepack ? <EventMenu event={e} onEdit={() => edit(e)} /> : undefined}
+    />
+  );
+
+  const modal = (
+    <EventPreviewModal event={viewing} battlepack={battlepack} onClose={() => setViewing(null)} onEdit={edit} />
+  );
+
+  return { battlepack, navigate, renderItem, modal };
 }
 
 /**
@@ -1616,10 +1782,12 @@ function MyEventsCard({ userId }: { userId: string | null }) {
   const isOrganiser = useIsOrganiser(userId);
   // Don't go looking until we know they are one.
   const { events, loading } = useMyEvents(isOrganiser ? userId : null);
+  const { renderItem, modal } = useEventActions();
 
   if (!isOrganiser) return null;
 
   return (
+    <>
     <ScrollColumn
       icon={<Trophy className="w-12 h-12 text-primary-500" />}
       title="Your Events"
@@ -1629,8 +1797,10 @@ function MyEventsCard({ userId }: { userId: string | null }) {
       loading={loading}
       empty="Nothing yet. Events you create in BattlePack show up here."
       getKey={e => e.id}
-      renderItem={e => <EventItem event={e} venueName={e.venueName} />}
+      renderItem={e => renderItem(e, e.venueName)}
     />
+    {modal}
+    </>
   );
 }
 
@@ -1649,12 +1819,21 @@ function UpcomingEventsCard({ locationId, userId, kind }: { locationId: string; 
   const enabled = useLocationHasApp(locationId, 'battlepack');
   // Don't go looking for a venue's events until we know it is meant to have any.
   const { events, loading } = useVenueEvents(enabled ? [locationId] : [], userId);
+  const { battlepack, navigate, renderItem, modal } = useEventActions();
 
   // null while the answer is still unknown, so a venue that does have the app
   // doesn't watch its column appear a moment after everything else.
   if (!enabled) return null;
 
+  // Straight into BattlePack's creator with this venue already chosen. Offered
+  // to anyone who can open BattlePack; whether they may put an event HERE is
+  // the creator's question, and it only lists places they may.
+  const newEvent = () => {
+    if (battlepack) void openInApp(battlepack, navigate, `/app?new=1&location=${encodeURIComponent(locationId)}`);
+  };
+
   return (
+    <>
     <ScrollColumn
       icon={<Trophy className="w-12 h-12 text-primary-500" />}
       title="Upcoming Events"
@@ -1664,8 +1843,21 @@ function UpcomingEventsCard({ locationId, userId, kind }: { locationId: string; 
       loading={loading}
       empty="Nothing booked in yet. Events you publish in BattlePack show up here."
       getKey={e => e.id}
-      renderItem={e => <EventItem event={e} />}
+      renderItem={e => renderItem(e)}
+      footer={battlepack ? (
+        <Button
+          variant="outline"
+          color="primary"
+          leftIcon={<AddCircleIcon />}
+          className="w-full justify-center shrink-0"
+          onClick={newEvent}
+        >
+          New Event
+        </Button>
+      ) : undefined}
     />
+    {modal}
+    </>
   );
 }
 
