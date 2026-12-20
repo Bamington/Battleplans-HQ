@@ -12,8 +12,8 @@
  * - /d/:token                      → Read-only view of a deck shared by link (public)
  * - /app                           → App home
  * - /app/admin                      → Admin Tools hub (admin only)
- * - /app/admin/games               → Manage Games (admin only)
- * - /app/admin/packs               → Manage Packs (admin only)
+ * - /app/admin/games               → Card Games (admin only)
+ * - /app/admin/packs               → Card Packs (admin only)
  * - /app/packs                     → Manage packs (placeholder until built)
  * - /app/packs/new                 → Create pack (placeholder; in-app flow uses a modal)
  * - /app/packs/:packId/edit        → Pack editor
@@ -29,7 +29,7 @@
  */
 
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useSearchParams } from 'react-router-dom';
-import { useAuthDestination, useGameArtCatalogue } from '@battleplans/ui';
+import { adminRoutes, useAuthDestination, useGameArtCatalogue } from '@battleplans/ui';
 import ComponentGallery from './pages/ComponentGallery';
 import CardBuilderBloodBowl from './pages/CardBuilderBloodBowl';
 import CardBuilderHaloFlashpoint from './pages/CardBuilderHaloFlashpoint';
@@ -45,13 +45,9 @@ import AppHome from './pages/AppHome';
 import PacksPlaceholder from './pages/PacksPlaceholder';
 import SharedDeck from './pages/SharedDeck';
 import PackEditor from './pages/PackEditor';
-import AdminTools from './pages/AdminTools';
-import ManageUsers from './pages/ManageUsers';
-import ReviewGames from './pages/ReviewGames';
 import ManageGames from './pages/ManageGames';
 import ManageGameTracking from './pages/ManageGameTracking';
 import ManagePacks from './pages/ManagePacks';
-import ManageUpdates from './pages/ManageUpdates';
 import { AdminRoute, ProfilePage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, LocationNewsPage } from '@battleplans/ui';
 
 // ── Root redirect ─────────────────────────────────────────────────────────
@@ -161,13 +157,11 @@ export function appRoutes() {
           <Route path="/app" element={<AppHome />} />
 
           {/* ── Admin (guard: redirects non-admins to /app) ── */}
-          <Route path="/app/admin"        element={<AdminRoute><AdminTools /></AdminRoute>} />
-          <Route path="/app/admin/users"  element={<AdminRoute><ManageUsers /></AdminRoute>} />
+          {/* The hub and every shared tool. */}
+          {adminRoutes()}
           <Route path="/app/admin/games"  element={<AdminRoute><ManageGames /></AdminRoute>} />
-          <Route path="/app/admin/review-games" element={<AdminRoute><ReviewGames /></AdminRoute>} />
           <Route path="/app/admin/games/:gameId/tracking" element={<AdminRoute><ManageGameTracking /></AdminRoute>} />
           <Route path="/app/admin/packs"  element={<AdminRoute><ManagePacks /></AdminRoute>} />
-          <Route path="/app/admin/updates" element={<AdminRoute><ManageUpdates /></AdminRoute>} />
 
           {/* ── Packs — manage + create remain placeholders; edit is the real editor ── */}
           <Route path="/app/packs"               element={<PacksPlaceholder mode="manage" />} />

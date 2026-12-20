@@ -26,9 +26,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { User } from '@supabase/supabase-js';
-import { Capacitor } from '@capacitor/core';
-import { supabase, appendSessionToUrl } from '../lib/supabase';
-import { setCurrentApp, type AppSlug } from '../lib/currentApp';
+import { supabase } from '../lib/supabase';
+import { openInApp } from '../lib/openInApp';
+import { locationPostPath } from '../lib/locationContent';
 import { avatarUrl } from '../lib/avatars';
 import { useProfileDisplay, publishProfileDisplay, clearProfileDisplay } from '../lib/profileDisplay';
 import logotype from '../assets/battlecards-logotype-svg.svg';
@@ -37,6 +37,12 @@ import Dropdown, { DropdownItem, DropdownDivider, DropdownHeader } from './Dropd
 import Settings from '../icons/Settings';
 import UserCircle from '../icons/UserCircle';
 import Pen2 from '../icons/Pen2';
+import MapPin from '../icons/MapPin';
+import Notebook from '../icons/Notebook';
+import UsersGroupRounded from '../icons/UsersGroupRounded';
+import EditLocationProfileModal from './EditLocationProfileModal';
+import type { EditableLocationProfile } from './EditLocationProfileModal';
+import ManageLocationContent from './ManageLocationContent';
 import { profilePath } from './FriendProfileModal';
 import ProfileModal from './ProfileModal';
 import ImpersonationBanner from './ImpersonationBanner';
@@ -67,6 +73,9 @@ export interface Breadcrumb {
   href?: string;
 }
 
+/** The store or club being viewed, and what this user is to it. */
+export type NavbarVenue = EditableLocationProfile & { role?: 'admin' | 'staff' };
+
 interface NavbarProps {
   /** Pin navbar to top of viewport. Set false for in-flow layouts. */
   fixed?: boolean;
@@ -75,11 +84,13 @@ interface NavbarProps {
   /** Right-side content — buttons, links, etc. Rendered before the user area. */
   children?: React.ReactNode;
   /**
-   * Extra user-menu items, shown under Edit Profile / View my Profile behind a
-   * divider — e.g. BattlePlan's "Edit Store Profile" while a venue is selected.
-   * Pass DropdownItems; nothing renders (not even the divider) when omitted.
+   * The store or club picked in the Viewing selector, if any. Adds its options
+   * to the user menu: View its profile for anyone attached to it; Edit (with
+   * its pages and payments) and Manage News for its admins only.
    */
-  userMenuItems?: React.ReactNode;
+  venue?: NavbarVenue | null;
+  /** After the venue's profile is saved, so the page can refresh its copy. */
+  onVenueSaved?: (updated: EditableLocationProfile) => void;
   /**
    * Breadcrumb trail shown after the logo. The last crumb is the current page.
    * On narrow screens only the current page and its parent are shown.
@@ -255,28 +266,12 @@ function NavColumnTabs({ rightSlotRef }: { rightSlotRef: RefObject<HTMLDivElemen
   );
 }
 
-const Navbar = ({ fixed = true, className = '', children, userMenuItems, apps: appsOverride, logo, breadcrumbs = [] }: NavbarProps) => {
+const Navbar = ({ fixed = true, className = '', children, venue, onVenueSaved, apps: appsOverride, logo, breadcrumbs = [] }: NavbarProps) => {
   const navigate = useNavigate();
   const { apps: accessibleApps } = usePlatformApps();
   const apps = appsOverride ?? accessibleApps;
 
-  /**
-   * Move the user to another Battleplans app.
-   *
-   * On the web the apps are separate origins, so this is a real navigation and
-   * the session has to travel with it. Natively they're all the same binary
-   * inside BattlePlan HQ — switching origin there would walk the user out of
-   * the app and into a browser, which is exactly what HQ exists to stop. So
-   * native swaps the mounted app instead and the session simply stays put.
-   */
-  async function switchToApp(app: AppEntry): Promise<void> {
-    if (Capacitor.isNativePlatform() && app.slug) {
-      setCurrentApp(app.slug as AppSlug);
-      navigate('/app');
-      return;
-    }
-    window.location.href = await appendSessionToUrl(app.href);
-  }
+  const switchToApp = (app: AppEntry) => openInApp(app, navigate);
   // realRole gates the "view as" controls; isAdmin follows the previewed role,
   // so Admin Tools correctly disappears while impersonating.
   const { realRole, effectiveRole, isImpersonating } = useEffectiveRole();
@@ -287,6 +282,16 @@ const Navbar = ({ fixed = true, className = '', children, userMenuItems, apps: a
   // update the name and picture the moment it saves.
   const { username, handle, avatarUrl: avatarSrc } = useProfileDisplay();
   const [profileOpen, setProfileOpen] = useState(false);
+  const [editingVenue, setEditingVenue] = useState(false);
+  const [managingNews, setManagingNews] = useState(false);
+
+  // "Store" rather than "Venue": it's the word a shop owner uses for their own
+  // business. A club is a club, and a borrowed room has no profile at all.
+  const managesVenue = !!venue && venue.kind !== 'space' && venue.role === 'admin';
+  // Staff of a venue with no slug would get an empty section — show none.
+  const showVenue = !!venue && venue.kind !== 'space' && (managesVenue || !!venue.slug);
+  const venueNoun = venue?.kind === 'club' ? 'Club' : 'Store';
+  const VenueIcon = venue?.kind === 'club' ? UsersGroupRounded : MapPin;
   const rightSlotRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -461,10 +466,24 @@ const Navbar = ({ fixed = true, className = '', children, userMenuItems, apps: a
                     <span className="text-gray-200">View my Profile</span>
                   </DropdownItem>
                 )}
-                {userMenuItems && (
+                {showVenue && (
                   <>
                     <DropdownDivider />
-                    {userMenuItems}
+                    {managesVenue && (
+                      <DropdownItem icon={<Pen2 className="w-4 h-4 text-gray-400" />} onClick={() => setEditingVenue(true)}>
+                        <span className="text-gray-200">Edit {venueNoun} Profile</span>
+                      </DropdownItem>
+                    )}
+                    {managesVenue && (
+                      <DropdownItem icon={<Notebook className="w-4 h-4 text-gray-400" />} onClick={() => setManagingNews(true)}>
+                        <span className="text-gray-200">Manage News</span>
+                      </DropdownItem>
+                    )}
+                    {venue.slug && (
+                      <DropdownItem icon={<VenueIcon className="w-4 h-4 text-gray-400" />} onClick={() => navigate(profilePath(venue.slug!))}>
+                        <span className="text-gray-200">View {venueNoun} Profile</span>
+                      </DropdownItem>
+                    )}
                   </>
                 )}
                 <DropdownDivider />
@@ -538,6 +557,22 @@ const Navbar = ({ fixed = true, className = '', children, userMenuItems, apps: a
       open={profileOpen}
       onClose={() => setProfileOpen(false)}
     />
+    {venue && managesVenue && (
+      <>
+        <EditLocationProfileModal
+          open={editingVenue}
+          onClose={() => setEditingVenue(false)}
+          location={venue}
+          onSaved={onVenueSaved}
+        />
+        <ManageLocationContent
+          open={managingNews}
+          onClose={() => setManagingNews(false)}
+          location={{ id: venue.id, name: venue.name, slug: venue.slug }}
+          hrefFor={venue.slug ? slug => locationPostPath(venue.slug!, slug) : undefined}
+        />
+      </>
+    )}
     <ImpersonationBanner />
     </>
   );

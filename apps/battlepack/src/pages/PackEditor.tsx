@@ -22,7 +22,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   BuilderShell, ListPanel, EditorPanel, Tabs, Button, ButtonPair, Callout, HR, Modal,
   GAME_BANNERS, GAME_ICONS,
@@ -46,8 +46,10 @@ import {
   syncLeagueDates, moveSegment, listTeams, listFactions, listParticipants, listScores, listMatches,
   listRulesets, BUNDLED_RULESETS, listPageOptions, readLinkedPageIds,
 } from '../lib/packs';
+import { canTakePayment, getPaymentSetup, refreshConnection } from '../lib/payments';
+import type { PaymentSetup } from '../lib/payments';
 import AddCategoryModal from '../components/AddCategoryModal';
-import { categoryBody, formatDate, formatTime, keyInfoRows as keyInfoRowsShared, signupRow } from '../components/packBody';
+import { categoryBody, formatDate, formatTime, keyInfoRows as keyInfoRowsShared, signupPreviewRow } from '../components/packBody';
 import { describeRecurrence } from '../lib/recurrence';
 // Still needed here, by hasContent() rather than by the document rendering.
 import { readChecklist } from '../components/forms/ChecklistSectionForm';
@@ -410,6 +412,23 @@ export default function PackEditor() {
   // and is looked up on its own — the hero, Key Info, the navbar and the
   // Publish panel still need its name and address.
   const listedVenue = venues.find(v => v.id === pack?.location_id) ?? null;
+
+  /**
+   * Who this event's money would go to. Follows the host, because the host is
+   * who sells it. Null when it cannot be read, which hides the payment choices
+   * rather than offering ones that will not save.
+   */
+  const [payment, setPayment] = useState<PaymentSetup | null>(null);
+  const [connectNote, setConnectNote] = useState<{ flavour: 'good' | 'warning' | 'bad'; text: string } | null>(null);
+  const [params, setParams] = useSearchParams();
+  const readPayment = useCallback(
+    () => getPaymentSetup(packId).then(setPayment).catch(() => setPayment(null)),
+    [packId],
+  );
+  useEffect(() => {
+    if (!pagesFor) return;
+    void readPayment();
+  }, [pagesFor, readPayment]);
   const [otherVenue, setOtherVenue] = useState<LocationOption | null>(null);
   useEffect(() => {
     const id = pack?.location_id;
@@ -419,7 +438,7 @@ export default function PackEditor() {
     return () => { cancelled = true; };
   }, [pack?.location_id, listedVenue]);
   const venue = listedVenue ?? (otherVenue?.id === pack?.location_id ? otherVenue : null);
-  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, venue, teams, factions, rulesets, pages, played } : null;
+  const ctx: CategoryContext | null = pack ? { pack, rows, segments, schedule, games, venues, venue, teams, factions, rulesets, pages, played, payment } : null;
   // The host may be a club this user administers but which is not in `venues`
   // (that list is venues you can run events AT), so it is looked up separately.
   const [host, setHost] = useState<LocationOption | null>(null);
@@ -467,6 +486,32 @@ export default function PackEditor() {
       document.getElementById(sectionId(key))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }, []);
+
+  /**
+   * Back from Stripe. `done` means they left its form, not that they finished
+   * it, so Stripe is asked. `again` means the link had run out.
+   */
+  const connect = params.get('connect');
+  const sellerId = payment?.seller_id ?? null;
+  useEffect(() => {
+    if (!connect || !sellerId) return;
+    setParams(p => { p.delete('connect'); return p; }, { replace: true });
+    selectCategory('registration');
+    if (connect === 'again') {
+      setConnectNote({ flavour: 'warning', text: 'That Stripe link had run out. Carry on from here and you’ll get a new one.' });
+      return;
+    }
+    refreshConnection(sellerId)
+      .then(async r => {
+        setConnectNote(r.ready
+          ? { flavour: 'good', text: 'Payments are connected.' }
+          : r.submitted
+            ? { flavour: 'warning', text: 'Stripe is checking your details. This can take a few minutes; come back to this page to see when it’s done.' }
+            : { flavour: 'warning', text: 'Stripe still needs a few details before you can take payments.' });
+        await readPayment();
+      })
+      .catch(e => setConnectNote({ flavour: 'bad', text: friendlyError(e, 'Couldn’t check with Stripe. Reload this page to try again.') }));
+  }, [connect, sellerId, setParams, selectCategory, readPayment]);
 
   /**
    * The single write path for `core`-storage categories.
@@ -828,8 +873,14 @@ export default function PackEditor() {
 
   /** What one category contributes to the document — shared with the public
    *  page at /:slug, so the organiser and the attendee see one document. */
+  /** The row a reader not yet on the list gets, said "open soon" while it could not take their money. */
+  const signupPreviewNow = pack.registration_mode === 'battlepack'
+    ? signupPreviewRow(pack, going, waiting, pack.payment_mode === 'native' && !canTakePayment(pack, payment))
+    : null;
+
   const bodyFor = (c: typeof categories[number]) =>
     categoryBody({
+      signup: signupPreviewNow ? <div className="rounded-xl overflow-hidden">{signupPreviewNow}</div> : undefined,
       category: c, pack, rows, segments, schedule, teams, pages, going, waiting, scores: scoreRows, matches: matchRows, dropped: droppedHandles, guests: guestHandles,
       editing: {
         onSelectSegment: id => { setFocusSegment({ id }); selectCategory('rounds-breaks'); },
@@ -882,9 +933,7 @@ export default function PackEditor() {
         // organiser sees what a reader gets. Same gate as the public page:
         // sign-ups taken here, and the event not already over.
         const isPast = !!pack.starts_on && pack.starts_on < new Date().toISOString().slice(0, 10);
-        const signupPreview = pack.registration_mode === 'battlepack' && !isPast
-          ? signupRow({ state: 'none', going, waiting, cap: pack.player_cap })
-          : null;
+        const signupPreview = isPast ? null : signupPreviewNow;
         return (
           <DocumentRow key="about+key-info">
             <div className="flex-1 min-w-0">{sections}</div>
@@ -1109,6 +1158,7 @@ export default function PackEditor() {
           : activeDefinition?.label ?? 'Editor'
         }>
           {saveError && <Callout flavour="bad" onDismiss={() => setSaveError(null)}>{saveError}</Callout>}
+          {connectNote && <Callout flavour={connectNote.flavour} onDismiss={() => setConnectNote(null)}>{connectNote.text}</Callout>}
 
           {activeKey === ADMINS_KEY ? (
             <EventAdminsPanel pack={pack} />

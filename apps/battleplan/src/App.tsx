@@ -1,17 +1,11 @@
-import { BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
-import { useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
+import { Navigate, BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
+import { adminRoutes, useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
 import { GAME_ICONS } from './components/gameIcons';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
 import BattleStatsPage from './pages/BattleStatsPage.tsx';
 import StoreStatsPage from './pages/StoreStatsPage.tsx';
 import ManageStore from './pages/ManageStore.tsx';
-import AdminPage from './pages/AdminPage.tsx';
-import ManageUsers from './pages/admin/ManageUsers.tsx';
-import ReviewGames from './pages/admin/ReviewGames.tsx';
-import ManageLocations from './pages/admin/ManageLocations.tsx';
-import ManageGames from './pages/admin/ManageGames.tsx';
-import ManageUpdates from './pages/admin/ManageUpdates.tsx';
 import ComponentGallery from './pages/ComponentGallery.tsx';
 import LandingPage from './marketing/pages/LandingPage.tsx';
 import { VENUE_REGIONS_FLOW } from './welcomeFlows.tsx';
@@ -43,12 +37,10 @@ export function appRoutes() {
       <Route path="/app/stats" element={<BattleStatsPage />} />
       <Route path="/app/store-stats" element={<StoreStatsPage />} />
       <Route path="/app/manage-store" element={<ManageStore />} />
-      <Route path="/app/admin" element={<AdminPage />} />
-      <Route path="/app/admin/users" element={<ManageUsers />} />
-      <Route path="/app/admin/locations" element={<ManageLocations />} />
-      <Route path="/app/admin/games" element={<ManageGames />} />
-      <Route path="/app/admin/review-games" element={<ReviewGames />} />
-      <Route path="/app/admin/updates" element={<ManageUpdates />} />
+      {/* The hub and every shared tool. */}
+      {adminRoutes(<span className="font-heading text-white text-base tracking-wide">BattlePlan</span>)}
+      {/* Where Bookable Games used to live. */}
+      <Route path="/app/admin/games" element={<Navigate to="/app/admin/bookable-games" replace />} />
     </Route>
   );
 }

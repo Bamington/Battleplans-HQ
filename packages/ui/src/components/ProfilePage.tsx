@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { supabase, appendSessionToUrl } from '../lib/supabase';
 import { avatarUrl as toAvatarUrl } from '../lib/avatars';
 import { useFriends } from '../hooks/useFriends';
@@ -105,6 +105,18 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
   const app = useCurrentApp();
   // The profile editor, opened from the header by the location's admins.
   const [managing, setManaging] = useState(false);
+  // Back from connecting Stripe: payments-connect returns here, and the editor
+  // reopens on Payments. The parameter goes once used, so a refresh won't.
+  const [search, setSearch] = useSearchParams();
+  const [backFromStripe, setBackFromStripe] = useState<'done' | 'again' | null>(null);
+  const connect = search.get('connect');
+  const canManage = !!myId && !profile && !!place?.viewer.can_manage;
+  useEffect(() => {
+    if (!canManage || (connect !== 'done' && connect !== 'again')) return;
+    setBackFromStripe(connect);
+    setManaging(true);
+    setSearch(p => { p.delete('connect'); return p; }, { replace: true });
+  }, [canManage, connect, setSearch]);
 
   useEffect(() => {
     if (!isProfile) return;
@@ -200,7 +212,8 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
       {myId && !profile && place?.viewer.can_manage && (
         <EditLocationProfileModal
           open={managing}
-          onClose={() => { setManaging(false); refreshPlace(); }}
+          onClose={() => { setManaging(false); setBackFromStripe(null); refreshPlace(); }}
+          backFromStripe={backFromStripe}
           location={{ id: place.location.id, name: place.location.name, icon: place.location.icon, slug: place.location.slug, kind: place.location.kind }}
           onSaved={updated => { if (updated.slug && updated.slug !== handle) navigate(profilePath(updated.slug), { replace: true }); }}
         />

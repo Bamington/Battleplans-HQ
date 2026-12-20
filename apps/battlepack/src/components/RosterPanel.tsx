@@ -21,13 +21,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  Avatar, Button, Callout, Input, PanelSection, Select, Sheet, TrashBinMinimalistic, avatarUrl,
+  Avatar, Badge, Button, Callout, Input, PanelSection, Select, Sheet, TrashBinMinimalistic, avatarUrl,
 } from '@battleplans/ui';
 import {
   listParticipants, addParticipant, leavePack, setParticipantChoice, setParticipantWaitlisted, setParticipantDropped,
   addGuest, renameGuest, assignGuest, playerLabel,
 } from '../lib/packs';
 import type { Choice, Faction, Pack, Participant, Team } from '../lib/packs';
+import {
+  formatPrice, handlesFor, listOrders, markPaid, orderByPerson, paidLabel, paidOnline, refundOrder, removePaid,
+} from '../lib/payments';
+import type { Order } from '../lib/payments';
 import { friendlyError } from '@battleplans/ui';
 
 /** The roster and its writes, injectable so the gallery can drive it from memory. */
@@ -68,6 +72,26 @@ export const LIVE_ROSTER_OPS: RosterOps = {
   assignGuest,
 };
 
+/**
+ * Who has paid, and what an organiser can do about it. Apart from RosterOps
+ * because it is a different record: an order is not a participant.
+ */
+export interface RosterPaymentOps {
+  list:       (packId: string) => Promise<Order[]>;
+  /** Money taken in person or on the organiser's own page. */
+  markPaid:   (packId: string, userId: string, paid: boolean) => Promise<void>;
+  /** Give it back through Stripe, and take them off the list or not. */
+  refund:     (orderId: string, remove: boolean) => Promise<void>;
+  /** Take them off the list and keep the money. */
+  removePaid: (packId: string, userId: string) => Promise<void>;
+  /** Names for people who paid and are no longer on the list. */
+  handles:    (ids: string[]) => Promise<Record<string, string>>;
+}
+
+export const LIVE_PAYMENT_OPS: RosterPaymentOps = {
+  list: listOrders, markPaid, refund: refundOrder, removePaid, handles: handlesFor,
+};
+
 export interface RosterPanelProps {
   pack: Pack;
   /**
@@ -83,6 +107,7 @@ export interface RosterPanelProps {
    */
   teams?: Team[];
   rosterOps?: RosterOps;
+  paymentOps?: RosterPaymentOps;
   /**
    * Somebody was placed, added or removed. The editor re-reads the teams on
    * it, because the document shows each team's headcount.
@@ -97,7 +122,7 @@ export interface RosterPanelProps {
 }
 
 const RosterPanel = ({
-  pack, factions = [], rosterOps = LIVE_ROSTER_OPS, onRosterChanged, played,
+  pack, factions = [], rosterOps = LIVE_ROSTER_OPS, paymentOps = LIVE_PAYMENT_OPS, onRosterChanged, played,
 }: RosterPanelProps) => {
   const [roster,      setRoster]      = useState<Participant[]>([]);
   const [goer,        setGoer]        = useState('');
@@ -116,10 +141,17 @@ const RosterPanel = ({
    * The person a bin, a drop, a rename or a link was pressed on, awaiting the
    * second press in the sheet. Rename and link take a value, typed there.
    */
-  const [confirm, setConfirm] = useState<{ who: Participant; action: 'drop' | 'remove' | 'rename' | 'link' } | null>(null);
+  const [confirm, setConfirm] = useState<{ who: Participant; action: 'drop' | 'remove' | 'rename' | 'link' | 'refund' } | null>(null);
   const [sheetValue, setSheetValue] = useState('');
   /** What the add field takes: a username, or a walk-in's name. */
   const [addMode, setAddMode] = useState<'user' | 'guest'>('user');
+
+  const [orders, setOrders] = useState<Order[]>([]);
+  /** Names for the people in `orders` who are not on the roster. */
+  const [names, setNames] = useState<Record<string, string>>({});
+  /** A refund asked for on somebody who is no longer on the list. */
+  const [stray, setStray] = useState<{ order: Order; name: string } | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
 
   useEffect(() => {
     let stale = false;
@@ -128,6 +160,38 @@ const RosterPanel = ({
       .catch(() => {});
     return () => { stale = true; };
   }, [pack.id, rosterOps]);
+
+  // Read even on a free event: it may have been a paid one, and the people who
+  // paid still have to be refunded. Not read where the event's row carries no
+  // payment column at all, which is a database that has no orders to read.
+  const knowsPayments = pack.payment_mode !== undefined;
+  const readOrders = async () => {
+    if (!knowsPayments) return;
+    const next = await paymentOps.list(pack.id);
+    setOrders(next);
+  };
+  useEffect(() => {
+    if (!knowsPayments) return;
+    let stale = false;
+    paymentOps.list(pack.id)
+      .then(next => { if (!stale) setOrders(next); })
+      .catch(e => { if (!stale) setPaymentError(friendlyError(e, 'Couldn\u2019t load who has paid.')); });
+    return () => { stale = true; };
+  }, [pack.id, paymentOps, knowsPayments]);
+
+  const paymentMode = pack.payment_mode ?? 'free';
+  const paidBy = orderByPerson(orders);
+  /** Paid, and no longer on the list: removed without a refund, so still owed a decision. */
+  const onList = new Set(roster.map(g => g.user_id));
+  const strays = [...paidBy.values()].filter(o => paidOnline(o) && !onList.has(o.user_id));
+  const payingNow = [...paidBy.values()].filter(o => o.status === 'pending' && !onList.has(o.user_id)).length;
+  const strayIds = strays.map(o => o.user_id).join(',');
+  useEffect(() => {
+    if (!strayIds) return;
+    let stale = false;
+    paymentOps.handles(strayIds.split(',')).then(n => { if (!stale) setNames(n); }).catch(() => {});
+    return () => { stale = true; };
+  }, [strayIds, paymentOps]);
 
   /**
    * Run a change to the list, then re-read it.
@@ -143,6 +207,7 @@ const RosterPanel = ({
     try {
       await work();
       setRoster(await rosterOps.list(pack.id));
+      await readOrders().catch(() => {});
       setRosterState('idle');
       onRosterChanged?.();
     } catch (e) {
@@ -199,11 +264,28 @@ const RosterPanel = ({
     return runRosterChange(() => rosterOps.setDropped(pack.id, who.user_id, dropped));
   };
 
-  /** The bin. Somebody with results on the board is asked about first. */
+  /** The bin. Somebody with results on the board, or who has paid, is asked about first. */
   const pressBin = (who: Participant) => {
-    if (played?.has(who.user_id)) setConfirm({ who, action: 'remove' });
+    if (played?.has(who.user_id) || paidBy.get(who.user_id)?.status === 'paid') setConfirm({ who, action: 'remove' });
     else void removeGoer(who);
   };
+
+  const setPaid = (who: Participant, paid: boolean) =>
+    runRosterChange(() => paymentOps.markPaid(pack.id, who.user_id, paid));
+
+  /** Money back, through Stripe. The place goes too only when asked for. */
+  const refund = (order: Order, remove: boolean) => {
+    setConfirm(null);
+    return runRosterChange(() => paymentOps.refund(order.id, remove));
+  };
+
+  const removeKeepingMoney = (who: Participant) => {
+    setConfirm(null);
+    return runRosterChange(() => paymentOps.removePaid(pack.id, who.user_id));
+  };
+
+  /** What is left to give back, as text: part of it may have gone already. */
+  const owed = (o: Order) => (o.amount_cents != null && o.currency ? formatPrice(o.amount_cents - o.refunded_cents, o.currency) : 'their payment');
 
   /**
    * The organiser's override: ignores the lock and ignores capacity, because
@@ -254,7 +336,11 @@ const RosterPanel = ({
   const cap = pack.player_cap;
 
   /** One person's row: name, the faction picker, and the links beneath. */
-  const renderRow = (g: Participant) => (
+  const renderRow = (g: Participant) => {
+    const order = paidBy.get(g.user_id);
+    const paid = g.waitlisted && !order ? null : paidLabel(order, paymentMode);
+    const live = order?.status === 'paid' || order?.status === 'pending';
+    return (
               <div
                 key={g.user_id}
                 className="flex flex-col gap-2 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2"
@@ -314,7 +400,13 @@ const RosterPanel = ({
                     is on every going row: a waitlisted person leaves instead,
                     and a dropped one gets the undo. */}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {(cap != null || waitingList.length > 0) && !g.dropped_at && (
+                  {/* Down here, not beside the name: the panel is narrow, and a
+                      long badge up there leaves no room for who it is about. */}
+                  {paid && <Badge size="sm" variant="outline" color={paid.color}>{paid.text}</Badge>}
+                  {/* Nobody is moved down on a paid event: it has no waitlist,
+                      and a place that was paid for is not given up for free. */}
+                  {(cap != null || waitingList.length > 0) && !g.dropped_at
+                    && (g.waitlisted || (paymentMode !== 'native' && !paidOnline(order))) && (
                     <button
                       type="button"
                       disabled={rosterBusy}
@@ -332,6 +424,36 @@ const RosterPanel = ({
                       className="font-body text-xs text-gray-400 hover:text-white underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
                     >
                       {g.dropped_at ? 'Reinstate' : 'Mark as dropped'}
+                    </button>
+                  )}
+                  {paymentMode !== 'free' && !g.waitlisted && !live && (
+                    <button
+                      type="button"
+                      disabled={rosterBusy}
+                      onClick={() => void setPaid(g, true)}
+                      className="font-body text-xs text-gray-400 hover:text-white underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
+                    >
+                      {paymentMode === 'link' ? 'Mark as paid' : 'Mark paid in person'}
+                    </button>
+                  )}
+                  {order?.source === 'manual' && order.status === 'paid' && (
+                    <button
+                      type="button"
+                      disabled={rosterBusy}
+                      onClick={() => void setPaid(g, false)}
+                      className="font-body text-xs text-gray-400 hover:text-white underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
+                    >
+                      Mark as not paid
+                    </button>
+                  )}
+                  {paidOnline(order) && (
+                    <button
+                      type="button"
+                      disabled={rosterBusy}
+                      onClick={() => setConfirm({ who: g, action: 'refund' })}
+                      className="font-body text-xs text-gray-400 hover:text-white underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
+                    >
+                      Refund
                     </button>
                   )}
                   {/* A walk-in's own two: the name is the organiser's to fix,
@@ -359,7 +481,12 @@ const RosterPanel = ({
                   )}
                 </div>
               </div>
-  );
+    );
+  };
+
+  /** The order behind the open sheet, when there is money we can send back. */
+  const sheetOrder = confirm ? paidBy.get(confirm.who.user_id) : undefined;
+  const sheetPaid  = paidOnline(sheetOrder) ? sheetOrder : null;
 
   return (
     <>
@@ -426,6 +553,39 @@ const RosterPanel = ({
           </div>
         )}
 
+        {payingNow > 0 && (
+          <p className="font-body text-xs text-gray-400">
+            {payingNow === 1
+              ? '1 person is paying now. Their place is held for half an hour.'
+              : `${payingNow} people are paying now. Their places are held for half an hour.`}
+          </p>
+        )}
+
+        {strays.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <p className="font-body text-xs uppercase tracking-[1.2px] text-amber-400 pt-1">
+              Paid, not on the list · {strays.length}
+            </p>
+            {strays.map(o => {
+              const name = names[o.user_id] ? `@${names[o.user_id]}` : 'Someone who paid';
+              return (
+                <div key={o.id} className="flex items-center gap-2 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2">
+                  <span className="flex-1 min-w-0 truncate font-body text-sm text-gray-200">{name}</span>
+                  <Button size="sm" variant="outline" color="secondary" className="whitespace-nowrap" disabled={rosterBusy}
+                    aria-label={`Refund ${name} ${owed(o)}`}
+                    onClick={() => setStray({ order: o, name })}>
+                    Refund
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {paymentError && (
+          <Callout flavour="bad" onDismiss={() => setPaymentError(null)}>{paymentError}</Callout>
+        )}
+
         {/* Full width, with the button on the row beneath: the label is
             long ("Add someone else coming") and a field beside a button was
             two words wide. */}
@@ -490,14 +650,27 @@ const RosterPanel = ({
         footer={confirm && (
           <div className="flex items-center gap-2">
             <Button variant="ghost" className="flex-1" disabled={rosterBusy} onClick={() => setConfirm(null)}>
-              {confirm.action === 'rename' || confirm.action === 'link' ? 'Cancel' : 'Keep them'}
+              {confirm.action === 'rename' || confirm.action === 'link' || confirm.action === 'refund' ? 'Cancel' : 'Keep them'}
             </Button>
-            {confirm.action === 'remove' && (
+            {confirm.action === 'remove' && !sheetPaid && played?.has(confirm.who.user_id) && (
               <Button variant="outline" disabled={rosterBusy} onClick={() => void setDropped(confirm.who, true)}>
                 Drop them instead
               </Button>
             )}
-            {confirm.action === 'rename' ? (
+            {confirm.action === 'remove' && sheetPaid ? (
+              <>
+                <Button variant="outline" color="danger" disabled={rosterBusy} onClick={() => void removeKeepingMoney(confirm.who)}>
+                  Don’t refund
+                </Button>
+                <Button color="danger" disabled={rosterBusy} onClick={() => void refund(sheetPaid, true)}>
+                  Refund
+                </Button>
+              </>
+            ) : confirm.action === 'refund' ? (
+              <Button color="danger" disabled={rosterBusy || !sheetPaid} onClick={() => sheetPaid && void refund(sheetPaid, false)}>
+                {sheetPaid ? `Refund ${owed(sheetPaid)}` : 'Refund'}
+              </Button>
+            ) : confirm.action === 'rename' ? (
               <Button disabled={rosterBusy || !sheetValue.trim()} onClick={() => void renameWalkIn(confirm.who)}>
                 Save the name
               </Button>
@@ -543,6 +716,14 @@ const RosterPanel = ({
             />
           </div>
         )}
+        {confirm?.action === 'refund' && (
+          <div className="flex flex-col gap-3 p-5">
+            <h2 className="font-heading text-2xl leading-8 text-white">Refund {playerLabel(confirm.who)}?</h2>
+            <p className="font-body text-sm text-gray-400">
+              {sheetPaid ? `${owed(sheetPaid)} goes` : 'Their payment goes'} back to the card they paid with. They keep their place and show as Refunded. To take them off the list as well, use the bin instead.
+            </p>
+          </div>
+        )}
         {confirm && (confirm.action === 'drop' || confirm.action === 'remove') && (
           <div className="flex flex-col gap-3 p-5">
             <h2 className="font-heading text-2xl leading-8 text-white">
@@ -553,8 +734,44 @@ const RosterPanel = ({
                 ? (played?.has(confirm.who.user_id)
                     ? 'Their results so far stay on the board and still count for their opponents. Any match of theirs in a round nobody has played yet comes off, they are not paired again, and their place opens. You can reinstate them later.'
                     : 'They have nothing on the board yet. They are not paired, their place opens, and they stay on the list in case they come back — you can reinstate them later.')
-                : 'They have results on the board. Removing them deletes those results and every match they played, which changes their opponents\u2019 records. Marking them as dropped keeps all of that and only takes them out of the running.'}
+                : played?.has(confirm.who.user_id)
+                  ? 'They have results on the board. Removing them deletes those results and every match they played, which changes their opponents\u2019 records. Marking them as dropped keeps all of that and only takes them out of the running.'
+                  : 'They come off the list and their place opens.'}
             </p>
+            {/* Only money that came through us can go back through us. */}
+            {confirm.action === 'remove' && sheetPaid && (
+              <p className="font-body text-sm text-gray-300">
+                They paid online. Refunding sends {owed(sheetPaid)} back to their card. If you don’t refund them now, you can still do it later from this list.
+              </p>
+            )}
+            {confirm.action === 'remove' && !sheetPaid && sheetOrder?.status === 'paid' && (
+              <p className="font-body text-sm text-gray-300">
+                You marked them as paid. BattlePack didn’t take that money, so any refund is yours to give.
+              </p>
+            )}
+            {confirm.action === 'drop' && sheetPaid && (
+              <p className="font-body text-sm text-gray-300">
+                This doesn’t refund them. You can do that separately.
+              </p>
+            )}
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={stray != null} onClose={() => setStray(null)} className="max-w-md"
+        footer={stray && (
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" className="flex-1" disabled={rosterBusy} onClick={() => setStray(null)}>Cancel</Button>
+            <Button color="danger" disabled={rosterBusy} onClick={() => { const o = stray.order; setStray(null); void refund(o, false); }}>
+              Refund {owed(stray.order)}
+            </Button>
+          </div>
+        )}
+      >
+        {stray && (
+          <div className="flex flex-col gap-3 p-5">
+            <h2 className="font-heading text-2xl leading-8 text-white">Refund {stray.name}?</h2>
+            <p className="font-body text-sm text-gray-400">{owed(stray.order)} goes back to the card they paid with.</p>
           </div>
         )}
       </Sheet>

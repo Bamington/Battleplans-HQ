@@ -1,15 +1,20 @@
+/**
+ * BookableGamesPage.tsx — which games people can pick when booking a table.
+ *
+ * One switch per game (games.enabled_battleplan). Called Manage Games while it
+ * lived in BattlePlan; renamed because BattleCards has its own list of games.
+ */
+
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  AdminRoute,
-  AltArrowLeft,
-  Button,
-  Widget2,
-  supabase,
-} from '@battleplans/ui';
-import AppNavbar from '../../components/AppNavbar';
-import { GAME_ICONS } from '../../components/gameIcons';
-import { friendlyError } from '@battleplans/ui';
+import { supabase } from '../lib/supabase';
+import { friendlyError } from '../lib/errors';
+import { GAME_ICONS } from '../lib/gameArt';
+import AltArrowLeft from '../icons/AltArrowLeft';
+import Widget2 from '../icons/Widget2';
+import Button from '../components/Button';
+import Navbar from '../components/Navbar';
+import type { Breadcrumb } from '../components/Navbar';
 
 type GameRow = {
   id: string;
@@ -18,11 +23,19 @@ type GameRow = {
   enabled_battleplan: boolean;
 };
 
-const BattlePlanLogo = () => (
-  <span className="font-heading text-white text-base tracking-wide">BattlePlan</span>
-);
+export interface BookableGamesPageProps {
+  logo?: React.ReactNode;
+  /** Breadcrumb trail. Defaults to Home / Admin Tools / Bookable Games. */
+  breadcrumbs?: Breadcrumb[];
+}
 
-function ManageGamesInner() {
+const DEFAULT_CRUMBS: Breadcrumb[] = [
+  { label: 'Home', href: '/app' },
+  { label: 'Admin Tools', href: '/app/admin' },
+  { label: 'Bookable Games' },
+];
+
+export default function BookableGamesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: BookableGamesPageProps) {
   const navigate = useNavigate();
   const [games, setGames] = useState<GameRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,13 +74,13 @@ function ManageGamesInner() {
 
   return (
     <div className="min-h-screen flex flex-col bg-neutral-950">
-      <AppNavbar fixed={false} logo={<BattlePlanLogo />} />
+      <Navbar fixed={false} logo={logo} breadcrumbs={breadcrumbs} />
 
       <div className="flex-1 flex flex-col items-center p-8 pt-10">
         <div className="w-full max-w-2xl flex flex-col gap-6">
 
           <div className="flex items-center gap-3">
-            <h1 className="font-heading text-xl text-white">Manage Games</h1>
+            <h1 className="font-heading text-xl text-white">Bookable Games</h1>
             {!loading && (
               <span className="font-body text-sm text-neutral-500 ml-auto">
                 {games.length} {games.length === 1 ? 'game' : 'games'}
@@ -143,13 +156,5 @@ function ManageGamesInner() {
         </div>
       </div>
     </div>
-  );
-}
-
-export default function ManageGames() {
-  return (
-    <AdminRoute>
-      <ManageGamesInner />
-    </AdminRoute>
   );
 }

@@ -23,6 +23,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   GalleryShell,
   GallerySection,
@@ -68,7 +69,8 @@ import AddCategoryModal from '../components/AddCategoryModal';
 import PublishPanel from '../components/PublishPanel';
 import EventAdminsPanel from '../components/EventAdminsPanel';
 import type { AdminOps } from '../components/EventAdminsPanel';
-import type { RosterOps } from '../components/RosterPanel';
+import type { RosterOps, RosterPaymentOps } from '../components/RosterPanel';
+import type { Order, PaymentSetup } from '../lib/payments';
 import LinkPreview from '../components/LinkPreview';
 import CategoryListItem from '../components/CategoryListItem';
 import AddToCalendar from '../components/AddToCalendar';
@@ -104,7 +106,7 @@ import type {
   Ruleset, Scheme, SchemeOutcome, Tiebreaker,
 } from '../lib/packs';
 import { icsForEvents, packCalendarEvents } from '../lib/calendar';
-import { categoryBody, keyInfoRows, periodRange } from '../components/packBody';
+import { categoryBody, keyInfoRows, periodRange, signupRow } from '../components/packBody';
 
 // ── Local nav ────────────────────────────────────────────────────────────────
 
@@ -135,6 +137,7 @@ const LOCAL_PAGES: GalleryPage[] = [
       { href: '#nav-host-location-form',  label: 'Host & Location Form',  icon: <MapPin className="w-5 h-5" /> },
       { href: '#nav-rounds-breaks-form',  label: 'Rounds & Breaks Form', icon: <ListCheck className="w-5 h-5" /> },
       { href: '#nav-registration-form',   label: 'Registration Form',    icon: <UserPlusRounded className="w-5 h-5" /> },
+      { href: '#nav-signup-row',          label: 'Sign-up Row',          icon: <UserPlusRounded className="w-5 h-5" /> },
       { href: '#nav-teams-form',          label: 'Teams Form',           icon: <UsersGroupRounded className="w-5 h-5" /> },
       { href: '#nav-scoring-form',        label: 'Scoring Form',         icon: <Trophy className="w-5 h-5" /> },
       { href: '#nav-pairings-form',       label: 'Pairings Form',        icon: <Trophy className="w-5 h-5" /> },
@@ -1936,8 +1939,69 @@ const PairingsFormDemo = () => {
   );
 };
 
+/** Where a store or club can be with payments, as the Registration form meets each. */
+const DEMO_SETUPS: Record<string, { label: string; setup: PaymentSetup | null }> = {
+  ready:   { label: 'Connected', setup: { seller_id: 'l1', seller_name: 'Mini Myths', enabled: true, connected: true, ready: true, currency: 'aud', can_connect: true } },
+  connect: { label: 'Not connected, an admin', setup: { seller_id: 'l1', seller_name: 'Mini Myths', enabled: true, connected: false, ready: false, currency: null, can_connect: true } },
+  finish:  { label: 'Half connected, an admin', setup: { seller_id: 'l1', seller_name: 'Mini Myths', enabled: true, connected: true, ready: false, currency: 'aud', can_connect: true } },
+  ask:     { label: 'Not connected, not an admin', setup: { seller_id: 'l1', seller_name: 'Mini Myths', enabled: true, connected: false, ready: false, currency: null, can_connect: false } },
+  off:     { label: 'Payments not switched on', setup: { seller_id: 'l1', seller_name: 'Mini Myths', enabled: false, connected: false, ready: false, currency: null, can_connect: true } },
+  unknown: { label: 'Not known yet', setup: null },
+};
+
+/** Every state of the sign-up row, free and paid. The page passes a press; these are the drawing. */
+const SignupRowDemo = () => {
+  const base = { going: 12, waiting: 0, cap: 20, onPress: () => {} } as const;
+  const CASES: { label: string; row: ReactNode }[] = [
+    { label: 'Free',                   row: signupRow({ ...base, state: 'none' }) },
+    { label: 'Going',                  row: signupRow({ ...base, state: 'going', choice: 'Space Marines' }) },
+    { label: 'Full, with a waitlist',  row: signupRow({ ...base, state: 'none', going: 20, waiting: 2 }) },
+    { label: 'Waiting',                row: signupRow({ ...base, state: 'waitlisted', going: 20, waiting: 3 }) },
+    { label: 'Full, no waitlist',      row: signupRow({ ...base, state: 'none', going: 20, waitlist: false }) },
+    { label: 'Dropped out',            row: signupRow({ ...base, state: 'dropped' }) },
+    { label: 'Paid here',              row: signupRow({ ...base, state: 'none', price: '$40.00', waitlist: false }) },
+    { label: 'Paid here, others paying', row: signupRow({ ...base, state: 'none', price: '$40.00', held: 2, waitlist: false }) },
+    { label: 'Left the payment page',  row: signupRow({ ...base, state: 'none', price: '$40.00', paying: true, waitlist: false }) },
+    { label: 'Paid here, not ready',   row: signupRow({ ...base, state: 'none', price: '$40.00', unavailable: true, waitlist: false }) },
+  ];
+  return (
+    <div className="w-full grid gap-4 md:grid-cols-2">
+      {CASES.map(c => (
+        <div key={c.label} className="flex flex-col gap-1.5">
+          <span className="font-body text-xs text-gray-500">{c.label}</span>
+          <div className="rounded-xl overflow-hidden">{c.row}</div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 const RegistrationFormDemo = () => {
-  const [pack, setPack] = useState<Pack>(demoPack({ registration_mode: 'link', team_mode: 'organiser', player_cap: 3 }));
+  const [pack, setPack] = useState<Pack>(demoPack({ registration_mode: 'link', team_mode: 'organiser', player_cap: 3, payment_mode: 'free' }));
+  const [setupKey, setSetupKey] = useState('ready');
+
+  // One who paid online, one marked by hand, one refunded, one paid and gone.
+  const ordersRef = useRef<Order[]>([
+    { id: 'o2', user_id: 'u2', source: 'stripe', status: 'paid',     amount_cents: 4000, currency: 'aud', refunded_cents: 0,    dispute_status: null, created_at: '2026-11-29T00:00:00Z' },
+    { id: 'o7', user_id: 'u7', source: 'manual', status: 'paid',     amount_cents: 4000, currency: 'aud', refunded_cents: 0,    dispute_status: null, created_at: '2026-12-02T00:00:00Z' },
+    { id: 'o6', user_id: 'u6', source: 'stripe', status: 'refunded', amount_cents: 4000, currency: 'aud', refunded_cents: 4000, dispute_status: null, created_at: '2026-11-28T00:00:00Z' },
+    { id: 'o9', user_id: 'u9', source: 'stripe', status: 'paid',     amount_cents: 4000, currency: 'aud', refunded_cents: 0,    dispute_status: null, created_at: '2026-11-27T00:00:00Z' },
+  ]);
+  const paymentOps: RosterPaymentOps = useMemo(() => ({
+    list: async () => ordersRef.current,
+    handles: async ids => Object.fromEntries(ids.map(id => [id, 'movedaway'])),
+    markPaid: async (_packId, userId, paid) => {
+      ordersRef.current = paid
+        ? [...ordersRef.current, { id: `m-${userId}-${ordersRef.current.length}`, user_id: userId, source: 'manual', status: 'paid', amount_cents: 4000, currency: 'aud', refunded_cents: 0, dispute_status: null, created_at: new Date().toISOString() }]
+        : ordersRef.current.map(o => (o.user_id === userId && o.source === 'manual' ? { ...o, status: 'voided' } : o));
+    },
+    refund: async (orderId, remove) => {
+      const order = ordersRef.current.find(o => o.id === orderId);
+      ordersRef.current = ordersRef.current.map(o => (o.id === orderId ? { ...o, status: 'refunded', refunded_cents: o.amount_cents ?? 0 } : o));
+      if (remove) putRoster(rosterRef.current.filter(g => g.user_id !== order?.user_id));
+    },
+    removePaid: async (_packId, userId) => { putRoster(rosterRef.current.filter(g => g.user_id !== userId)); },
+  }), []);
   const [row, setRow] = useState<PackCategoryRow>({
     pack_id: 'demo', category_key: 'registration', hidden: false, sort_order: null,
     content: { body: 'Register by Friday so we can sort the tables.', url: 'https://www.bestcoastpairings.com/' },
@@ -2066,17 +2130,32 @@ const RegistrationFormDemo = () => {
               }
               if ('player_cap' in patch) setPack(p => ({ ...p, player_cap: typeof patch.player_cap === 'number' ? patch.player_cap : null }));
               if (typeof patch.waitlist_open === 'boolean') setPack(p => ({ ...p, waitlist_open: patch.waitlist_open as boolean }));
+              if (['payment_mode', 'entry_price_cents', 'entry_currency', 'payment_url'].some(k => k in patch)) {
+                setPack(p => ({ ...p, ...patch }));
+              }
             }}
             save={save}
             rosterOps={rosterOps}
+            payment={DEMO_SETUPS[setupKey].setup}
+            paymentOps={paymentOps}
+            connect={async () => { setSetupKey('ready'); return { ready: true }; }}
           />
         </div>
         <div className="flex-1 min-w-0 bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+          <div className="mb-4">
+            <Select
+              label="Where the club is with payments"
+              value={setupKey}
+              onChange={e => setSetupKey(e.target.value)}
+              options={Object.entries(DEMO_SETUPS).map(([value, s]) => ({ value, label: s.label }))}
+            />
+          </div>
           <p className="font-body text-xs uppercase tracking-[1.2px] text-gray-500 mb-2">
             As the document renders it
           </p>
           {categoryBody({
-            category: registration, pack, rows, segments: DEMO_SEGMENTS, schedule: [], teams,
+            category: registration, pack, rows, editing: { onSelectSegment: () => {}, onMoveSegment: () => {} },
+            segments: DEMO_SEGMENTS, schedule: [], teams,
             going:   roster.filter(g => !g.waitlisted).length,
             waiting: roster.filter(g =>  g.waitlisted).length,
           })}
@@ -2095,7 +2174,11 @@ const RegistrationFormDemo = () => {
         organiser's override everywhere: it ignores the lock, the team places
         and the cap, because the person running the event is who those limits
         are there to serve. Try adding <code>@nobody</code> for the database's
-        own refusal.
+        own refusal. On BattlePack also asks what it costs: choose to be paid
+        through the club and change where the club is with payments to see who
+        is asked to connect it. Every name then says whether it has paid, and
+        somebody who paid online cannot be removed without being asked about a
+        refund first.
       </GalleryNote>
     </div>
   );
@@ -2675,6 +2758,10 @@ const ComponentGallery = () => {
 
       <GallerySection id="nav-registration-form" title="Registration Form">
         <RegistrationFormDemo />
+      </GallerySection>
+
+      <GallerySection id="nav-signup-row" title="Sign-up Row">
+        <SignupRowDemo />
       </GallerySection>
 
       <GallerySection id="nav-scoring-form" title="Scoring Form">

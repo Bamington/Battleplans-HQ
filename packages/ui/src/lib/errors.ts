@@ -61,6 +61,8 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   location_profiles_links_array:  'That’s too many links. You can have up to 8.',
   club_venues_one_home:           'A club can only have one home venue.',
   battlepacks_has_an_organisation: 'An event needs a venue or a club running it.',
+  battlepacks_entry_price_check:  'The entry price has to be between 1 and 2,000.',
+  battlepacks_payment_url_check:  'A payment link has to start with https://',
 };
 
 function constraintMessage(name: string, unique: boolean): string {

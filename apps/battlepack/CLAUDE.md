@@ -432,6 +432,39 @@ and in the calendar entry (`keyInfoRows`, `calendar.ts`) and is never written
 to `locations`; blank means the venue's own, which is why that is the
 placeholder.
 
+## Entry fees: an order is not a participant
+
+`battlepacks.payment_mode` says what a sign-up on BattlePack costs: `free`,
+`native` (paid by card through Stripe, into the club's or store's OWN account)
+or `link` (they sign up here, then pay on the organiser's page). The plan, the
+setup steps and what is left are in [docs/payments-plan.md](docs/payments-plan.md).
+
+- **This is a different axis from `registration_mode: 'link'`**, where nobody
+  signs up here at all. Both links stay: native payment is an extra, never a
+  replacement.
+- **An order holds a place; only a PAID order makes a participant**, and only
+  the Stripe functions say an order is paid. Coming back to
+  `?payment=done` proves nothing: the page asks `checkPayment` and says
+  "Confirming your payment" until it hears. Held places count against the cap
+  (`held` on `battlepack_by_slug`).
+- **A paid event has no waitlist.** Full is full, so the checkbox is hidden.
+- **Somebody who paid here cannot leave by themselves.** They ask the
+  organiser, who refunds from the roster. `REFUND_RULE` in packBody.tsx is the
+  wording beside the button; change it when leaving refunds by itself.
+- **Removing a person and refunding them are two answers.** RosterPanel asks.
+  Anyone removed unrefunded stays under "Paid, not on the list".
+- **Native is offered only where `locations.payments_enabled` is on** (Allow
+  Stripe Payments in Manage Locations), and takes money only once the account is connected
+  (`canTakePayment`). Connecting is for the location's admins, from here or
+  from Payments in the club's profile editor, once per location; organisers are
+  told to ask one.
+- **The app runs against a database without the payments migration.** The
+  fields on `Pack` are optional and `getPaymentSetup` answers null, which
+  hides every payment control. Keep that until the migration is in production.
+- [payments.ts](src/lib/payments.ts) is the one place that reads orders, calls
+  the functions and formats a price. Connecting to Stripe is the shared part:
+  `packages/ui/src/lib/payments.ts`.
+
 ## Resources can point at a club's or store's pages
 
 A club writes its hobby standards once, as a page on its profile (Manage
@@ -467,8 +500,8 @@ design is in keeping them apart:
 - **A FACTION is a fact about the game.** "Space Marines" means the same at
   every Warhammer 40,000 event, so lists live on `game_factions`, keyed to a
   game, shared by every pack, and curated in **Game Factions**
-  (`/app/admin/game-factions`, a shared page in `packages/ui`, mounted by
-  BattlePack only). Admins seed and tidy; an organiser may ADD one through
+  (`/app/admin/game-factions`, a shared page in `packages/ui`, in every
+  app). Admins seed and tidy; an organiser may ADD one through
   `add_game_faction` — a missing army must not stop a sign-up — and that is
   all they may do. A pack with a game that has a list asks every player for
   one; a game with no list asks nothing, and there is NOTHING TO CONFIGURE on

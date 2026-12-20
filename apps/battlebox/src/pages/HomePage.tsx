@@ -4,6 +4,7 @@ import {
   supabase, AppFooter, Button, Input,
   ScrollColumn, NewsColumn, AddCircle, Magnifer, UserRounded, Filter, ListCheck, Gallery,
   COLUMN_ROW, ColumnTabBar, listFriends, FriendsColumn, ProfileModalProvider,
+  StoreSelector, useViewingLocation,
 } from '@battleplans/ui';
 import type { ColumnHeaderToggle } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
@@ -746,6 +747,7 @@ function useIsDesktop() {
 
 export default function HomePage() {
   const [userId, setUserId] = useState<string | null>(null);
+  const viewing = useViewingLocation('battlebox', userId);
   const isDesktop = useIsDesktop();
 
   // A model modal and a collection modal, opened one at a time — opening either
@@ -776,7 +778,25 @@ export default function HomePage() {
           just below the fold and the columns reclaim its height. */}
       <div className="h-dvh flex flex-col min-h-0">
 
-        <AppNavbar fixed={false} logo={<BattleBenchLogo />} />
+        <AppNavbar
+          fixed={false}
+          logo={<BattleBenchLogo />}
+          venue={viewing.selected && { ...viewing.selected, role: 'admin' }}
+          onVenueSaved={viewing.refetch}
+        >
+          {/* Nothing on this screen changes with it: it says whose options
+              the user menu carries, as in the other apps. */}
+          {viewing.locations.length > 0 && (
+            <StoreSelector
+              locations={viewing.locations}
+              selectedId={viewing.selectedId}
+              onSelect={viewing.select}
+              emptyOption
+              emptyLabel="Your Profile"
+              headerLabel="Viewing"
+            />
+          )}
+        </AppNavbar>
 
         <main className="flex flex-1 min-h-0 items-stretch pt-2.5 w-full">
           <div className={`${COLUMN_ROW} pb-2 lg:pb-0`}>

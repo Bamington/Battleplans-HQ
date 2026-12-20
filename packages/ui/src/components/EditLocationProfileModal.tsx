@@ -1,11 +1,11 @@
 /**
  * EditLocationProfileModal — a venue or club admin edits its public profile
  *
- * Opened from "Edit Store Profile" / "Edit Club Profile" in BattlePlan's user
- * menu while that location is selected, and from "Manage club" / "Manage
+ * Opened from "Edit Store Profile" / "Edit Club Profile" in the user menu
+ * (Navbar) while that location is selected, and from "Manage club" / "Manage
  * store" in the header of the profile itself (ProfilePage, LocationNewsPage)
  * in every app. Stores and clubs get the same editor; a club also gets its
- * public switch and a Venues tab.
+ * public switch and a Venues tab, and one allowed to take payments gets Payments.
  *
  *   Basics — logo, name, tagline, @profile name, (club) public page,
  *            Store/Club Stats
@@ -16,6 +16,10 @@
  *            the other tabs.
  *   Venues — clubs only: where the club plays, and which is home. This is
  *            the whole of the profile's Where We Play.
+ *   Payments — only where a platform admin has allowed Stripe payments: join
+ *            the location to its own Stripe account. Stripe collects the bank
+ *            and business details on its own pages; none of them come here.
+ *            Saves nothing, so Save has no part in it.
  *
  * House Rules / Code of Conduct used to be a tab of their own. A club writes
  * that as a page now, so the editor no longer shows the old fields; the
@@ -50,6 +54,10 @@ import { COVER_MIN_ASPECT, ABOUT_MAX_WORDS, countWords } from './LocationProfile
 import { normaliseHandle, validateHandle, isHandleAvailable, HANDLE_MAX_LENGTH } from '../lib/handles';
 import { locationPagePath } from '../lib/locationContent';
 import { friendlyError } from '../lib/errors';
+import { connectPayments, getLocationPayments, refreshConnection } from '../lib/payments';
+import type { LocationPayments } from '../lib/payments';
+import Callout from './Callout';
+import { profilePath } from './FriendProfileModal';
 
 export interface EditableLocationProfile {
   id:    string;
@@ -66,6 +74,13 @@ export interface EditLocationProfileModalProps {
   location: EditableLocationProfile;
   /** Fires after a successful save with the values now stored. */
   onSaved?: (updated: EditableLocationProfile) => void;
+  /**
+   * They have just come back from Stripe: open on Payments. 'done' asks Stripe
+   * how it went; 'again' means the link had gone stale.
+   */
+  backFromStripe?: 'done' | 'again' | null;
+  /** A fixed answer for the gallery, in place of asking. */
+  demoPayments?: LocationPayments;
 }
 
 interface LinkRow  { key: string; label: string; url: string }
@@ -127,7 +142,7 @@ function initialsOf(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map(w => w[0] ?? '').join('').toUpperCase() || '?';
 }
 
-export default function EditLocationProfileModal({ open, onClose, location, onSaved }: EditLocationProfileModalProps) {
+export default function EditLocationProfileModal({ open, onClose, location, onSaved, backFromStripe = null, demoPayments }: EditLocationProfileModalProps) {
   const isClub = location.kind === 'club';
   const noun = isClub ? 'Club' : 'Store';
 
@@ -145,6 +160,12 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
   const [saving,       setSaving]       = useState(false);
   const [error,        setError]        = useState<string | null>(null);
 
+  const [tab,        setTab]        = useState('details');
+  // Null until known, and for good where payments aren't allowed: no tab.
+  const [payments,   setPayments]   = useState<LocationPayments | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [payNote,    setPayNote]    = useState<{ flavour: 'good' | 'warning' | 'bad'; text: string } | null>(null);
+
   const patch = (p: Partial<ProfileForm>) => setForm(f => ({ ...f, ...p }));
 
   // Reset to the stored values each time it opens, so a cancelled edit
@@ -160,7 +181,27 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
     setVenues([]);
     setError(null);
     setLoaded(false);
+    setTab(backFromStripe ? 'payments' : 'details');
+    setPayments(demoPayments ?? null);
+    setConnecting(false);
+    setPayNote(backFromStripe === 'again' ? { flavour: 'warning', text: 'That Stripe page had expired. Use the button to carry on where you left off.' } : null);
     let cancelled = false;
+
+    // On its own, so trouble here never holds up the rest of the form.
+    if (!demoPayments) (async () => {
+      let asked = true;
+      if (backFromStripe === 'done') {
+        try { await refreshConnection(location.id); } catch { asked = false; }
+      }
+      try {
+        const found = await getLocationPayments(location.id);
+        if (cancelled) return;
+        setPayments(found);
+        if (!asked && !found?.ready) setPayNote({ flavour: 'bad', text: 'Couldn’t check with Stripe just now. Close this and open it again in a moment.' });
+      } catch (e) {
+        friendlyError(e); // Logged. No tab is the honest answer when we can't tell.
+      }
+    })();
 
     (async () => {
       const [{ data: lp, error: lpError }, clubVenues, options] = await Promise.all([
@@ -298,6 +339,20 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleConnect() {
+    setConnecting(true);
+    setPayNote(null);
+    try {
+      // Back to the profile itself: every app serves it, and it reopens this.
+      const { url } = await connectPayments(location.id, location.slug ? profilePath(location.slug) : '/app');
+      if (url) { window.location.assign(url); return; }
+      setPayments(await getLocationPayments(location.id));
+    } catch (e) {
+      setPayNote({ flavour: 'bad', text: friendlyError(e, 'Couldn’t reach Stripe. Please try again in a moment.') });
+    }
+    setConnecting(false);
   }
 
   const busy = saving || !loaded;
@@ -511,6 +566,50 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
     </div>
   );
 
+  const paymentsTab = payments && (
+    <div className="flex flex-col items-start gap-4">
+      {payNote && <Callout flavour={payNote.flavour} onDismiss={() => setPayNote(null)}>{payNote.text}</Callout>}
+      <div className="flex flex-col items-start gap-2">
+        <p className="font-body text-sm font-medium text-white">Stripe account</p>
+        {payments.ready
+          ? <Badge color="success">Connected</Badge>
+          : <Badge color={payments.connected ? 'warning' : 'gray'}>{payments.connected ? 'Not finished' : 'Not connected'}</Badge>}
+        <p className="font-body text-sm text-gray-300">
+          {payments.ready
+            ? `${location.name} can charge for entry to its BattlePack events. Payments go straight into its own Stripe account${payments.currency ? `, in ${payments.currency.toUpperCase()}` : ''}. Set the price in each event’s Registration.`
+            : payments.connected
+              ? `Stripe still needs a few details before ${location.name} can take payments.`
+              : `Connect ${location.name} to Stripe to charge for entry to its BattlePack events. You’ll need its bank and business details, which go straight to Stripe and never to us. You only do this once.`}
+        </p>
+      </div>
+      {payments.ready ? (
+        <Button href="https://dashboard.stripe.com/" external size="sm" variant="outline" color="secondary">Open Stripe</Button>
+      ) : (
+        <>
+          <Button type="button" size="sm" disabled={connecting || saving} onClick={() => void handleConnect()}>
+            {connecting ? 'Opening Stripe…' : payments.connected ? 'Finish on Stripe' : 'Connect payments'}
+          </Button>
+          <p className="font-body text-xs text-gray-400">
+            This takes you to Stripe, so save anything you’ve changed on the other tabs first.
+          </p>
+        </>
+      )}
+      <p className="font-body text-xs text-gray-400">
+        {payments.ready
+          ? 'Change bank details, see payouts and answer disputes in Stripe.'
+          : 'Stripe takes its card fee from each payment, and charges the account for any disputes.'}
+      </p>
+    </div>
+  );
+
+  const tabs = [
+    { id: 'details', label: 'Basics', content: detailsTab },
+    { id: 'page',    label: 'Info',   content: pageTab },
+    { id: 'pages',   label: 'Pages',  content: pagesTab },
+    ...(isClub ? [{ id: 'venues', label: 'Venues', content: venuesTab }] : []),
+    ...(paymentsTab ? [{ id: 'payments', label: 'Payments', content: paymentsTab }] : []),
+  ];
+
   return (
     <Modal open={open} onClose={saving ? () => {} : onClose} className="max-w-lg">
       <div className="p-5 flex flex-col gap-4">
@@ -529,13 +628,12 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
         >
           <Tabs
             variant="segmented"
+            activeTab={tabs.some(t => t.id === tab) ? tab : 'details'}
+            onTabChange={setTab}
+            // Five don't fit across a phone.
+            mobileDropdown={tabs.length > 4}
             panelClassName="!p-0 !pt-5 !border-0 !bg-transparent !rounded-none"
-            tabs={[
-              { id: 'details', label: 'Basics', content: detailsTab },
-              { id: 'page',    label: 'Info',   content: pageTab },
-              { id: 'pages',   label: 'Pages',  content: pagesTab },
-              ...(isClub ? [{ id: 'venues', label: 'Venues', content: venuesTab }] : []),
-            ]}
+            tabs={tabs}
           />
 
           {error && <p className="font-body text-sm text-red-400">{error}</p>}

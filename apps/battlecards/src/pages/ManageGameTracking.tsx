@@ -2,7 +2,7 @@
  * ManageGameTracking.tsx — Admin: a game's play-mode bars and tokens
  *
  * Route: /app/admin/games/:gameId/tracking (admin only). Opened from the
- * Edit Game modal in Manage Games.
+ * Edit Game modal in Card Games.
  *
  * Lists the game's built-in token_definitions (deck_id = null). Admins can add,
  * edit and delete them; the form is <TokenDefinitionForm>. Player-made tokens
@@ -122,7 +122,7 @@ export default function ManageGameTracking() {
       <AppNavbar fixed={false} breadcrumbs={[
         { label: 'Home', href: '/app' },
         { label: 'Admin Tools', href: '/app/admin' },
-        { label: 'Manage Games', href: '/app/admin/games' },
+        { label: 'Card Games', href: '/app/admin/games' },
         { label: game ? `${game.name} Tracking` : 'Tracking' },
       ]} />
 
@@ -192,7 +192,7 @@ export default function ManageGameTracking() {
           <div className="flex">
             <Button variant="outline" color="secondary" leftIcon={<AltArrowLeft className="size-4" />}
               onClick={() => navigate('/app/admin/games')}>
-              Back to Manage Games
+              Back to Card Games
             </Button>
           </div>
         </div>
