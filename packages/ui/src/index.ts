@@ -229,6 +229,7 @@ export { default as Widget2Bold } from './icons/bold/Widget2'
 
 // Auth & lib
 export { supabase, authRedirectTo, appendSessionToUrl, consumeSessionFromUrl } from './lib/supabase'
+export { openInApp } from './lib/openInApp'
 export { initNativeAuth, signInWithProvider } from './lib/nativeAuth'
 export { avatarUrl, uploadAvatar } from './lib/avatars'
 export { PROFILE_ONBOARDING_FLOW } from './lib/welcomeFlows'

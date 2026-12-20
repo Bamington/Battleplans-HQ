@@ -21,7 +21,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AppFooter, Button, ButtonPair, Dropdown, DropdownItem, Input, Modal, NewsColumn, ScrollColumn,
   Select, StoreSelector, useViewingLocation,
@@ -115,6 +115,23 @@ export default function HomePage() {
     locations: myStores, loading: storesLoading, selectedId: storeId, selected: store, select: selectStore, refetch: refetchStores,
   } = useViewingLocation('battlepack', userId);
   const viewingStore = storeId !== '';
+
+  /**
+   * `/app?new=1&location=<id>` opens the creator straight away — the way in
+   * from BattlePlan's Upcoming Events column, which hands the venue across.
+   * Waits for the stores so the venue can be checked against the ones this
+   * user may act as; one they can't is ignored and the creator opens as usual.
+   * The parameters are cleared so a reload doesn't open it again.
+   */
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get('new') === null || userId === null || storesLoading) return;
+    const at = searchParams.get('location');
+    if (at && myStores.some(s => s.id === at)) selectStore(at);
+    setCreating(true);
+    setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, userId, storesLoading]);
 
   // One list per view. Re-read when the view changes rather than holding both:
   // the personal list is a different question with a different answer shape,
