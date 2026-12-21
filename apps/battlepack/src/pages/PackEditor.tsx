@@ -57,9 +57,9 @@ import { readFaq } from '../components/forms/FaqSectionForm';
 import { readTitledList } from '../components/forms/TitledListForm';
 import PublishPanel from '../components/PublishPanel';
 import EventAdminsPanel from '../components/EventAdminsPanel';
-import ThemePanel from '../components/ThemePanel';
-import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '../lib/themes';
-import { useThemeCatalogue } from '../lib/themeCatalogue';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '@battleplans/ui';
+import { ThemePanel } from '@battleplans/ui';
+import { useThemeCatalogue } from '@battleplans/ui';
 import type {
   Faction, GameOption, LinkedPage, LocationOption, Match, Pack, PackCategoryRow, PackTimeline, Participant, Ruleset, ScheduleItem,
   ScheduleSegment, Score, Team,

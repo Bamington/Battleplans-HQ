@@ -43,8 +43,8 @@ import {
   schemeTiebreakers, scoringRounds, standings, teamStandings, tiebreakValue,
 } from '../lib/packs';
 import type { PublicMatch, PublicPack, Scheme, ScoringRound, Standing, Tiebreaker } from '../lib/packs';
-import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '../lib/themes';
-import { useThemeCatalogue } from '../lib/themeCatalogue';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '@battleplans/ui';
+import { useThemeCatalogue } from '@battleplans/ui';
 
 /** How long a screen stays up before the board turns. */
 const DWELL_MS = 15_000;

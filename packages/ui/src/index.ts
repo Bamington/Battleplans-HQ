@@ -380,3 +380,10 @@ export { default as GameFactionsPage } from './pages/GameFactionsPage'
 export type { GameFactionsPageProps } from './pages/GameFactionsPage'
 export { default as GameScoringPage } from './pages/GameScoringPage'
 export type { GameScoringPageProps } from './pages/GameScoringPage'
+
+// Event themes: a colour and a look, for BattlePack's events and for club and
+// store pages. Rows in event_themes, made in BattlePack's Theme Editor.
+export * from './lib/themes'
+export * from './lib/themeCatalogue'
+export { default as ThemePanel } from './components/ThemePanel'
+export type { ThemePanelProps } from './components/ThemePanel'

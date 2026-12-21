@@ -1,5 +1,6 @@
 /**
- * ThemePanel.tsx — the builder's Theme section: the event's look and colour.
+ * ThemePanel.tsx — pick a theme and a colour: BattlePack's builder (for an
+ * event) and the profile editor's Theme tab (for a club or store page).
  *
  * A row in the editor's left list like Event Admins and Publish, not a
  * category: it has no section in the document, it styles the whole of it.
@@ -13,7 +14,10 @@
  * this pack's game, then the rest. See lib/themes.ts for what each choice is.
  */
 
-import { PanelSection, PickerTile, SwatchPicker, useIsAdmin } from '@battleplans/ui';
+import PanelSection from './PanelSection';
+import PickerTile from './PickerTile';
+import SwatchPicker from './SwatchPicker';
+import { useIsAdmin } from '../hooks/useIsAdmin';
 import {
   THEME_COLORS, DEFAULT_THEME_COLOR, DEFAULT_THEME_KEY, TEXTURE_CLASS, theme, themeColor, themesFor, textureLayerStyle,
 } from '../lib/themes';
@@ -30,11 +34,13 @@ export interface ThemePanelProps {
   gameId?: string | null;
   /** Called on every pick. The default is written as null. */
   onChange: (patch: { theme_color?: ThemeColorKey | null; theme?: string | null }) => void;
+  /** What is being themed, for the colour's label and help. Default 'event'. */
+  subject?: 'event' | 'page';
 }
 
 const SWATCHES = THEME_COLORS.map(c => ({ key: c.key, name: c.name, color: c.scale[5] }));
 
-const ThemePanel = ({ color, themeKey, gameId, onChange }: ThemePanelProps) => {
+const ThemePanel = ({ color, themeKey, gameId, onChange, subject = 'event' }: ThemePanelProps) => {
   useThemeCatalogue();
   // Drafts are offered to platform admins only, to try on a test event.
   const { isAdmin } = useIsAdmin();
@@ -79,14 +85,14 @@ const ThemePanel = ({ color, themeKey, gameId, onChange }: ThemePanelProps) => {
 
       <PanelSection title="Colour">
         <SwatchPicker
-          label="Event colour"
+          label={subject === 'page' ? 'Page colour' : 'Event colour'}
           hideLabel
           options={SWATCHES}
           value={chosenColor}
           onChange={key => onChange({ theme_color: key === DEFAULT_THEME_COLOR.key ? null : key as ThemeColorKey })}
         />
         <p className="font-body text-xs text-gray-500">
-          Buttons, tabs, links and highlights on your event take this colour.
+          Buttons, tabs, links and highlights on your {subject === 'page' ? 'page' : 'event'} take this colour.
         </p>
       </PanelSection>
     </div>

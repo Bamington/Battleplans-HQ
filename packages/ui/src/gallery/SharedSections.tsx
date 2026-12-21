@@ -216,6 +216,9 @@ import UserRoundedBold from '../icons/bold/UserRounded';
 import UsersGroupRoundedBold from '../icons/bold/UsersGroupRounded';
 import VideocameraBold from '../icons/bold/Videocamera';
 import Widget2Bold from '../icons/bold/Widget2';
+import ThemePanel from '../components/ThemePanel';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '../lib/themes';
+import { useThemeCatalogue } from '../lib/themeCatalogue';
 
 /** A real release note, used to demo markdown rendering + clamping. */
 const MARKDOWN_SAMPLE = [
@@ -1674,6 +1677,7 @@ export const SHARED_GALLERY_PAGES: GalleryPage[] = [
       { href: '#nav-avatar-picker',        label: 'Avatar Picker',        icon: <UserCircle className="w-5 h-5" /> },
       { href: '#nav-banner-picker',        label: 'Banner Picker',        icon: <Gallery className="w-5 h-5" /> },
       { href: '#nav-texture-picker',       label: 'Texture Picker',       icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-theme-panel',          label: 'Theme Panel',          icon: <Gallery className="w-5 h-5" /> },
     ],
   },
   {
@@ -2969,6 +2973,20 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
               ? 'untouched'
               : pickedTexture === null ? 'removed' : `${Math.round(pickedTexture.size / 1024)} KB JPEG`}
           </Text>
+        </div>
+      </GallerySection>
+
+      <GallerySection id="nav-theme-panel" title="ThemePanel">
+        <GalleryNote>
+          Pick a theme and a colour. BattlePack's builder uses it for an event,
+          and the profile editor's Theme tab for a club or store page
+          (`subject="page"`, which only changes the colour's label and help).
+          Live: every press calls onChange, and here the sample card beside it
+          takes the colour and the texture straight away.
+        </GalleryNote>
+        <div className="flex flex-col gap-6">
+          <ThemePanelDemo subject="event" />
+          <ThemePanelDemo subject="page" />
         </div>
       </GallerySection>
 
@@ -4727,3 +4745,36 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
 };
 
 export default SharedGallerySections;
+
+/**
+ * The builder's Theme section, live as it is in the editor: picking re-colours
+ * the panel and the sample card beside it, and lays the texture behind them.
+ */
+const ThemePanelDemo = ({ subject }: { subject: 'event' | 'page' }) => {
+  useThemeCatalogue();
+  const [color, setColor] = useState<string | null>(null);
+  const [themeKey, setThemeKey] = useState<string | null>(null);
+  const vars = themeColorVars(color);
+  const texture = textureLayerStyle(themeKey);
+  return (
+    <div style={vars} className="relative isolate w-full max-w-3xl flex flex-col sm:flex-row gap-4 p-4 rounded-lg bg-gray-950 overflow-hidden">
+      {texture && <div aria-hidden="true" className={`${TEXTURE_CLASS} pointer-events-none absolute inset-0 -z-10`} style={texture} />}
+      <div className="w-full sm:w-72 shrink-0 p-4 rounded-lg bg-gray-900 border border-gray-700">
+        <ThemePanel
+          color={color}
+          themeKey={themeKey}
+          subject={subject}
+          onChange={patch => {
+            if ('theme_color' in patch) setColor(patch.theme_color ?? null);
+            if ('theme' in patch) setThemeKey(patch.theme ?? null);
+          }}
+        />
+      </div>
+      <div className="flex-1 flex flex-col gap-3 p-4 rounded-lg bg-gray-800 border border-gray-700 self-start">
+        <h3 className="font-heading text-2xl text-white">{subject === 'page' ? 'Burrow Games' : 'July RTT'}</h3>
+        <div className="flex gap-2"><Button size="sm">I'm going</Button><Button size="sm" variant="outline">Add to Calendar</Button></div>
+        <span className="font-body text-sm text-primary-400">Round 1 · 10:00 AM</span>
+      </div>
+    </div>
+  );
+};

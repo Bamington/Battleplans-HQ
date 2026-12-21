@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BATTLEPACK_THEME, pickDefaultTheme, setThemeCatalogue, textureLayerStyle, theme, themesFor, type Theme } from './themes';
+import { BATTLEPACK_THEME, pickDefaultTheme, pickStartingTheme, setThemeCatalogue, textureLayerStyle, theme, themesFor, type Theme } from '../../../../packages/ui/src/lib/themes';
 
 const base = { description: '', texture: 'x.jpg', scale: 1, rotation: 0 };
 const T: Theme[] = [
@@ -47,5 +47,25 @@ describe('theme and textureLayerStyle', () => {
     expect(s['--tex-size']).toBe('200px');
     expect(s['--tex-rot']).toBe('45deg');
     expect(textureLayerStyle(null)).toBeNull();
+  });
+});
+
+describe('pickStartingTheme', () => {
+  const list: Theme[] = [
+    { ...BATTLEPACK_THEME, key: 'grim', name: 'Grim', games: ['g40k'], defaultColor: 'orange', status: 'public', sortOrder: 10 },
+    { ...BATTLEPACK_THEME, key: 'capes', name: 'Capes', games: [], defaultColor: 'blue', status: 'public', sortOrder: 20 },
+  ];
+  it('takes the game’s theme over the host’s', () => {
+    expect(pickStartingTheme(list, 'g40k', [{ theme: 'capes', theme_color: 'blue' }])).toEqual({ theme: 'grim', theme_color: 'orange' });
+  });
+  it('falls back to the first host with a look', () => {
+    expect(pickStartingTheme(list, 'other', [null, { theme: 'capes', theme_color: 'violet' }])).toEqual({ theme: 'capes', theme_color: 'violet' });
+  });
+  it('writes a host’s green as null, and skips a deleted theme', () => {
+    expect(pickStartingTheme(list, null, [{ theme: 'gone', theme_color: 'green' }])).toEqual({ theme: null, theme_color: null });
+    expect(pickStartingTheme(list, null, [{ theme: 'gone', theme_color: 'pink' }])).toEqual({ theme: null, theme_color: 'pink' });
+  });
+  it('is Battlepack with no game theme and no hosts', () => {
+    expect(pickStartingTheme(list, 'other')).toEqual({ theme: null, theme_color: null });
   });
 });

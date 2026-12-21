@@ -12,9 +12,9 @@
  */
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { supabase } from '@battleplans/ui';
+import { supabase } from './supabase';
 import {
-  getThemeCatalogue, pickDefaultTheme, setThemeCatalogue, subscribeThemeCatalogue,
+  getThemeCatalogue, pickDefaultTheme, pickStartingTheme, setThemeCatalogue, subscribeThemeCatalogue,
   type Theme, type ThemeColorKey, type ThemeStatus,
 } from './themes';
 
@@ -86,6 +86,23 @@ export async function defaultThemeForGame(gameId: string | null | undefined) {
   return pickDefaultTheme(getThemeCatalogue(), gameId);
 }
 
+/**
+ * A new event's theme: its game's, else its hosts' (club first, then venue),
+ * read from their profile pages. A page this person cannot read (a private
+ * club they only organise for) simply doesn't count.
+ */
+export async function startingThemeFor(gameId: string | null | undefined, hostIds: readonly (string | null | undefined)[]) {
+  await loadThemes();
+  const ids = hostIds.filter((id): id is string => !!id);
+  let hosts: { theme: string | null; theme_color: string | null }[] = [];
+  if (ids.length && !pickDefaultTheme(getThemeCatalogue(), gameId).theme) {
+    const { data } = await supabase.from('location_profiles').select('location_id, theme, theme_color').in('location_id', ids);
+    const rows = (data ?? []) as { location_id: string; theme: string | null; theme_color: string | null }[];
+    hosts = ids.map(id => rows.find(r => r.location_id === id)).filter((r): r is NonNullable<typeof r> => !!r);
+  }
+  return pickStartingTheme(getThemeCatalogue(), gameId, hosts);
+}
+
 // ── Writes (Theme Editor; platform admins only, by policy) ──────────────────
 
 /** A theme's key, made from its name: lower-case words joined by hyphens. */
@@ -150,5 +167,14 @@ export async function themeUsage(): Promise<Record<string, number>> {
   if (error) throw error;
   const out: Record<string, number> = {};
   for (const r of (data ?? []) as { theme_key: string; events: number }[]) out[r.theme_key] = Number(r.events);
+  return out;
+}
+
+/** How many club and store pages wear each theme (admins only). */
+export async function themePageUsage(): Promise<Record<string, number>> {
+  const { data, error } = await supabase.rpc('event_theme_location_usage');
+  if (error) throw error;
+  const out: Record<string, number> = {};
+  for (const r of (data ?? []) as { theme_key: string; locations: number }[]) out[r.theme_key] = Number(r.locations);
   return out;
 }

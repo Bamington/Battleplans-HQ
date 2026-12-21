@@ -67,10 +67,14 @@ export function themeColor(key: string | null | undefined): ThemeColor {
  * The `--color-primary-*` scale for a colour, as inline style for the element
  * around the event. Empty for the default, so a green event renders exactly as
  * every event did before themes — inheriting the app's own scale.
+ *
+ * `{ explicit: true }` is for a club or store page, which every app shows:
+ * there null is the app's own accent and only a written 'green' is green.
  */
-export function themeColorVars(key: string | null | undefined): CSSProperties {
+export function themeColorVars(key: string | null | undefined, opts: { explicit?: boolean } = {}): CSSProperties {
+  if (opts.explicit && !key) return {};
   const color = themeColor(key);
-  if (color.key === DEFAULT_THEME_COLOR.key) return {};
+  if (color.key === DEFAULT_THEME_COLOR.key && !(opts.explicit && key === color.key)) return {};
   const vars: Record<string, string> = {};
   SHADES.forEach((shade, i) => { vars[`--color-primary-${shade}`] = color.scale[i]; });
   return vars as CSSProperties;
@@ -179,6 +183,30 @@ export function pickDefaultTheme(list: readonly Theme[], gameId: string | null |
     theme: t.key,
     theme_color: t.defaultColor && t.defaultColor !== DEFAULT_THEME_COLOR.key ? t.defaultColor : null,
   };
+}
+
+/**
+ * What a NEW event starts with, all told (Chris, 2026-12-21): its game's
+ * theme first; failing that, its host's — the club running it, else the
+ * venue — as that club or store page wears it; failing both, Battlepack.
+ * A host's theme that has since been deleted is skipped. A page's 'green' is
+ * an event's null, since green IS BattlePack's own accent.
+ */
+export function pickStartingTheme(
+  list: readonly Theme[],
+  gameId: string | null | undefined,
+  hosts: readonly ({ theme: string | null; theme_color: string | null } | null | undefined)[] = [],
+): { theme: string | null; theme_color: ThemeColorKey | null } {
+  const fromGame = pickDefaultTheme(list, gameId);
+  if (fromGame.theme) return fromGame;
+  for (const h of hosts) {
+    if (!h) continue;
+    const key = h.theme && list.some(t => t.key === h.theme) ? h.theme : null;
+    const color = THEME_COLORS.find(c => c.key === h.theme_color)?.key ?? null;
+    if (!key && !color) continue;
+    return { theme: key, theme_color: color && color !== DEFAULT_THEME_COLOR.key ? color : null };
+  }
+  return fromGame;
 }
 
 /**

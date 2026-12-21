@@ -108,6 +108,10 @@ export interface LocationProfileContent {
   founded_year?: number | null;
   /** One short line under the name — "Est. 2022", "Gaming for everyone". */
   tagline?: string | null;
+  /** The page's event theme (`event_themes.key`); null is plain. 20261222110000. */
+  theme?: string | null;
+  /** One of the seven theme colours; null is the app's own accent. */
+  theme_color?: string | null;
   /** The first is the page's main button when there's no booking to offer. */
   links: LocationProfileLink[];
   /** Markdown — House Rules for a store, Code of Conduct for a club. */

@@ -34,10 +34,10 @@ import { listGames, type GameOption } from '../lib/packs';
 import {
   THEME_COLORS, TEXTURE_CLASS, TEXTURE_TILE_PX, textureLayerStyle, themeColorVars,
   type Theme, type ThemeColorKey, type ThemeStatus,
-} from '../lib/themes';
+} from '@battleplans/ui';
 import {
-  deleteTheme, saveTheme, themeKeyFromName, themeUsage, uploadThemeTexture, useThemeCatalogue,
-} from '../lib/themeCatalogue';
+  deleteTheme, saveTheme, themeKeyFromName, themePageUsage, themeUsage, uploadThemeTexture, useThemeCatalogue,
+} from '@battleplans/ui';
 
 const NAME_MAX = 40;
 const DESCRIPTION_MAX = 120;
@@ -79,6 +79,7 @@ function ThemeEditor() {
   const themes = useThemeCatalogue();
   const [games, setGames] = useState<GameOption[]>([]);
   const [usage, setUsage] = useState<Record<string, number>>({});
+  const [pageUsage, setPageUsage] = useState<Record<string, number>>({});
 
   /** The theme being edited, as saved — null while making a new one. */
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -101,6 +102,7 @@ function ThemeEditor() {
   useEffect(() => {
     listGames().then(setGames).catch(e => setError(friendlyError(e, 'Couldn’t load the games.')));
     themeUsage().then(setUsage).catch(() => { /* the count is a courtesy */ });
+    themePageUsage().then(setPageUsage).catch(() => { /* likewise */ });
   }, []);
 
   // Open the first theme once the list arrives.
@@ -212,6 +214,11 @@ function ThemeEditor() {
 
   const texture = shown ? textureLayerStyle(shown) : null;
   const usedBy = draft && !isNew ? usage[draft.key] ?? 0 : 0;
+  const pagesUsing = draft && !isNew ? pageUsage[draft.key] ?? 0 : 0;
+  const usedByText = [
+    usedBy ? `${usedBy} event${usedBy === 1 ? '' : 's'}` : '',
+    pagesUsing ? `${pagesUsing} club or store page${pagesUsing === 1 ? '' : 's'}` : '',
+  ].filter(Boolean).join(' and ');
 
   return (
     <BuilderShell
@@ -471,9 +478,9 @@ function ThemeEditor() {
               <>
                 <h2 className="font-heading text-white text-[19.8px] leading-7">Delete {draft?.name}?</h2>
                 <p className="font-body text-base text-gray-300">
-                  {usedBy === 0
+                  {!usedByText
                     ? 'No events use it. This can’t be undone.'
-                    : `${usedBy} event${usedBy === 1 ? ' uses' : 's use'} it, and will show the plain Battlepack theme instead. This can’t be undone.`}
+                    : `${usedByText} ${usedBy + pagesUsing === 1 ? 'uses' : 'use'} it, and will show the plain Battlepack theme instead. This can’t be undone.`}
                 </p>
                 {error && <Callout flavour="bad">{error}</Callout>}
                 <div className="flex gap-3">

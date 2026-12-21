@@ -266,6 +266,10 @@ draft/published switch owned by one location.
   `venue` prop on the shared `Navbar`). Where payments are allowed it also has
   a Payments tab, where an admin joins the location to its own Stripe account. House Rules / Code of Conduct are no longer edited
   or shown — a club writes them as a page; the columns remain, untouched.
+- **A profile can wear an event theme** (colour + background, from
+  BattlePack's Theme Editor), on the profile, its news and its pages. Set in
+  the editor's Theme tab, live. See "An event has a THEME" in
+  `apps/battlepack/CLAUDE.md`.
 - **Where We Play is exactly the club's Venues tab** (20261211110000). A
   store's Clubs That Play Here still adds clubs that ran events there.
 

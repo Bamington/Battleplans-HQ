@@ -45,8 +45,8 @@ import {
 import { packCalendarEvents } from '../lib/calendar';
 import type { Choice, Match, MyParticipation, Opponent, PublicPack as PublicPackData, PublicRosterRow, Score } from '../lib/packs';
 import { impliedOutcome } from '../lib/pairings';
-import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '../lib/themes';
-import { useThemeCatalogue } from '../lib/themeCatalogue';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '@battleplans/ui';
+import { useThemeCatalogue } from '@battleplans/ui';
 import { friendlyError, useBareLocation } from '@battleplans/ui';
 
 
