@@ -800,26 +800,44 @@ Two nullable columns on `battlepacks` (20261221100000), and
   event's. `THEME_COLORS` and the CHECK must agree, and the CHECK learns a new
   colour first. **Red is left out on purpose** — it reads as the danger colour
   (Chris, 2026-12-21); revisit before adding it.
-- **`theme` names a bundled theme** (null or unknown: plain Battlepack). Not a
-  closed list in the database, so a new stock theme needs no migration. A
-  textured theme draws its texture behind the event card at 10% opacity,
-  applied at runtime (`TEXTURE_OPACITY`) — texture files are made at full
-  strength, fading to nothing at the top. A theme may list the games it
-  suits; `themesFor()` offers those first, and may carry a `defaultColor`
-  that picking it switches the event to (Battlepack has none, so going back
-  keeps the organiser's colour).
-  **Game themes are white-labelled** — Grimdark Future, Grimdark Past,
-  Sportsball, Galaxy at War, Steel Giants (mechs), Capes & Cowls (heroes)
-  — named for the feel, never the game or its
-  maker, with no official fonts, logos or art. Textures come from the
-  licensed set in Chris's Drive; `themes.ts` records which file each is and
-  how the tiling ones were fixed.
-- **A new event starts in its game's theme.** `createPack` writes
-  `defaultThemeFor(gameSlug)` — the first theme listing the game, in that
-  theme's colour — with the insert. Only creation does this: an existing
-  event is never re-themed, and the organiser can change it straight away.
-  A game with no theme, or no game, starts on Battlepack. A pack naming a
-  theme that has since been removed shows Battlepack (`theme()` falls back).
+- **`theme` names a theme by key** (null, or a key with no row: plain
+  Battlepack). **Themes are ROWS** in `event_themes` (20261222100000),
+  made in the **Theme Editor** — [ThemeEditorPage](src/pages/ThemeEditorPage.tsx)
+  at `/app/admin/themes`, in every app's Admin Tools — and loaded by
+  [lib/themeCatalogue.ts](src/lib/themeCatalogue.ts) into `themes.ts`, so
+  `theme(key)` stays a synchronous lookup. Every page that themes anything
+  calls `useThemeCatalogue()` so it re-renders when the rows land.
+  **Battlepack is not a row**: it is the fallback, and cannot be edited.
+  A theme has a name, a description, a colour (one of the seven), an
+  optional texture (public URL in the `theme-textures` bucket, never
+  overwritten — a new object per upload), a **scale** (× the 400px tile,
+  0.25–4), a **rotation** (0–359°), its games (`event_theme_games`, by id),
+  a sort order and a status.
+- **Draft or Public.** Public is offered to every organiser; a draft only to
+  platform admins (to try on a test event). Making a theme a draft does NOT
+  take it off events using it (Chris, 2026-12-21): a draft is readable by
+  anyone once an event names it (`event_theme_in_use`), and only the picker
+  (`themesFor`) hides it — always keeping the pack's own current theme.
+- **The texture** is drawn at 10% (`TEXTURE_OPACITY`), fading to nothing at
+  the top, by an element with `TEXTURE_CLASS` and `textureLayerStyle()`.
+  CSS cannot rotate a tiled background, so the element carries the opacity
+  and the fade and its `::before` carries the tiles, oversized (1.42× the
+  longer side) and rotated. That class lives in `packages/ui/src/index.css`
+  because HQ does not load BattlePack's stylesheet. Uploads must already
+  tile: the editor's `TexturePicker` shows 3×3 repeats so seams show, but
+  fixes nothing.
+  **Themes are white-labelled** — Grimdark Future, Grimdark Past,
+  Sportsball, Galaxy at War, Steel Giants (mechs), Capes & Cowls (heroes) —
+  named for the feel, never a game or its maker, with no official fonts,
+  logos or art. The first six came from the licensed set in Chris's Drive;
+  most of it has lighting baked in, which tiles as a grid unless the edges
+  are cross-faded and the brightness evened out first.
+- **A new event starts in its game's theme.** `createPack` asks
+  `defaultThemeForGame(gameId)` — the first PUBLIC theme listing the game,
+  in that theme's colour — and writes it with the insert. Only creation
+  does this: an existing event is never re-themed, and the organiser can
+  change it straight away. A game with no theme, or no game, starts on
+  Battlepack. A deleted theme's events show Battlepack.
 - **Applied in three places, the same way**: the public page, the builder
   (everything below the navbar via `BuilderShell`'s `bodyStyle`; the texture
   behind the document only) and the board. Dialogs render on `<body>`, so the

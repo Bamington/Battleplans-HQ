@@ -475,3 +475,31 @@
     scrollbar-color: var(--color-gray-700) transparent;
   }
 }
+
+/*
+ * .theme-texture — BattlePack's event-theme background (apps/battlepack/src/
+ * lib/themes.ts, textureLayerStyle). Here rather than in BattlePack's own
+ * stylesheet because HQ, which bundles BattlePack, only loads this one.
+ *
+ * CSS cannot rotate a tiled background, so the element itself holds still
+ * (carrying the opacity and the fade, set inline) and ::before carries the
+ * tiles: a square as wide as 1.42× the element's longer side — more than its
+ * diagonal — centred and rotated, so the corners stay covered at any angle.
+ */
+.theme-texture {
+  overflow: hidden;
+  container-type: size;
+}
+.theme-texture::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(max(100cqw, 100cqh) * 1.42);
+  height: calc(max(100cqw, 100cqh) * 1.42);
+  transform: translate(-50%, -50%) rotate(var(--tex-rot, 0deg));
+  background-image: var(--tex-url);
+  background-size: var(--tex-size, 400px);
+  background-repeat: repeat;
+  background-position: center;
+}

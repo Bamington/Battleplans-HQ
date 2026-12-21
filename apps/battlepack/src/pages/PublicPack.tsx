@@ -45,7 +45,8 @@ import {
 import { packCalendarEvents } from '../lib/calendar';
 import type { Choice, Match, MyParticipation, Opponent, PublicPack as PublicPackData, PublicRosterRow, Score } from '../lib/packs';
 import { impliedOutcome } from '../lib/pairings';
-import { textureLayerStyle, themeColorVars } from '../lib/themes';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '../lib/themes';
+import { useThemeCatalogue } from '../lib/themeCatalogue';
 import { friendlyError, useBareLocation } from '@battleplans/ui';
 
 
@@ -66,6 +67,7 @@ const MISSING_COPY: Record<string, { heading: string; body: string }> = {
 };
 
 export default function PublicPack() {
+  useThemeCatalogue();
   const { slug = '' } = useParams();
   const navigate = useNavigate();
   const [data, setData] = useState<PublicPackData | null>(null);
@@ -1045,7 +1047,7 @@ export default function PublicPack() {
         </header>
       )}
       <div className="relative isolate flex-1 flex flex-col" style={colorVars}>
-      {texture && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={texture} />}
+      {texture && <div aria-hidden="true" className={`${TEXTURE_CLASS} pointer-events-none absolute inset-0 -z-10`} style={texture} />}
       <main className="flex-1 p-2 lg:p-4">
         <div className="mx-auto w-full max-w-4xl bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
           <PackHero

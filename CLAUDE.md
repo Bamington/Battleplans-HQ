@@ -170,7 +170,7 @@ The same list in every app (`ADMIN_TOOLS` in `packages/ui`'s `AdminToolsPage`).
   `packages/ui/src/pages`, with its route in `adminRoutes()`, which every app
   mounts once. Add it there and to `ADMIN_TOOLS`, never to one app's `App.tsx`.
 - **A tool built on one app's own code stays in that app** (Card Games, Card
-  Packs, Paint Packs, Box Contents). It is still listed everywhere: give its
+  Packs, Paint Packs, Box Contents, Theme Editor). It is still listed everywhere: give its
   entry an `app` and the hub takes the admin across.
 - **Two tools never share a name.** BattlePlan's and BattleCards' old Manage
   Games are now Bookable Games and Card Games.

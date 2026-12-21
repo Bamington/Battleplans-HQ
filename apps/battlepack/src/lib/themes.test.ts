@@ -1,27 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { defaultThemeFor, theme } from './themes';
+import { BATTLEPACK_THEME, pickDefaultTheme, setThemeCatalogue, textureLayerStyle, theme, themesFor, type Theme } from './themes';
 
-describe('defaultThemeFor', () => {
-  it('starts a 40k event on Grimdark Future in Gold', () => {
-    expect(defaultThemeFor('warhammer-40-000')).toEqual({ theme: 'grimdark-future', theme_color: 'yellow' });
+const base = { description: '', texture: 'x.jpg', scale: 1, rotation: 0 };
+const T: Theme[] = [
+  { ...base, key: 'future', name: 'Future', games: ['g40k', 'gkt'], defaultColor: 'yellow', status: 'public', sortOrder: 10 },
+  { ...base, key: 'pitch', name: 'Pitch', games: ['gbb'], defaultColor: 'green', status: 'public', sortOrder: 20 },
+  { ...base, key: 'wip', name: 'Work in progress', games: ['g40k'], defaultColor: 'pink', status: 'draft', sortOrder: 5 },
+];
+
+describe('pickDefaultTheme', () => {
+  it('starts an event on the first Public theme for its game, in its colour', () => {
+    expect(pickDefaultTheme(T, 'g40k')).toEqual({ theme: 'future', theme_color: 'yellow' });
   });
-
+  it('never starts an event on a draft, even one sorted first', () => {
+    expect(pickDefaultTheme(T, 'g40k').theme).toBe('future');
+  });
   it('writes Battlepack Green as null, the column default', () => {
-    expect(defaultThemeFor('blood-bowl')).toEqual({ theme: 'sportsball', theme_color: null });
+    expect(pickDefaultTheme(T, 'gbb')).toEqual({ theme: 'pitch', theme_color: null });
   });
-
-  it('starts a Battletech event on Steel Giants in Ember', () => {
-    expect(defaultThemeFor('battletech')).toEqual({ theme: 'steel-giants', theme_color: 'orange' });
-  });
-
   it('leaves a game with no theme, and no game, on Battlepack', () => {
-    expect(defaultThemeFor('infinity')).toEqual({ theme: null, theme_color: null });
-    expect(defaultThemeFor(null)).toEqual({ theme: null, theme_color: null });
+    expect(pickDefaultTheme(T, 'other')).toEqual({ theme: null, theme_color: null });
+    expect(pickDefaultTheme(T, null)).toEqual({ theme: null, theme_color: null });
   });
 });
 
-describe('theme', () => {
-  it('falls back to Battlepack for a key that no longer exists', () => {
-    expect(theme('placeholder').key).toBe('battlepack');
+describe('themesFor', () => {
+  it('lists Battlepack, then the game’s themes, then the rest — no drafts', () => {
+    expect(themesFor('gbb', {}, T).map(t => t.key)).toEqual(['battlepack', 'pitch', 'future']);
+  });
+  it('offers drafts to admins', () => {
+    expect(themesFor('g40k', { includeDrafts: true }, T).map(t => t.key)).toEqual(['battlepack', 'future', 'wip', 'pitch']);
+  });
+  it('always includes the pack’s own theme, even a draft', () => {
+    expect(themesFor(null, { current: 'wip' }, T).map(t => t.key)).toContain('wip');
+  });
+});
+
+describe('theme and textureLayerStyle', () => {
+  it('falls back to Battlepack for a key with no theme', () => {
+    setThemeCatalogue(T);
+    expect(theme('gone')).toBe(BATTLEPACK_THEME);
+    expect(theme('pitch').name).toBe('Pitch');
+  });
+  it('carries scale and rotation to the layer, and nothing for no texture', () => {
+    const s = textureLayerStyle({ ...T[0], scale: 0.5, rotation: 45 }) as Record<string, unknown>;
+    expect(s['--tex-size']).toBe('200px');
+    expect(s['--tex-rot']).toBe('45deg');
+    expect(textureLayerStyle(null)).toBeNull();
   });
 });

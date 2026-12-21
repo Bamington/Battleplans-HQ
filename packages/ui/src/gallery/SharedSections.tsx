@@ -39,6 +39,7 @@ import AppFooter from '../components/AppFooter';
 import Avatar, { AvatarGroup } from '../components/Avatar';
 import AvatarPicker from '../components/AvatarPicker';
 import BannerPicker from '../components/BannerPicker';
+import TexturePicker from '../components/TexturePicker';
 import PanelSection from '../components/PanelSection';
 import EditableListItem from '../components/EditableListItem';
 import type { PendingBanner } from '../components/BannerPicker';
@@ -1672,6 +1673,7 @@ export const SHARED_GALLERY_PAGES: GalleryPage[] = [
       { href: '#nav-opponent-picker',      label: 'Opponent Picker',      icon: <UsersGroupRounded className="w-5 h-5" /> },
       { href: '#nav-avatar-picker',        label: 'Avatar Picker',        icon: <UserCircle className="w-5 h-5" /> },
       { href: '#nav-banner-picker',        label: 'Banner Picker',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-texture-picker',       label: 'Texture Picker',       icon: <Gallery className="w-5 h-5" /> },
     ],
   },
   {
@@ -1771,6 +1773,8 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
   const [painter,        setPainter]        = useState<SelectedOpponent[]>([]);
   // AvatarPicker demo: undefined = untouched, Blob = cropped, null = removed.
   const [pickedAvatar,   setPickedAvatar]   = useState<Blob | null | undefined>(undefined);
+  // TexturePicker demo: undefined untouched, Blob picked, null removed.
+  const [pickedTexture, setPickedTexture] = useState<Blob | null | undefined>(undefined);
   // BannerPicker demo: same three-state contract as the avatar one.
   const [pickedBanner,   setPickedBanner]   = useState<PendingBanner | null | undefined>(undefined);
   const [modalOpen,      setModalOpen]      = useState(false);
@@ -2919,6 +2923,52 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
                 : `${Math.round(pickedBanner.blob.size / 1024)} KB JPEG at ${pickedBanner.aspect.toFixed(2)}:1`}
           </Text>
 
+        </div>
+      </GallerySection>
+
+      <GallerySection id="nav-texture-picker" title="TexturePicker">
+        <GalleryNote>
+          For images that TILE, like BattlePack's theme backgrounds. Nothing is
+          cropped (a tile's edges are what meet the next one); the longer side is
+          scaled to 1024px and saved as a JPEG. The frame shows 3×3 repeats at
+          full strength, so a seam or a darkened edge shows up as a grid.
+        </GalleryNote>
+        <div className="flex flex-col gap-6 max-w-xs">
+          <div>
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">Empty</p>
+            <TexturePicker
+              hint="A seamless image. JPEG, PNG or WebP, up to 40 MB."
+              onChange={setPickedTexture}
+            />
+          </div>
+          <div>
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">
+              With a saved texture — tiled, with a Remove action
+            </p>
+            <TexturePicker
+              currentUrl="https://dezjjuumsrpfioyfhyzg.supabase.co/storage/v1/object/public/theme-textures/sportsball/seed.jpg"
+              onChange={setPickedTexture}
+            />
+          </div>
+          <div>
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">
+              Not a tile — a single picture repeated, which is what a bad seam looks like
+            </p>
+            <TexturePicker currentUrl={heroImage} onChange={setPickedTexture} />
+          </div>
+          <div>
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">Disabled (parent form is saving)</p>
+            <TexturePicker
+              currentUrl="https://dezjjuumsrpfioyfhyzg.supabase.co/storage/v1/object/public/theme-textures/sportsball/seed.jpg"
+              onChange={() => {}}
+              disabled
+            />
+          </div>
+          <Text variant="paragraph" size="sm">
+            Last onChange: {pickedTexture === undefined
+              ? 'untouched'
+              : pickedTexture === null ? 'removed' : `${Math.round(pickedTexture.size / 1024)} KB JPEG`}
+          </Text>
         </div>
       </GallerySection>
 

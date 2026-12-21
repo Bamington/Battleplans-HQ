@@ -13,11 +13,12 @@
  * this pack's game, then the rest. See lib/themes.ts for what each choice is.
  */
 
-import { PanelSection, PickerTile, SwatchPicker } from '@battleplans/ui';
+import { PanelSection, PickerTile, SwatchPicker, useIsAdmin } from '@battleplans/ui';
 import {
-  THEME_COLORS, DEFAULT_THEME_COLOR, DEFAULT_THEME_KEY, theme, themeColor, themesFor, textureLayerStyle,
+  THEME_COLORS, DEFAULT_THEME_COLOR, DEFAULT_THEME_KEY, TEXTURE_CLASS, theme, themeColor, themesFor, textureLayerStyle,
 } from '../lib/themes';
 import type { ThemeColorKey } from '../lib/themes';
+import { useThemeCatalogue } from '../lib/themeCatalogue';
 
 export interface ThemePanelProps {
   /** `battlepacks.theme_color`; null is Battlepack Green. */
@@ -25,14 +26,18 @@ export interface ThemePanelProps {
   /** `battlepacks.theme`; null is the plain Battlepack theme. */
   themeKey: string | null | undefined;
   /** The pack's game, so its own themes come first. Null for none. */
-  gameSlug?: string | null;
+  /** The pack's game, by id: its themes are listed first. */
+  gameId?: string | null;
   /** Called on every pick. The default is written as null. */
   onChange: (patch: { theme_color?: ThemeColorKey | null; theme?: string | null }) => void;
 }
 
 const SWATCHES = THEME_COLORS.map(c => ({ key: c.key, name: c.name, color: c.scale[5] }));
 
-const ThemePanel = ({ color, themeKey, gameSlug, onChange }: ThemePanelProps) => {
+const ThemePanel = ({ color, themeKey, gameId, onChange }: ThemePanelProps) => {
+  useThemeCatalogue();
+  // Drafts are offered to platform admins only, to try on a test event.
+  const { isAdmin } = useIsAdmin();
   const chosenTheme = theme(themeKey).key;
   const chosenColor = themeColor(color).key;
 
@@ -40,14 +45,14 @@ const ThemePanel = ({ color, themeKey, gameSlug, onChange }: ThemePanelProps) =>
     <div className="flex flex-col gap-6">
       <PanelSection title="Theme">
         <div role="radiogroup" aria-label="Theme" className="flex flex-col gap-1.5">
-          {themesFor(gameSlug).map(t => {
+          {themesFor(gameId, { includeDrafts: isAdmin, current: themeKey }).map(t => {
             const texture = textureLayerStyle(t.key);
             return (
               <PickerTile
                 key={t.key}
                 align="start"
                 title={t.name}
-                description={t.description}
+                description={t.status === 'draft' ? (t.description ? `Draft — ${t.description}` : 'Draft') : t.description}
                 selected={t.key === chosenTheme}
                 /* A theme with a default colour brings it along, in the same
                    write, so the page changes in one step; the swatches below
@@ -62,7 +67,7 @@ const ThemePanel = ({ color, themeKey, gameSlug, onChange }: ThemePanelProps) =>
                    opacity, over the page's own dark background. */
                 preview={
                   <span className="relative block w-12 h-12 rounded overflow-hidden bg-gray-950 border border-gray-700">
-                    {texture && <span className="absolute inset-0" style={{ ...texture, backgroundPosition: 'center' }} />}
+                    {texture && <span className={`${TEXTURE_CLASS} absolute inset-0`} style={texture} />}
                     <span className="absolute left-1.5 bottom-1.5 w-3 h-3 rounded-full bg-primary-500" />
                   </span>
                 }

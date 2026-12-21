@@ -43,7 +43,8 @@ import {
   schemeTiebreakers, scoringRounds, standings, teamStandings, tiebreakValue,
 } from '../lib/packs';
 import type { PublicMatch, PublicPack, Scheme, ScoringRound, Standing, Tiebreaker } from '../lib/packs';
-import { textureLayerStyle, themeColorVars } from '../lib/themes';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '../lib/themes';
+import { useThemeCatalogue } from '../lib/themeCatalogue';
 
 /** How long a screen stays up before the board turns. */
 const DWELL_MS = 15_000;
@@ -171,6 +172,7 @@ function buildBoard(data: PublicPack, perScreen: number, pinView: View | null, p
 }
 
 export default function PackBoard() {
+  useThemeCatalogue();
   const { slug = '' } = useParams();
   const [params] = useSearchParams();
   const pinView  = VIEWS.find(v => v === params.get('view')) ?? null;
@@ -305,7 +307,7 @@ export default function PackBoard() {
       style={themeColorVars(pack?.theme_color)}
     >
       {boardTexture && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={boardTexture} />
+        <div aria-hidden="true" className={`${TEXTURE_CLASS} pointer-events-none absolute inset-0 -z-10`} style={boardTexture} />
       )}
       <style>{`@keyframes board-dwell { from { width: 0 } to { width: 100% } }`}</style>
 

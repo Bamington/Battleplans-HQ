@@ -69,7 +69,8 @@ import AddCategoryModal from '../components/AddCategoryModal';
 import PublishPanel from '../components/PublishPanel';
 import EventAdminsPanel from '../components/EventAdminsPanel';
 import ThemePanel from '../components/ThemePanel';
-import { textureLayerStyle, themeColorVars } from '../lib/themes';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '../lib/themes';
+import { useThemeCatalogue } from '../lib/themeCatalogue';
 import type { AdminOps } from '../components/EventAdminsPanel';
 import type { RosterOps, RosterPaymentOps } from '../components/RosterPanel';
 import type { Order, PaymentSetup } from '../lib/payments';
@@ -2197,13 +2198,14 @@ const RegistrationFormDemo = () => {
  * the panel and the sample card beside it, and lays the texture behind them.
  */
 const ThemePanelDemo = () => {
+  useThemeCatalogue();
   const [color, setColor] = useState<string | null>(null);
   const [themeKey, setThemeKey] = useState<string | null>(null);
   const vars = themeColorVars(color);
   const texture = textureLayerStyle(themeKey);
   return (
     <div style={vars} className="relative isolate w-full max-w-3xl flex flex-col sm:flex-row gap-4 p-4 rounded-lg bg-gray-950 overflow-hidden">
-      {texture && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={texture} />}
+      {texture && <div aria-hidden="true" className={`${TEXTURE_CLASS} pointer-events-none absolute inset-0 -z-10`} style={texture} />}
       <div className="w-full sm:w-72 shrink-0 p-4 rounded-lg bg-gray-900 border border-gray-700">
         <ThemePanel
           color={color}

@@ -58,7 +58,8 @@ import { readTitledList } from '../components/forms/TitledListForm';
 import PublishPanel from '../components/PublishPanel';
 import EventAdminsPanel from '../components/EventAdminsPanel';
 import ThemePanel from '../components/ThemePanel';
-import { textureLayerStyle, themeColorVars } from '../lib/themes';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '../lib/themes';
+import { useThemeCatalogue } from '../lib/themeCatalogue';
 import type {
   Faction, GameOption, LinkedPage, LocationOption, Match, Pack, PackCategoryRow, PackTimeline, Participant, Ruleset, ScheduleItem,
   ScheduleSegment, Score, Team,
@@ -198,6 +199,7 @@ const whenAfter = (pack: Pack, patch: Record<string, unknown>): string => {
 };
 
 export default function PackEditor() {
+  useThemeCatalogue();
   const { packId = '' } = useParams();
   const navigate = useNavigate();
 
@@ -1122,7 +1124,7 @@ export default function PackEditor() {
         <main className="relative flex-1 min-w-0 flex flex-col lg:order-2">
           {/* The texture holds still while the document scrolls over it, so
               it sits outside the scroller rather than inside it. */}
-          {texture && <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={texture} />}
+          {texture && <div aria-hidden="true" className={`${TEXTURE_CLASS} pointer-events-none absolute inset-0`} style={texture} />}
           <div className="relative flex-1 min-h-0 overflow-y-auto p-2 lg:p-4">
           <div className="mx-auto w-full max-w-4xl bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
             <PackHero
@@ -1202,7 +1204,7 @@ export default function PackEditor() {
             <ThemePanel
               color={pack.theme_color}
               themeKey={pack.theme}
-              gameSlug={game?.slug}
+              gameId={game?.id}
               /* Optimistic, so the builder re-colours on the press. */
               onChange={patch => { void savePackFields(patch); }}
             />

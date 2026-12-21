@@ -328,8 +328,6 @@ const NewPackModal = ({ open, onClose, stores, defaultStoreId, onCreated }: NewP
       // own date columns are a cache the database recomputes from the days.
       const pack = await createPack({
         name, gameId, description, format, timeline,
-        // Picks the theme it starts with.
-        gameSlug: games.find(g => g.id === gameId)?.slug ?? null,
         eventStyle: eventStyle || null,
         // Only what the chosen shape means. Carrying a stale id from a shape
         // they moved away from would quietly make it a different kind of pack.

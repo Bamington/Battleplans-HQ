@@ -15,7 +15,8 @@ import { addDays, daysBetween, layOutLeague, leagueLabels, withLeagueDates } fro
 import { naturalOrder } from './pairings';
 import type { Pairing } from './pairings';
 import type { PendingBanner, EventStyle } from '@battleplans/ui';
-import { defaultThemeFor, type ThemeColorKey } from './themes';
+import type { ThemeColorKey } from './themes';
+import { defaultThemeForGame } from './themeCatalogue';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -668,11 +669,6 @@ export async function createPack(fields: {
   name: string;
   /** Null means the event is deliberately game-agnostic. */
   gameId: string | null;
-  /**
-   * The game's slug, which picks the theme a new event starts with (Grimdark
-   * Future for 40k, and so on — see defaultThemeFor). Omitted: Battlepack.
-   */
-  gameSlug?: string | null;
   /** Where it happens. Null for an event with no address — then a host is required. */
   locationId?: string | null;
   /**
@@ -729,6 +725,10 @@ export async function createPack(fields: {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error('You need to be signed in to create a pack.');
 
+  // The theme a new event in this game starts with (Grimdark Future for 40k,
+  // and so on — the first Public theme listing the game). Battlepack otherwise.
+  const startingTheme = await defaultThemeForGame(fields.gameId);
+
   const { data, error } = await supabase
     .from('battlepacks')
     .insert({
@@ -751,7 +751,7 @@ export async function createPack(fields: {
       ...(fields.registrationMode ? { registration_mode: fields.registrationMode } : {}),
       // The game's own theme to start with; Battlepack's nulls otherwise.
       // The organiser changes it in the Theme section like any other look.
-      ...defaultThemeFor(fields.gameSlug),
+      ...startingTheme,
       owner_id: auth.user.id,
     })
     .select('*')
