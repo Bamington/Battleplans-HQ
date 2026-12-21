@@ -22,7 +22,8 @@
  *   </Dropdown>
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useContext, useState, useEffect, useRef } from 'react';
+import { PortalStyleContext } from '../lib/portalStyle';
 import { createPortal } from 'react-dom';
 
 // ── Type definitions ──────────────────────────────────────────────────────────
@@ -133,6 +134,9 @@ const Dropdown = ({
     left?:  number;
     right?: number;
   } | null>(null);
+  // The opening page's own style (an event's colour), which this portal on
+  // <body> would otherwise never see — see lib/portalStyle.ts.
+  const portalStyle = useContext(PortalStyleContext);
   const triggerRef = useRef<HTMLDivElement>(null);
   const menuRef    = useRef<HTMLDivElement>(null);
 
@@ -216,7 +220,7 @@ const Dropdown = ({
             'border border-gray-100 dark:border-gray-600',
             menuClassName,
           ].join(' ')}
-          style={menuPos}
+          style={{ ...portalStyle, ...menuPos }}
           role="menu"
         >
           <ul className="py-1 text-sm" onClick={() => setIsOpen(false)}>

@@ -14,9 +14,10 @@
  *   </Modal>
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useContext, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useScrollFocusIntoView } from '../hooks/useScrollFocusIntoView';
+import { PortalStyleContext } from '../lib/portalStyle';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -78,6 +79,9 @@ const Modal = ({ open, onClose, children, className = '' }: ModalProps) => {
   // scroll with the keyboard already covering the screen.
   const panelRef = useRef<HTMLDivElement>(null);
   useScrollFocusIntoView(panelRef, open);
+  // The opening page's own style (an event's colour), which a portal on <body>
+  // would otherwise never see — see lib/portalStyle.ts.
+  const portalStyle = useContext(PortalStyleContext);
 
   if (!open) return null;
 
@@ -89,6 +93,7 @@ const Modal = ({ open, onClose, children, className = '' }: ModalProps) => {
   const overlay = (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+      style={portalStyle}
       role="dialog"
       aria-modal="true"
     >

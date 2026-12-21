@@ -788,6 +788,36 @@ and the database CHECK has to learn a new value before that file does.
   list, and profile pages (`location_profile_event`) carry it on every event
   row, where it is the tag and one of the archive's filters.
 
+## An event has a THEME: a look and a colour
+
+Two nullable columns on `battlepacks` (20261221100000), and
+[lib/themes.ts](src/lib/themes.ts) is the one reading of both:
+
+- **`theme_color` is one of seven colours** (null: Battlepack Green). It is
+  applied by setting the `--color-primary-*` scale on the element around the
+  event, so every component inside follows with no change to any of them. The
+  app's navbar sits outside that element and stays green: the theme is the
+  event's. `THEME_COLORS` and the CHECK must agree, and the CHECK learns a new
+  colour first. **Red is left out on purpose** — it reads as the danger colour
+  (Chris, 2026-12-21); revisit before adding it.
+- **`theme` names a bundled theme** (null or unknown: plain Battlepack). Not a
+  closed list in the database, so a new stock theme needs no migration. A
+  textured theme draws its texture behind the event card at 10% opacity,
+  applied at runtime (`TEXTURE_OPACITY`) — texture files are made at full
+  strength. A theme may list the games it suits; `themesFor()` offers those
+  first. The only textured theme so far is `placeholder`, a blue checker to
+  test with until the real set arrives.
+- **Applied in three places, the same way**: the public page, the builder
+  (everything below the navbar via `BuilderShell`'s `bodyStyle`; the texture
+  behind the document only) and the board. Dialogs render on `<body>`, so the
+  colour also goes into `PortalStyleContext`, which every portalled component
+  reads — `Modal`, `Dropdown`, `MultiSelectDropdown`, `SearchSelect`. A native
+  `Select`'s open list is the browser's and stays uncoloured.
+- **Picked in the builder's Theme row** ([ThemePanel](src/components/ThemePanel.tsx)),
+  a pseudo-row like Event Admins, and it is LIVE: every press saves
+  optimistically, so the builder re-colours on the click. The colour is the
+  shared `SwatchPicker`.
+
 ## An event's shape is TWO answers, not one
 
 `schedule_shape` (days | periods) and `recurrence` (none | weekly | monthly),

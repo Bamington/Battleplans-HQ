@@ -25,7 +25,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AppFooter, Bookmark, BookmarkBold, Breadcrumbs, Button, ButtonPair, Callout, GAME_BANNERS, GAME_ICONS, Input, Modal, Notebook,
-  SearchSelect, Select, Tabs, UsersGroupRounded, eventStyleLabel, supabase, usePlatformApps,
+  PortalStyleContext, SearchSelect, Select, Tabs, UsersGroupRounded, eventStyleLabel, supabase, usePlatformApps,
 } from '@battleplans/ui';
 import { backCrumb } from '../lib/backCrumb';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
@@ -45,6 +45,7 @@ import {
 import { packCalendarEvents } from '../lib/calendar';
 import type { Choice, Match, MyParticipation, Opponent, PublicPack as PublicPackData, PublicRosterRow, Score } from '../lib/packs';
 import { impliedOutcome } from '../lib/pairings';
+import { textureLayerStyle, themeColorVars } from '../lib/themes';
 import { friendlyError, useBareLocation } from '@battleplans/ui';
 
 
@@ -1024,7 +1025,16 @@ export default function PublicPack() {
   // Only when the reader came from somewhere: a shared link has no way back.
   const back = backCrumb(params.get('from'), params.get('back'), apps, host);
 
+  // The event's theme (lib/themes.ts): its colour as the primary scale on
+  // everything below the breadcrumb bar — and on dialogs, which render outside
+  // it — and its texture behind it. The bar is the app's, like the navbar, and
+  // keeps the app's colour. `isolate` makes the themed area its own stacking
+  // context, so the texture at -z-10 sits above the background, below the text.
+  const colorVars = themeColorVars(pack.theme_color);
+  const texture = textureLayerStyle(pack.theme);
+
   return (
+    <PortalStyleContext.Provider value={colorVars}>
     <div className="min-h-dvh bg-gray-950 flex flex-col">
       {back && (
         // The same bar as a profile page's (ProfilePage), with the Navbar's
@@ -1034,6 +1044,8 @@ export default function PublicPack() {
           <Breadcrumbs items={[back, { label: pack.name }]} />
         </header>
       )}
+      <div className="relative isolate flex-1 flex flex-col" style={colorVars}>
+      {texture && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={texture} />}
       <main className="flex-1 p-2 lg:p-4">
         <div className="mx-auto w-full max-w-4xl bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
           <PackHero
@@ -1277,7 +1289,9 @@ export default function PublicPack() {
           )}
         </div>
       </Modal>
+      </div>
     </div>
+    </PortalStyleContext.Provider>
   );
 }
 

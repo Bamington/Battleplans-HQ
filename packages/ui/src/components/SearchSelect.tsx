@@ -21,7 +21,8 @@
  *   />
  */
 
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { PortalStyleContext } from '../lib/portalStyle';
 import { createPortal } from 'react-dom';
 import AltArrowDown from '../icons/AltArrowDown';
 import Magnifer from '../icons/Magnifer';
@@ -109,6 +110,9 @@ const SearchSelect = (props: SearchSelectProps) => {
 
   const [open, setOpen]     = useState(false);
   const [search, setSearch] = useState('');
+  // The opening page's own style (an event's colour), which this portal on
+  // <body> would otherwise never see — see lib/portalStyle.ts.
+  const portalStyle = useContext(PortalStyleContext);
   const containerRef        = useRef<HTMLDivElement>(null);
   const triggerRef          = useRef<HTMLButtonElement>(null);
   // Anchored to the trigger, flipping above when there is no room below —
@@ -227,7 +231,7 @@ const SearchSelect = (props: SearchSelectProps) => {
         {open && panelPos && createPortal(
           <div
             ref={panelRef}
-            style={panelStyle(panelPos)}
+            style={{ ...portalStyle, ...panelStyle(panelPos) }}
             className="fixed z-[60] bg-gray-700 border border-gray-600 rounded-xl p-2 flex flex-col gap-2 shadow-lg overflow-hidden"
           >
 

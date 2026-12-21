@@ -68,6 +68,8 @@ import AppNavbar from '../components/AppNavbar';
 import AddCategoryModal from '../components/AddCategoryModal';
 import PublishPanel from '../components/PublishPanel';
 import EventAdminsPanel from '../components/EventAdminsPanel';
+import ThemePanel from '../components/ThemePanel';
+import { textureLayerStyle, themeColorVars } from '../lib/themes';
 import type { AdminOps } from '../components/EventAdminsPanel';
 import type { RosterOps, RosterPaymentOps } from '../components/RosterPanel';
 import type { Order, PaymentSetup } from '../lib/payments';
@@ -124,6 +126,7 @@ const LOCAL_PAGES: GalleryPage[] = [
       { href: '#nav-document-row',        label: 'Paired Rows',          icon: <Gallery className="w-5 h-5" /> },
       { href: '#nav-add-category',        label: 'Add Category',         icon: <AddCircle className="w-5 h-5" /> },
       { href: '#nav-link-preview',        label: 'Link Preview',         icon: <Bookmark className="w-5 h-5" /> },
+      { href: '#nav-theme-panel',         label: 'Theme',                icon: <Gallery className="w-5 h-5" /> },
       { href: '#nav-event-admins-panel',  label: 'Event Admins',         icon: <Shield className="w-5 h-5" /> },
       { href: '#nav-publish-panel',       label: 'Publish Panel',        icon: <Rocket className="w-5 h-5" /> },
       { href: '#nav-add-to-calendar',     label: 'Add to Calendar',      icon: <Calendar className="w-5 h-5" /> },
@@ -2189,6 +2192,37 @@ const RegistrationFormDemo = () => {
  * DEFINER functions, which answer nothing without a session — the demo would
  * show a permanently broken panel.
  */
+/**
+ * The builder's Theme section, live as it is in the editor: picking re-colours
+ * the panel and the sample card beside it, and lays the texture behind them.
+ */
+const ThemePanelDemo = () => {
+  const [color, setColor] = useState<string | null>(null);
+  const [themeKey, setThemeKey] = useState<string | null>(null);
+  const vars = themeColorVars(color);
+  const texture = textureLayerStyle(themeKey);
+  return (
+    <div style={vars} className="relative isolate w-full max-w-3xl flex flex-col sm:flex-row gap-4 p-4 rounded-lg bg-gray-950 overflow-hidden">
+      {texture && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={texture} />}
+      <div className="w-full sm:w-72 shrink-0 p-4 rounded-lg bg-gray-900 border border-gray-700">
+        <ThemePanel
+          color={color}
+          themeKey={themeKey}
+          onChange={patch => {
+            if ('theme_color' in patch) setColor(patch.theme_color ?? null);
+            if ('theme' in patch) setThemeKey(patch.theme ?? null);
+          }}
+        />
+      </div>
+      <div className="flex-1 flex flex-col gap-3 p-4 rounded-lg bg-gray-800 border border-gray-700 self-start">
+        <h3 className="font-heading text-2xl text-white">July RTT</h3>
+        <div className="flex gap-2"><Button size="sm">I'm going</Button><Button size="sm" variant="outline">Add to Calendar</Button></div>
+        <span className="font-body text-sm text-primary-400">Round 1 · 10:00 AM</span>
+      </div>
+    </div>
+  );
+};
+
 const EventAdminsPanelDemo = () => {
   const pack = demoPack({});
   const [admins, setAdmins] = useState<PackAdmin[]>([
@@ -2824,6 +2858,10 @@ const ComponentGallery = () => {
           <LinkPreview url="https://example.com" />
           <LinkPreview url="https://this-domain-does-not-resolve-battlepack.invalid/tickets" />
         </div>
+      </GallerySection>
+
+      <GallerySection id="nav-theme-panel" title="Theme">
+        <ThemePanelDemo />
       </GallerySection>
 
       <GallerySection id="nav-event-admins-panel" title="Event Admins">

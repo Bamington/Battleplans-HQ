@@ -15,6 +15,7 @@ import { addDays, daysBetween, layOutLeague, leagueLabels, withLeagueDates } fro
 import { naturalOrder } from './pairings';
 import type { Pairing } from './pairings';
 import type { PendingBanner, EventStyle } from '@battleplans/ui';
+import type { ThemeColorKey } from './themes';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -218,6 +219,13 @@ export interface Pack {
   entry_currency?: string | null;
   /** Where people pay when the organiser uses a page of their own. */
   payment_url?: string | null;
+  /**
+   * The event's colour and look (20261221100000) — see lib/themes.ts. Null is
+   * the default: Battlepack Green, no texture. Optional because a read from a
+   * database without the migration does not carry them.
+   */
+  theme_color?: ThemeColorKey | null;
+  theme?: string | null;
   owner_id: string;
   status: PackStatus;
   slug: string | null;
