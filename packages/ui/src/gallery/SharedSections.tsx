@@ -99,6 +99,7 @@ import Tabs from '../components/Tabs';
 import Text from '../components/Text';
 import TextLink from '../components/TextLink';
 import UpdateModal from '../components/UpdateModal';
+import EventPreviewModal, { type EventPreview } from '../components/EventPreviewModal';
 import NewsColumn, { NewsItem } from '../components/NewsColumn';
 import type { AppUpdate } from '../hooks/useUpdates';
 import VR from '../components/VR';
@@ -114,6 +115,7 @@ import ArrowLeft from '../icons/ArrowLeft';
 import ArrowRight from '../icons/ArrowRight';
 import ArrowUp from '../icons/ArrowUp';
 import Bell from '../icons/Bell';
+import Calendar from '../icons/Calendar';
 import BellBing from '../icons/BellBing';
 import Bookmark from '../icons/Bookmark';
 import CheckCircle from '../icons/CheckCircle';
@@ -597,6 +599,40 @@ const ProfileModalGalleryDemo = () => {
         </Modal>
       )}
     </div>
+  );
+};
+
+// ── EventPreviewModalGalleryDemo ─────────────────────────────────────────────
+
+/** One event in each state the modal draws. The published one frames the real page. */
+const DEMO_PREVIEW_EVENTS: { label: string; event: EventPreview }[] = [
+  { label: 'Published (frames the public page)', event: {
+    id: 'ev-pub', name: 'Spring Crusade GT', slug: 'spring-crusade', status: 'published',
+    banner_path: 'https://picsum.photos/seed/spring-crusade/1200/640',
+    game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, starts_on: '2027-03-13', ends_on: '2027-03-14', canEdit: true,
+  } },
+  { label: 'Draft', event: {
+    id: 'ev-draft', name: 'July RTT', slug: null, status: 'draft',
+    game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, heldAt: 'Burrow Games', starts_on: '2027-07-10', ends_on: null, canEdit: true,
+  } },
+  { label: 'Unpublished, no edit right', event: {
+    id: 'ev-down', name: 'Winter Narrative Weekend', slug: 'winter-narrative', status: 'unpublished',
+    banner_path: 'https://picsum.photos/seed/winter-narrative/1200/640',
+    game: { name: 'Kill Team', slug: 'kill-team' }, starts_on: '2027-02-06', ends_on: '2027-02-07',
+  } },
+];
+
+const EventPreviewModalGalleryDemo = () => {
+  const [open, setOpen] = useState<EventPreview | null>(null);
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {DEMO_PREVIEW_EVENTS.map(d => (
+          <Button key={d.event.id} variant="outline" size="sm" onClick={() => setOpen(d.event)}>{d.label}</Button>
+        ))}
+      </div>
+      <EventPreviewModal event={open} onClose={() => setOpen(null)} onEdit={() => alert('Opens the editor')} fromLabel="Gallery" />
+    </>
   );
 };
 
@@ -1407,7 +1443,7 @@ const DEMO_VENUE_PROFILE: LocationProfile = {
     { id: 'e-2', name: 'Kill Team League Night', slug: 'kt-league', starts_on: demoDay(27), ends_on: null, hosted: false, event_style: 'casual', game: { name: 'Kill Team', slug: 'kill-team' } },
   ],
   past_events: [
-    { id: 'p-1', name: 'Battle for the Amethyst City', slug: 'amethyst-city', starts_on: '2026-07-19', ends_on: null, hosted: false, game: { name: 'Age of Sigmar', slug: 'age-of-sigmar' }, host: { name: 'Mini Myths', slug: 'mini-myths' } },
+    { id: 'p-1', name: 'Battle for the Amethyst City', slug: 'amethyst-city', starts_on: '2026-07-19', ends_on: null, hosted: false, banner_path: 'https://picsum.photos/seed/amethyst-city/1200/640', game: { name: 'Age of Sigmar', slug: 'age-of-sigmar' }, host: { name: 'Mini Myths', slug: 'mini-myths' } },
     { id: 'p-2', name: 'Winter Kill Team Open', slug: 'winter-kt', starts_on: '2026-06-28', ends_on: null, hosted: false, game: { name: 'Kill Team', slug: 'kill-team' } },
   ],
 };
@@ -1440,7 +1476,7 @@ const DEMO_CLUB_PROFILE: LocationProfile = {
   events: [
     // Started three weeks ago, five to run: Happening Now, not Upcoming.
     { id: 'e-0', name: 'Purple Palette 6', slug: 'purple-palette-6', starts_on: demoDay(-21), ends_on: demoDay(35), hosted: true, event_style: 'hobby', banner_path: 'https://picsum.photos/seed/purple-palette/1200/640', banner_aspect: 1200 / 640, game: null, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
-    { id: 'e-1', name: 'Spring Crusade GT', slug: 'spring-crusade', starts_on: demoDay(14), ends_on: demoDay(15), hosted: true, format: '2000 points', event_style: 'competitive', game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
+    { id: 'e-1', name: 'Spring Crusade GT', slug: 'spring-crusade', starts_on: demoDay(14), ends_on: demoDay(15), hosted: true, banner_path: 'https://picsum.photos/seed/spring-crusade/1200/640', format: '2000 points', event_style: 'competitive', game: { name: 'Warhammer 40,000', slug: 'warhammer-40k' }, venue: { name: 'Burrow Games', slug: 'burrow-games' } },
     { id: 'e-3', name: 'Mini Myths Open', slug: 'mm-open', starts_on: null, ends_on: null, hosted: true, game: null, venue: { name: 'Top Deck Arena', slug: null } },
   ],
   past_events: ([
@@ -1600,6 +1636,7 @@ export const SHARED_GALLERY_PAGES: GalleryPage[] = [
       { href: '#nav-lightbox',             label: 'Lightbox',             icon: <Gallery className="w-5 h-5" /> },
       { href: '#nav-welcome-modal',        label: 'Welcome Modal',        icon: <Gallery className="w-5 h-5" /> },
       { href: '#nav-profile-modal',        label: 'Profile Modal',        icon: <UserCircle className="w-5 h-5" /> },
+      { href: '#nav-event-preview-modal',  label: 'Event Preview Modal',  icon: <Calendar className="w-5 h-5" /> },
       { href: '#nav-update-modal',         label: 'Update Modal',         icon: <Bell className="w-5 h-5" /> },
       { href: '#nav-friends-modals',       label: 'Friends Modals',       icon: <UserPlusRounded className="w-5 h-5" /> },
     ],
@@ -4140,6 +4177,20 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
         <div className="w-full space-y-6">
           <ProfileModalGalleryDemo />
         </div>
+      </GallerySection>
+
+      <GallerySection id="nav-event-preview-modal" title="Event Preview Modal">
+        <div className="w-full space-y-6">
+          <EventPreviewModalGalleryDemo />
+        </div>
+        <GalleryNote>
+          An event opened from a list — BattlePlan's event columns, a store or
+          club's profile, BattlePack's home. Published: the real public page in a
+          frame, with Open in BattlePack, which lands on the full page with a
+          breadcrumb back here (<code>?from=</code>, <code>&amp;back=</code>).
+          Draft or taken down: a preview that says nobody else can see it. Edit
+          Event shows only with <code>onEdit</code> and <code>canEdit</code>.
+        </GalleryNote>
       </GallerySection>
 
       <GallerySection id="nav-update-modal" title="Update Modal">

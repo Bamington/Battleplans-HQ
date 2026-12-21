@@ -27,6 +27,7 @@ import { ProfileView, profilePath, type FriendProfileState } from './FriendProfi
 import LocationProfileView, { type LocationProfile, type LocationProfileEvent } from './LocationProfileView';
 import { listLocationPosts, useBareLocation, locationNewsPath, locationPagePath, locationPostPath, type LocationPostsPayload } from '../lib/locationContent';
 import ProfileSections from '../bench/ProfileSections';
+import EventPreviewModal, { type EventPreview } from './EventPreviewModal';
 import Button from './Button';
 import EditLocationProfileModal from './EditLocationProfileModal';
 
@@ -105,6 +106,8 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
   const app = useCurrentApp();
   // The profile editor, opened from the header by the location's admins.
   const [managing, setManaging] = useState(false);
+  // An event from the lists, opened in place rather than leaving the page.
+  const [viewingEvent, setViewingEvent] = useState<EventPreview | null>(null);
   // Back from connecting Stripe: payments-connect returns here, and the editor
   // reopens on Payments. The parameter goes once used, so a refresh won't.
   const [search, setSearch] = useSearchParams();
@@ -209,6 +212,8 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
         </div>
       </header>
 
+      <EventPreviewModal event={viewingEvent} onClose={() => setViewingEvent(null)} fromLabel={place?.location.name} />
+
       {myId && !profile && place?.viewer.can_manage && (
         <EditLocationProfileModal
           open={managing}
@@ -228,6 +233,12 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
           <LocationProfileView
             profile={place}
             eventHref={eventHref}
+            onOpenEvent={e => setViewingEvent({
+              id: e.id, name: e.name, slug: e.slug, status: 'published',
+              banner_path: e.banner_path, game: e.game,
+              heldAt: e.venue?.name ?? null,
+              starts_on: e.starts_on, ends_on: e.ends_on,
+            })}
             placeHref={slug => `/@${slug}`}
             posts={posts}
             postHref={slug => locationPostPath(place.location.slug, slug)}

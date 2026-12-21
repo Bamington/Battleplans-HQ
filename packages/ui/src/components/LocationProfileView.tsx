@@ -52,7 +52,7 @@
  * groups it by year and offers filters by game, year and style.
  */
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import Button from './Button';
 import Badge from './Badge';
 import Select from './Select';
@@ -187,6 +187,11 @@ export interface LocationProfileViewProps {
   profile: LocationProfile;
   /** Where an event's public page lives. */
   eventHref: (slug: string) => string;
+  /**
+   * Open an event in place (EventPreviewModal) on a plain click. The rows stay
+   * links to eventHref, for a new tab. Omit and a click follows the link.
+   */
+  onOpenEvent?: (event: LocationProfileEvent) => void;
   /** Where another venue or club's profile lives. Omit and they aren't links. */
   placeHref?: (slug: string) => string;
   /** Book a table here. Omit to hide the button (e.g. no booking app). */
@@ -404,14 +409,28 @@ const TILE_ASPECT_MAX = 3;
  * the event's banner on top, then its game's icon beside the text. With no
  * banner the top is the game's icon over a blur of itself, or a trophy.
  */
-function EventTile({ event: e, href }: { event: LocationProfileEvent; href: string }) {
+/**
+ * A plain click on an event opens it in place (the modal) when the page says
+ * how; a modified click (new tab, new window) still follows the link, which
+ * stays a real link for exactly that.
+ */
+function openHandler(onOpen?: () => void) {
+  if (!onOpen) return undefined;
+  return (ev: MouseEvent<HTMLAnchorElement>) => {
+    if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    ev.preventDefault();
+    onOpen();
+  };
+}
+
+function EventTile({ event: e, href, onOpen }: { event: LocationProfileEvent; href: string; onOpen?: () => void }) {
   const icon = e.game?.slug ? GAME_ICONS[e.game.slug] : undefined;
   const banner = packBannerUrl(e.banner_path);
   const aspect = banner
     ? Math.min(Math.max(e.banner_aspect ?? TILE_ASPECT_MIN, TILE_ASPECT_MIN), TILE_ASPECT_MAX)
     : TILE_ASPECT_MAX;
   return (
-    <a href={href} className={`${PANEL} hover:border-neutral-500 flex flex-col overflow-hidden`}>
+    <a href={href} onClick={openHandler(onOpen)} className={`${PANEL} hover:border-neutral-500 flex flex-col overflow-hidden`}>
       <div
         className="relative w-full shrink-0 overflow-hidden bg-neutral-900 flex items-center justify-center"
         style={{ aspectRatio: String(aspect) }}
@@ -434,27 +453,40 @@ function EventTile({ event: e, href }: { event: LocationProfileEvent; href: stri
           </div>
         )}
         <EventText event={e} />
-        <ExternalLink className="w-4 h-4 text-neutral-500 shrink-0" />
+        {!onOpen && <ExternalLink className="w-4 h-4 text-neutral-500 shrink-0" />}
       </div>
     </a>
   );
 }
 
-/** An event, naming whichever of venue and host this page isn't. */
-function EventRow({ event: e, href, past }: { event: LocationProfileEvent; href: string; past?: boolean }) {
+/**
+ * An event, naming whichever of venue and host this page isn't. With a banner,
+ * it fills the row faded into the panel colour, the way a battle's photo sits
+ * behind its row (BattleItem).
+ */
+function EventRow({ event: e, href, past, onOpen }: { event: LocationProfileEvent; href: string; past?: boolean; onOpen?: () => void }) {
   const icon = e.game?.slug ? GAME_ICONS[e.game.slug] : undefined;
+  const banner = packBannerUrl(e.banner_path);
   return (
     <a
       href={href}
-      className={`${PANEL} hover:border-neutral-500 p-[13px] flex gap-3 items-center overflow-hidden`}
+      onClick={openHandler(onOpen)}
+      className={`${PANEL} relative hover:border-neutral-500 p-[13px] flex gap-3 items-center overflow-hidden`}
     >
-      <div className={`${past ? 'w-12 h-12' : 'w-16 h-16'} rounded-sm overflow-hidden shrink-0 bg-neutral-700 flex items-center justify-center`}>
+      {banner && (
+        <div className="absolute inset-[-1px] pointer-events-none" aria-hidden="true">
+          <img src={banner} alt="" className="absolute inset-0 w-full h-full object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-r from-neutral-800/85 to-neutral-800 to-[74.519%]" />
+          <div className="absolute inset-0 shadow-[inset_0px_0px_12px_6px_#1f2937]" />
+        </div>
+      )}
+      <div className={`relative ${past ? 'w-12 h-12' : 'w-16 h-16'} rounded-sm overflow-hidden shrink-0 bg-neutral-700 flex items-center justify-center`}>
         {icon
           ? <img src={icon} alt="" className="w-full h-full object-cover" />
           : <Trophy className="w-7 h-7 text-neutral-500" />}
       </div>
-      <EventText event={e} small={past} />
-      <ExternalLink className="w-4 h-4 text-neutral-500 shrink-0" />
+      <div className="relative flex flex-1 min-w-0"><EventText event={e} small={past} /></div>
+      {!onOpen && <ExternalLink className="relative w-4 h-4 text-neutral-500 shrink-0" />}
     </a>
   );
 }
@@ -481,7 +513,7 @@ function PlaceRow({ place, kind, href }: { place: LocationProfilePlace; kind: Lo
   );
 }
 
-export default function LocationProfileView({ profile, eventHref, placeHref, onBook, onBookDate, loadPastEvents, posts, postHref, newsHref, pages, pageHref, homeHref }: LocationProfileViewProps) {
+export default function LocationProfileView({ profile, eventHref, onOpenEvent, placeHref, onBook, onBookDate, loadPastEvents, posts, postHref, newsHref, pages, pageHref, homeHref }: LocationProfileViewProps) {
   // The name in the profile card: once it scrolls under the navigation, the
   // navigation's own identity bar opens in its place.
   const nameRef = useRef<HTMLHeadingElement>(null);
@@ -688,7 +720,7 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
         <Section title="Happening Now">
           {/* One event gets the column's width; several sit two abreast. */}
           <div className={`grid gap-1.5 ${runningEvents.length > 1 ? 'sm:grid-cols-2' : ''}`}>
-            {runningEvents.map(e => <EventTile key={e.id} event={e} href={eventHref(e.slug)} />)}
+            {runningEvents.map(e => <EventTile key={e.id} event={e} href={eventHref(e.slug)} onOpen={onOpenEvent && (() => onOpenEvent(e))} />)}
           </div>
         </Section>
       )}
@@ -696,7 +728,7 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
       {upcomingEvents.length > 0 && (
         <Section title="Upcoming Events">
           <div className="flex flex-col gap-1.5">
-            {upcomingEvents.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} />)}
+            {upcomingEvents.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} onOpen={onOpenEvent && (() => onOpenEvent(e))} />)}
           </div>
         </Section>
       )}
@@ -823,13 +855,13 @@ export default function LocationProfileView({ profile, eventHref, placeHref, onB
               {pastByYear.map(group => (
                 <div key={group.year || 'undated'} className="flex flex-col gap-1.5">
                   <h3 className="font-heading text-sm uppercase tracking-wide text-neutral-300 pt-2">{group.year || 'Undated'}</h3>
-                  {group.events.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} past />)}
+                  {group.events.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} past onOpen={onOpenEvent && (() => onOpenEvent(e))} />)}
                 </div>
               ))}
             </>
           ) : (
             <div className="flex flex-col gap-1.5">
-              {shownPast.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} past />)}
+              {shownPast.map(e => <EventRow key={e.id} event={e} href={eventHref(e.slug)} past onOpen={onOpenEvent && (() => onOpenEvent(e))} />)}
             </div>
           )}
           {pastEvents.length > PAST_PREVIEW && (

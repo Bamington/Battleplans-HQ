@@ -165,8 +165,12 @@ const CrumbChevron = ({ className = '' }: { className?: string }) => (
  * Breadcrumbs — trail rendered after the logo. Intermediate crumbs link;
  * the last crumb is the current page. On screens below `md` only the current
  * page and its immediate parent are shown.
+ *
+ * Exported for pages with no Navbar (BattlePack's public event page) that
+ * still want the trail. A crumb whose href is a whole address (another app)
+ * is a plain link; a path is a route in this app.
  */
-function Breadcrumbs({ items }: { items: Breadcrumb[] }) {
+export function Breadcrumbs({ items }: { items: Breadcrumb[] }) {
   if (items.length === 0) return null;
   const last = items.length - 1;
 
@@ -182,7 +186,15 @@ function Breadcrumbs({ items }: { items: Breadcrumb[] }) {
           return (
             <li key={i} className={`min-w-0 items-center gap-1.5 ${hiddenOnMobile ? 'hidden md:flex' : 'flex'}`}>
               {i > 0 && <CrumbChevron className={chevronMobileHidden ? 'hidden md:block' : ''} />}
-              {c.href && !isLast ? (
+              {c.href && !isLast && /^https?:\/\//i.test(c.href) ? (
+                // Another app's page: a real navigation, not a route here.
+                <a
+                  href={c.href}
+                  className="font-body text-sm text-gray-400 hover:text-gray-200 transition-colors whitespace-nowrap"
+                >
+                  {c.label}
+                </a>
+              ) : c.href && !isLast ? (
                 <Link
                   to={c.href}
                   className="font-body text-sm text-gray-400 hover:text-gray-200 transition-colors whitespace-nowrap"

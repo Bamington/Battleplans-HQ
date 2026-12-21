@@ -15,8 +15,12 @@ every pack held there or hosted by it, read from `battlepacks` under RLS; and
 organising, event admin, going, waitlisted, or saved — from
 `my_battlepacks()` (20261207120000), which reads past RLS on purpose because
 a reader who is merely going to an event cannot see its row. Each row in that
-view carries its reason as a second badge and opens the editor for the first
-two reasons and the public page for the rest. Somebody with no store or club
+view carries its reason as a second badge. Every row, in both views, opens
+the event in `EventPreviewModal` (packages/ui, the same modal BattlePlan's
+event columns and every profile's event lists use); the first two reasons,
+and everything in a store's view, get Edit Event there and in the kebab.
+"Open full page" lands on `/<slug>?from=…`, and the public page puts a
+breadcrumb back (`lib/backCrumb.ts`). Somebody with no store or club
 has only that view and no picker. The choice is kept in localStorage
 (`battlepack:selected-venue`; `''` is Your Profile, absent is "never
 chosen", which opens on the first store).

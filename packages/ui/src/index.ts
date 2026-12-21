@@ -73,7 +73,7 @@ export { default as PickerTile } from './components/PickerTile'
 export type { PickerTileProps } from './components/PickerTile'
 export { default as Pagination } from './components/Pagination'
 export type { PaginationProps } from './components/Pagination'
-export { default as Navbar } from './components/Navbar'
+export { default as Navbar, Breadcrumbs } from './components/Navbar'
 export type { AppEntry, Breadcrumb } from './components/Navbar'
 export { default as RichTextEditor } from './components/RichTextEditor'
 export { default as SearchSelect } from './components/SearchSelect'
@@ -309,6 +309,8 @@ export { default as FriendProfileModal, ProfileView, profilePath } from './compo
 export type { FriendProfileModalProps, FriendProfileState, ProfileViewProps } from './components/FriendProfileModal'
 export { default as ProfilePage } from './components/ProfilePage'
 export { default as LocationProfileView, LocationPostCard, COVER_MAX_HEIGHT, COVER_MIN_ASPECT, ABOUT_MAX_WORDS, countWords } from './components/LocationProfileView'
+export { default as EventPreviewModal, useBattlePackApp, eventPageHref, BATTLEPACK_URL } from './components/EventPreviewModal'
+export type { EventPreview, EventPreviewModalProps } from './components/EventPreviewModal'
 export type { LocationProfile, LocationProfileEvent, LocationProfileKind, LocationProfileViewProps, LocationProfileSlot, LocationProfileStats, LocationProfileContent, LocationProfileLink, LocationProfilePlace, Weekday } from './components/LocationProfileView'
 
 // BattleBench's read-only model views — shared so any app (a profile, a share
