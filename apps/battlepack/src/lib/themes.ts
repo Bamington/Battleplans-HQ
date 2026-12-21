@@ -138,9 +138,16 @@ export const THEMES: readonly Theme[] = [
   //
   // Textures come from the licensed set in Chris's Drive (08. Assets), each a
   // 4096px seamless PNG shrunk to a 1024px JPEG (quality 80) and shown as a
-  // 400px tile: Sci-Fi Panels (10), Volcanic Rock (18), Stylized Grass (16)
+  // 400px tile: Sci-Fi Panels (10), Aged Wood Planks (9), Stylized Grass (2)
   // and Sci-Fi Panels (16), in the order below. Pick even textures with no
   // one-off feature, or the repeat shows at every tile.
+  //
+  // MOST OF THE SET HAS LIGHTING BAKED IN — darker edges, a brighter side —
+  // and a tiled page shows that as a grid. The wood and the grass were fixed
+  // before saving: a 30px border trimmed off a 1200px copy, the last 110px
+  // cross-faded into the first on both axes, then the brightness evened out
+  // by dividing by an 8×8 blurred copy. Stone with mortar lines ghosts at
+  // the cross-fade, which is why Grimdark Past is wood.
   {
     key: 'grimdark-future',
     name: 'Grimdark Future',
@@ -201,7 +208,14 @@ export function themesFor(gameSlug: string | null | undefined): Theme[] {
  * Style for the texture layer: an absolutely positioned, pointer-events-none
  * element as the first child of the themed area. Null when the theme has no
  * texture, so the caller draws nothing.
+ *
+ * The texture FADES: full strength (TEXTURE_OPACITY) at the bottom of the
+ * themed area, nothing at the top, as the Figma example masks it. A mask,
+ * not a gradient over the image, so it works whatever the page colour.
  */
+/** Opaque at the bottom, clear at the top. */
+const TEXTURE_FADE = 'linear-gradient(to top, black, transparent)';
+
 export function textureLayerStyle(key: string | null | undefined): CSSProperties | null {
   const t = theme(key);
   if (!t.texture) return null;
@@ -211,5 +225,7 @@ export function textureLayerStyle(key: string | null | undefined): CSSProperties
     backgroundSize: t.textureSize ?? 'auto',
     backgroundPosition: 'center top',
     opacity: TEXTURE_OPACITY,
+    maskImage: TEXTURE_FADE,
+    WebkitMaskImage: TEXTURE_FADE,
   };
 }
