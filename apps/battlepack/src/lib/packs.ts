@@ -15,7 +15,7 @@ import { addDays, daysBetween, layOutLeague, leagueLabels, withLeagueDates } fro
 import { naturalOrder } from './pairings';
 import type { Pairing } from './pairings';
 import type { PendingBanner, EventStyle } from '@battleplans/ui';
-import type { ThemeColorKey } from './themes';
+import { defaultThemeFor, type ThemeColorKey } from './themes';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -668,6 +668,11 @@ export async function createPack(fields: {
   name: string;
   /** Null means the event is deliberately game-agnostic. */
   gameId: string | null;
+  /**
+   * The game's slug, which picks the theme a new event starts with (Grimdark
+   * Future for 40k, and so on — see defaultThemeFor). Omitted: Battlepack.
+   */
+  gameSlug?: string | null;
   /** Where it happens. Null for an event with no address — then a host is required. */
   locationId?: string | null;
   /**
@@ -744,6 +749,9 @@ export async function createPack(fields: {
       ...(fields.recurrence ?? {}),
       ...(fields.roundLengthWeeks ? { round_length_weeks: fields.roundLengthWeeks } : {}),
       ...(fields.registrationMode ? { registration_mode: fields.registrationMode } : {}),
+      // The game's own theme to start with; Battlepack's nulls otherwise.
+      // The organiser changes it in the Theme section like any other look.
+      ...defaultThemeFor(fields.gameSlug),
       owner_id: auth.user.id,
     })
     .select('*')

@@ -804,15 +804,22 @@ Two nullable columns on `battlepacks` (20261221100000), and
   closed list in the database, so a new stock theme needs no migration. A
   textured theme draws its texture behind the event card at 10% opacity,
   applied at runtime (`TEXTURE_OPACITY`) — texture files are made at full
-  strength. A theme may list the games it suits; `themesFor()` offers those
-  first, and may carry a `defaultColor` that picking it switches the event
-  to (Battlepack has none, so going back keeps the organiser's colour).
+  strength, fading to nothing at the top. A theme may list the games it
+  suits; `themesFor()` offers those first, and may carry a `defaultColor`
+  that picking it switches the event to (Battlepack has none, so going back
+  keeps the organiser's colour).
   **Game themes are white-labelled** — Grimdark Future, Grimdark Past,
-  Sportsball, Galaxy at War — named for the feel, never the game or its
-  maker, with no official fonts, logos or art. Their textures are still to
-  come; until then each is its colour alone. The only textured theme is
-  `placeholder`, a blue checker to test with, which must be gone or decided
-  on before production (Chris wants reminding at deploy time).
+  Sportsball, Galaxy at War, Steel Giants (mechs), Capes & Cowls (heroes)
+  — named for the feel, never the game or its
+  maker, with no official fonts, logos or art. Textures come from the
+  licensed set in Chris's Drive; `themes.ts` records which file each is and
+  how the tiling ones were fixed.
+- **A new event starts in its game's theme.** `createPack` writes
+  `defaultThemeFor(gameSlug)` — the first theme listing the game, in that
+  theme's colour — with the insert. Only creation does this: an existing
+  event is never re-themed, and the organiser can change it straight away.
+  A game with no theme, or no game, starts on Battlepack. A pack naming a
+  theme that has since been removed shows Battlepack (`theme()` falls back).
 - **Applied in three places, the same way**: the public page, the builder
   (everything below the navbar via `BuilderShell`'s `bodyStyle`; the texture
   behind the document only) and the board. Dialogs render on `<body>`, so the

@@ -23,11 +23,12 @@
  */
 
 import type { CSSProperties } from 'react';
-import placeholderChecker from '../assets/themes/placeholder-checker.svg';
 import grimdarkFuture from '../assets/themes/grimdark-future.jpg';
 import grimdarkPast from '../assets/themes/grimdark-past.jpg';
 import sportsball from '../assets/themes/sportsball.jpg';
 import galaxyAtWar from '../assets/themes/galaxy-at-war.jpg';
+import steelGiants from '../assets/themes/steel-giants.jpg';
+import capesAndCowls from '../assets/themes/capes-and-cowls.jpg';
 
 // ── Colours ─────────────────────────────────────────────────────────────────
 
@@ -119,17 +120,6 @@ export const THEMES: readonly Theme[] = [
     texture: null,
     games: [],
   },
-  {
-    // A STAND-IN until the real texture set arrives: a blue checker, to test
-    // tiling and opacity with. Remove it (and its asset) once real themes
-    // exist — a pack still naming it falls back to Battlepack.
-    key: 'placeholder',
-    name: 'Test Pattern',
-    description: 'Placeholder texture for testing.',
-    texture: placeholderChecker,
-    textureSize: '64px',
-    games: [],
-  },
 
   // ── Game themes ──
   // WHITE-LABELLED, always: a theme is named for the feel, never for the game
@@ -138,8 +128,8 @@ export const THEMES: readonly Theme[] = [
   //
   // Textures come from the licensed set in Chris's Drive (08. Assets), each a
   // 4096px seamless PNG shrunk to a 1024px JPEG (quality 80) and shown as a
-  // 400px tile: Sci-Fi Panels (10), Aged Wood Planks (9), Stylized Grass (2)
-  // and Sci-Fi Panels (16), in the order below. Pick even textures with no
+  // 400px tile: Sci-Fi Panels (10), Aged Wood Planks (9), Stylized Grass (2),
+  // Sci-Fi Panels (16), (4) and (12), in the order below. Pick even textures with no
   // one-off feature, or the repeat shows at every tile.
   //
   // MOST OF THE SET HAS LIGHTING BAKED IN — darker edges, a brighter side —
@@ -154,16 +144,22 @@ export const THEMES: readonly Theme[] = [
     description: 'Gothic war among the stars.',
     texture: grimdarkFuture,
     textureSize: '400px',
-    games: ['warhammer-40-000', 'kill-team', 'horus-heresy', 'necromunda'],
+    games: [
+      'warhammer-40-000', 'kill-team', 'horus-heresy', 'necromunda',
+      'halo-flashpoint', 'starcraft',
+    ],
     defaultColor: 'yellow',
   },
   {
     key: 'grimdark-past',
     name: 'Grimdark Past',
-    description: 'Myth, magic and endless battle.',
+    description: 'Rough timber and endless battle.',
     texture: grimdarkPast,
     textureSize: '400px',
-    games: ['age-of-sigmar', 'warcry', 'warhammer-old-world'],
+    games: [
+      'age-of-sigmar', 'warcry', 'warhammer-old-world', 'warhammer-underworlds',
+      'warcrow', 'warcrow-adventures', 'bolt-action',
+    ],
     defaultColor: 'orange',
   },
   {
@@ -187,11 +183,49 @@ export const THEMES: readonly Theme[] = [
     ],
     defaultColor: 'sky',
   },
+  {
+    key: 'steel-giants',
+    name: 'Steel Giants',
+    description: 'Towering war machines, toe to toe.',
+    texture: steelGiants,
+    textureSize: '400px',
+    games: ['battletech', 'gundam-assemble', 'gundam-tcg', 'titanicus'],
+    defaultColor: 'orange',
+  },
+  {
+    key: 'capes-and-cowls',
+    name: 'Capes & Cowls',
+    description: 'Super-powered brawls on city streets.',
+    texture: capesAndCowls,
+    textureSize: '400px',
+    games: [
+      'marvel-crisis-protocol', 'marvel-united', 'marvel-champions',
+      'marvel-dice-throne', 'marvel-splendour',
+    ],
+    defaultColor: 'blue',
+  },
 ];
 
 /** The theme a pack names, or Battlepack for null and anything unknown. */
 export function theme(key: string | null | undefined): Theme {
   return THEMES.find(t => t.key === key) ?? THEMES[0];
+}
+
+/**
+ * What a NEW event in this game starts with: the first theme made for the
+ * game, and that theme's colour. Battlepack (both null) for a game with no
+ * theme, or no game. Only createPack asks — an existing event keeps whatever
+ * it has, and the organiser can change either straight away.
+ */
+export function defaultThemeFor(gameSlug: string | null | undefined): {
+  theme: string | null; theme_color: ThemeColorKey | null;
+} {
+  const t = gameSlug ? THEMES.find(x => x.games.includes(gameSlug)) : undefined;
+  if (!t) return { theme: null, theme_color: null };
+  return {
+    theme: t.key,
+    theme_color: t.defaultColor && t.defaultColor !== DEFAULT_THEME_COLOR.key ? t.defaultColor : null,
+  };
 }
 
 /**
