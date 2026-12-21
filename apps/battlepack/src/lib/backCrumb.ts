@@ -21,8 +21,17 @@ import type { AppEntry, Breadcrumb } from '@battleplans/ui';
 
 const LABEL_MAX = 60;
 
+/**
+ * An address's origin with any leading "www." taken off. The app list names
+ * https://battleplan.app, but the site answers on www.battleplan.app (as
+ * BattleBench does on www.battlebench.app), so a page opened from there has
+ * to count as the same app.
+ */
 function originOf(href: string): string | null {
-  try { return new URL(href).origin; } catch { return null; }
+  try {
+    const u = new URL(href);
+    return `${u.protocol}//${u.host.replace(/^www\./i, '')}`;
+  } catch { return null; }
 }
 
 export function backCrumb(
@@ -39,7 +48,7 @@ export function backCrumb(
 
   const here = window.location.origin;
   const sameOrigin = url.origin === here;
-  const app = sameOrigin ? null : apps.find(a => a.href !== '#' && originOf(a.href) === url.origin) ?? null;
+  const app = sameOrigin ? null : apps.find(a => a.href !== '#' && originOf(a.href) === originOf(url.href)) ?? null;
   const given = label?.trim().slice(0, LABEL_MAX) || null;
 
   const handle = url.pathname.match(/^\/@([^/]+)\/?$/)?.[1];
