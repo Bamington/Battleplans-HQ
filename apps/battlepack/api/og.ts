@@ -30,6 +30,8 @@
  * every scroll past a link in a Discord channel.
  */
 
+import { fetchShell } from '../../../packages/ui/src/server/shell.js';
+
 export const config = { runtime: 'edge' };
 
 /** How long the CDN may serve a preview before revalidating, in seconds. */
@@ -124,8 +126,8 @@ export default async function handler(req: Request): Promise<Response> {
 
   // The page itself, exactly as the build wrote it. A real file, so the rewrite
   // that sent us here does not apply and this cannot loop back into itself.
-  const shellRes = await fetch(`${origin}/index.html`);
-  const shell    = await shellRes.text();
+  // As the viewer, so a protected preview lets it through — see shell.ts.
+  const shell    = await fetchShell(req, origin);
 
   const passthrough = () =>
     new Response(shell, {

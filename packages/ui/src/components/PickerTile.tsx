@@ -31,7 +31,12 @@
  *   <div role="radiogroup" aria-label="How teams work" className="flex flex-col gap-1.5">
  *     <PickerTile align="start" title="No teams" description="Everyone plays for themselves." … />
  *   </div>
+ *
+ * A PREVIEW — a small picture of what choosing it looks like, such as an event
+ * theme's texture — goes beside the text when stacked, above it in a row.
  */
+
+import type { ReactNode } from 'react';
 
 export interface PickerTileProps {
   title: string;
@@ -48,6 +53,8 @@ export interface PickerTileProps {
    * text reads as a card and left-aligned text reads as the list it is.
    */
   align?: 'center' | 'start';
+  /** A small picture of the option, beside the text (stacked) or above it (row). */
+  preview?: ReactNode;
   className?: string;
 }
 
@@ -59,6 +66,7 @@ const PickerTile = ({
   disabledHint,
   onSelect,
   align = 'center',
+  preview,
   className = '',
 }: PickerTileProps) => (
   <button
@@ -70,7 +78,9 @@ const PickerTile = ({
     onClick={disabled ? undefined : onSelect}
     className={[
       'flex-1 min-w-0 flex flex-col justify-center gap-2',
-      align === 'start' ? 'items-start text-left px-3 py-2' : 'items-center text-center p-1.5',
+      align === 'start'
+        ? `${preview ? 'flex-row items-center gap-3' : 'items-start'} text-left px-3 py-2`
+        : 'items-center text-center p-1.5',
       'rounded border transition-colors',
       disabled
         ? 'border-neutral-800 opacity-40 cursor-not-allowed'
@@ -80,7 +90,8 @@ const PickerTile = ({
       className,
     ].filter(Boolean).join(' ')}
   >
-    <span className="w-full flex flex-col gap-1">
+    {preview && <span className="shrink-0" aria-hidden="true">{preview}</span>}
+    <span className="w-full min-w-0 flex flex-col gap-1">
       <span className="w-full font-heading text-lg leading-[18px] text-neutral-50 truncate">
         {title}
       </span>

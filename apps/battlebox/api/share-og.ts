@@ -14,6 +14,8 @@
  * that function returns, so they can't leak into a preview either.
  */
 
+import { fetchShell } from '../../../packages/ui/src/server/shell.js';
+
 export const config = { runtime: 'edge' };
 
 const CACHE_SECONDS = 300;
@@ -62,8 +64,8 @@ export default async function handler(req: Request): Promise<Response> {
   const token  = url.searchParams.get('token') ?? '';
 
   // The page itself, as the build wrote it. A real file, so this can't loop.
-  const shellRes = await fetch(`${origin}/index.html`);
-  const shell    = await shellRes.text();
+  // As the viewer, so a protected preview lets it through — see shell.ts.
+  const shell    = await fetchShell(req, origin);
 
   const passthrough = () => new Response(shell, {
     // Not cached: a link turned off and on again gets a new code, but an

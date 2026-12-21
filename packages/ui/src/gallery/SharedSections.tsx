@@ -39,6 +39,7 @@ import AppFooter from '../components/AppFooter';
 import Avatar, { AvatarGroup } from '../components/Avatar';
 import AvatarPicker from '../components/AvatarPicker';
 import BannerPicker from '../components/BannerPicker';
+import TexturePicker from '../components/TexturePicker';
 import PanelSection from '../components/PanelSection';
 import EditableListItem from '../components/EditableListItem';
 import type { PendingBanner } from '../components/BannerPicker';
@@ -85,6 +86,7 @@ import type { SharedModel } from '../bench/SharedViews';
 import type { Opponent, SelectedOpponent } from '../hooks/useOpponents';
 import Pagination from '../components/Pagination';
 import PickerTile from '../components/PickerTile';
+import SwatchPicker from '../components/SwatchPicker';
 import { HandleLink, ProfileModalProvider } from '../components/ProfileModalProvider';
 import RichTextEditor from '../components/RichTextEditor';
 import SearchSelect from '../components/SearchSelect';
@@ -214,6 +216,9 @@ import UserRoundedBold from '../icons/bold/UserRounded';
 import UsersGroupRoundedBold from '../icons/bold/UsersGroupRounded';
 import VideocameraBold from '../icons/bold/Videocamera';
 import Widget2Bold from '../icons/bold/Widget2';
+import ThemePanel from '../components/ThemePanel';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '../lib/themes';
+import { useThemeCatalogue } from '../lib/themeCatalogue';
 
 /** A real release note, used to demo markdown rendering + clamping. */
 const MARKDOWN_SAMPLE = [
@@ -1123,6 +1128,84 @@ const PickerTileGalleryDemo = () => {
         accent. The third tile is disabled — dimmed and inert, but still legible,
         because a choice you cannot make yet is still worth knowing about.
       </GalleryNote>
+
+      {/* With a preview — how BattlePack's Theme section shows each theme's
+          texture beside its name. */}
+      <div role="radiogroup" aria-label="Theme, with previews" className="w-72 flex flex-col gap-1.5">
+        {[
+          { id: 'plain',   title: 'Battlepack',   description: 'Plain and clean — just your colour.', texture: false },
+          { id: 'checker', title: 'Test Pattern', description: 'Placeholder texture for testing.',    texture: true },
+        ].map(t => (
+          <PickerTile
+            key={t.id}
+            align="start"
+            title={t.title}
+            description={t.description}
+            selected={choice === t.id}
+            onSelect={() => setChoice(t.id)}
+            preview={
+              <span
+                className="block w-12 h-12 rounded bg-gray-950 border border-gray-700"
+                style={t.texture ? {
+                  backgroundImage: 'repeating-conic-gradient(rgb(59 130 246 / 0.35) 0 25%, transparent 0 50%)',
+                  backgroundSize: '16px 16px',
+                } : undefined}
+              />
+            }
+          />
+        ))}
+      </div>
+      <GalleryNote>
+        <code>preview</code> puts a small picture of the option beside the text
+        when stacked (above it in a row) — here, a theme's texture.
+      </GalleryNote>
+    </div>
+  );
+};
+
+// ── SwatchPickerGalleryDemo ──────────────────────────────────────────────────
+
+/** Live, like the real thing: the sample below re-colours as you pick. */
+const SwatchPickerGalleryDemo = () => {
+  const SWATCHES = [
+    { key: 'green',  name: 'Battlepack Green', color: '#22c55e', s: ['#4ade80', '#16a34a', '#052e16'] },
+    { key: 'orange', name: 'Ember',            color: '#f97316', s: ['#fb923c', '#ea580c', '#431407'] },
+    { key: 'yellow', name: 'Gold',             color: '#eab308', s: ['#facc15', '#ca8a04', '#422006'] },
+    { key: 'sky',    name: 'Frost',            color: '#0ea5e9', s: ['#38bdf8', '#0284c7', '#082f49'] },
+    { key: 'blue',   name: 'Cobalt',           color: '#3b82f6', s: ['#60a5fa', '#2563eb', '#172554'] },
+    { key: 'violet', name: 'Warp',             color: '#8b5cf6', s: ['#a78bfa', '#7c3aed', '#2e1065'] },
+    { key: 'pink',   name: 'Rose',             color: '#ec4899', s: ['#f472b6', '#db2777', '#500724'] },
+  ];
+  const [value, setValue] = useState('green');
+  const chosen = SWATCHES.find(s => s.key === value)!;
+  const vars = {
+    '--color-primary-400': chosen.s[0],
+    '--color-primary-500': chosen.color,
+    '--color-primary-600': chosen.s[1],
+    '--color-primary-950': chosen.s[2],
+  } as React.CSSProperties;
+
+  return (
+    <div className="w-full max-w-md flex flex-col gap-4">
+      <SwatchPicker label="Colour" options={SWATCHES} value={value} onChange={setValue} />
+
+      <div style={vars} className="flex flex-col gap-2 p-3 rounded-lg bg-gray-800 border border-gray-700">
+        <div className="flex gap-2">
+          <Button size="sm">Primary</Button>
+          <Button size="sm" variant="outline">Outline</Button>
+        </div>
+        <span className="font-body text-sm text-primary-400">A link in the event's colour</span>
+      </div>
+
+      <SwatchPicker label="Disabled" options={SWATCHES.slice(0, 4)} value="sky" onChange={() => {}} disabled />
+
+      <GalleryNote>
+        One colour from a row of swatches; the chosen one is ringed and named
+        underneath. There is no Save: <code>onChange</code> fires on every press
+        (and on arrow keys, as in any radio group), so the caller applies the
+        colour at once — BattlePack sets the event's <code>--color-primary-*</code>
+        scale on the builder, which is what the sample above does.
+      </GalleryNote>
     </div>
   );
 };
@@ -1587,11 +1670,14 @@ export const SHARED_GALLERY_PAGES: GalleryPage[] = [
       { href: '#nav-tabs',                 label: 'Tabs',                 icon: <Filter className="w-5 h-5" /> },
       { href: '#nav-mode-toggle',          label: 'Mode Toggle',          icon: <Play className="w-5 h-5" /> },
       { href: '#nav-picker-tile',          label: 'Picker Tile',          icon: <CheckCircle className="w-5 h-5" /> },
+      { href: '#nav-swatch-picker',        label: 'Swatch Picker',        icon: <Gallery className="w-5 h-5" /> },
       { href: '#nav-step-progress',        label: 'Step Progress',        icon: <ArrowRight className="w-5 h-5" /> },
       { href: '#nav-rich-text-editor',     label: 'Rich Text Editor',     icon: <Pen2 className="w-5 h-5" /> },
       { href: '#nav-opponent-picker',      label: 'Opponent Picker',      icon: <UsersGroupRounded className="w-5 h-5" /> },
       { href: '#nav-avatar-picker',        label: 'Avatar Picker',        icon: <UserCircle className="w-5 h-5" /> },
       { href: '#nav-banner-picker',        label: 'Banner Picker',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-texture-picker',       label: 'Texture Picker',       icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-theme-panel',          label: 'Theme Panel',          icon: <Gallery className="w-5 h-5" /> },
     ],
   },
   {
@@ -1691,6 +1777,8 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
   const [painter,        setPainter]        = useState<SelectedOpponent[]>([]);
   // AvatarPicker demo: undefined = untouched, Blob = cropped, null = removed.
   const [pickedAvatar,   setPickedAvatar]   = useState<Blob | null | undefined>(undefined);
+  // TexturePicker demo: undefined untouched, Blob picked, null removed.
+  const [pickedTexture, setPickedTexture] = useState<Blob | null | undefined>(undefined);
   // BannerPicker demo: same three-state contract as the avatar one.
   const [pickedBanner,   setPickedBanner]   = useState<PendingBanner | null | undefined>(undefined);
   const [modalOpen,      setModalOpen]      = useState(false);
@@ -2839,6 +2927,66 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
                 : `${Math.round(pickedBanner.blob.size / 1024)} KB JPEG at ${pickedBanner.aspect.toFixed(2)}:1`}
           </Text>
 
+        </div>
+      </GallerySection>
+
+      <GallerySection id="nav-texture-picker" title="TexturePicker">
+        <GalleryNote>
+          For images that TILE, like BattlePack's theme backgrounds. Nothing is
+          cropped (a tile's edges are what meet the next one); the longer side is
+          scaled to 1024px and saved as a JPEG. The frame shows 3×3 repeats at
+          full strength, so a seam or a darkened edge shows up as a grid.
+        </GalleryNote>
+        <div className="flex flex-col gap-6 max-w-xs">
+          <div>
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">Empty</p>
+            <TexturePicker
+              hint="A seamless image. JPEG, PNG or WebP, up to 40 MB."
+              onChange={setPickedTexture}
+            />
+          </div>
+          <div>
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">
+              With a saved texture — tiled, with a Remove action
+            </p>
+            <TexturePicker
+              currentUrl="https://dezjjuumsrpfioyfhyzg.supabase.co/storage/v1/object/public/theme-textures/sportsball/seed.jpg"
+              onChange={setPickedTexture}
+            />
+          </div>
+          <div>
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">
+              Not a tile — a single picture repeated, which is what a bad seam looks like
+            </p>
+            <TexturePicker currentUrl={heroImage} onChange={setPickedTexture} />
+          </div>
+          <div>
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">Disabled (parent form is saving)</p>
+            <TexturePicker
+              currentUrl="https://dezjjuumsrpfioyfhyzg.supabase.co/storage/v1/object/public/theme-textures/sportsball/seed.jpg"
+              onChange={() => {}}
+              disabled
+            />
+          </div>
+          <Text variant="paragraph" size="sm">
+            Last onChange: {pickedTexture === undefined
+              ? 'untouched'
+              : pickedTexture === null ? 'removed' : `${Math.round(pickedTexture.size / 1024)} KB JPEG`}
+          </Text>
+        </div>
+      </GallerySection>
+
+      <GallerySection id="nav-theme-panel" title="ThemePanel">
+        <GalleryNote>
+          Pick a theme and a colour. BattlePack's builder uses it for an event,
+          and the profile editor's Theme tab for a club or store page
+          (`subject="page"`, which only changes the colour's label and help).
+          Live: every press calls onChange, and here the sample card beside it
+          takes the colour and the texture straight away.
+        </GalleryNote>
+        <div className="flex flex-col gap-6">
+          <ThemePanelDemo subject="event" />
+          <ThemePanelDemo subject="page" />
         </div>
       </GallerySection>
 
@@ -4480,6 +4628,10 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
         <PickerTileGalleryDemo />
       </GallerySection>
 
+      <GallerySection id="nav-swatch-picker" title="Swatch Picker">
+        <SwatchPickerGalleryDemo />
+      </GallerySection>
+
       <GallerySection id="nav-builder-shell--listpanel" title="Builder Shell / ListPanel">
         <div className="w-64 h-[480px] flex flex-col bg-gray-900 rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700">
           <ListPanel
@@ -4593,3 +4745,36 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
 };
 
 export default SharedGallerySections;
+
+/**
+ * The builder's Theme section, live as it is in the editor: picking re-colours
+ * the panel and the sample card beside it, and lays the texture behind them.
+ */
+const ThemePanelDemo = ({ subject }: { subject: 'event' | 'page' }) => {
+  useThemeCatalogue();
+  const [color, setColor] = useState<string | null>(null);
+  const [themeKey, setThemeKey] = useState<string | null>(null);
+  const vars = themeColorVars(color);
+  const texture = textureLayerStyle(themeKey);
+  return (
+    <div style={vars} className="relative isolate w-full max-w-3xl flex flex-col sm:flex-row gap-4 p-4 rounded-lg bg-gray-950 overflow-hidden">
+      {texture && <div aria-hidden="true" className={`${TEXTURE_CLASS} pointer-events-none absolute inset-0 -z-10`} style={texture} />}
+      <div className="w-full sm:w-72 shrink-0 p-4 rounded-lg bg-gray-900 border border-gray-700">
+        <ThemePanel
+          color={color}
+          themeKey={themeKey}
+          subject={subject}
+          onChange={patch => {
+            if ('theme_color' in patch) setColor(patch.theme_color ?? null);
+            if ('theme' in patch) setThemeKey(patch.theme ?? null);
+          }}
+        />
+      </div>
+      <div className="flex-1 flex flex-col gap-3 p-4 rounded-lg bg-gray-800 border border-gray-700 self-start">
+        <h3 className="font-heading text-2xl text-white">{subject === 'page' ? 'Burrow Games' : 'July RTT'}</h3>
+        <div className="flex gap-2"><Button size="sm">I'm going</Button><Button size="sm" variant="outline">Add to Calendar</Button></div>
+        <span className="font-body text-sm text-primary-400">Round 1 · 10:00 AM</span>
+      </div>
+    </div>
+  );
+};

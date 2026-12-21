@@ -23,7 +23,8 @@
  *   />
  */
 
-import { useRef, useState, useEffect, useId } from 'react';
+import { useContext, useRef, useState, useEffect, useId } from 'react';
+import { PortalStyleContext } from '../lib/portalStyle';
 import { createPortal } from 'react-dom';
 import AltArrowDown from '../icons/AltArrowDown';
 import { panelStyle, useAnchoredPanel } from '../hooks/useAnchoredPanel';
@@ -58,6 +59,9 @@ const MultiSelectDropdown = ({
 }: MultiSelectDropdownProps) => {
 
   const [open, setOpen] = useState(false);
+  // The opening page's own style (an event's colour), which this portal on
+  // <body> would otherwise never see — see lib/portalStyle.ts.
+  const portalStyle = useContext(PortalStyleContext);
   const containerRef    = useRef<HTMLDivElement>(null);
   const triggerRef      = useRef<HTMLButtonElement>(null);
   const panelRef        = useRef<HTMLDivElement>(null);
@@ -135,7 +139,7 @@ const MultiSelectDropdown = ({
         {open && panelPos && createPortal(
           <div
             ref={panelRef}
-            style={panelStyle(panelPos)}
+            style={{ ...portalStyle, ...panelStyle(panelPos) }}
             className="fixed z-[60] bg-gray-700 border border-gray-600 rounded-xl p-2 flex flex-col shadow-lg overflow-hidden"
           >
             <div className="flex flex-col gap-px flex-1 min-h-0 overflow-y-auto">

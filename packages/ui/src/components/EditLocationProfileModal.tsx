@@ -58,6 +58,7 @@ import { connectPayments, getLocationPayments, refreshConnection } from '../lib/
 import type { LocationPayments } from '../lib/payments';
 import Callout from './Callout';
 import { profilePath } from './FriendProfileModal';
+import ThemePanel, { type ThemePanelProps } from './ThemePanel';
 
 export interface EditableLocationProfile {
   id:    string;
@@ -81,7 +82,17 @@ export interface EditLocationProfileModalProps {
   backFromStripe?: 'done' | 'again' | null;
   /** A fixed answer for the gallery, in place of asking. */
   demoPayments?: LocationPayments;
+  /** The page's theme as stored. With onThemeChange, adds the Theme tab. */
+  theme?: LocationLook;
+  /**
+   * Every pick in the Theme tab, the moment it is made, so the page behind
+   * can wear it. Called again with the old look if the save fails.
+   */
+  onThemeChange?: (look: LocationLook) => void;
 }
+
+/** A club or store page's theme: `location_profiles.theme` and `theme_color`. */
+export interface LocationLook { theme: string | null; theme_color: string | null }
 
 interface LinkRow  { key: string; label: string; url: string }
 interface VenueRow { id: string; name: string; address: string | null; home: boolean }
@@ -142,7 +153,36 @@ function initialsOf(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map(w => w[0] ?? '').join('').toUpperCase() || '?';
 }
 
-export default function EditLocationProfileModal({ open, onClose, location, onSaved, backFromStripe = null, demoPayments }: EditLocationProfileModalProps) {
+export default function EditLocationProfileModal({ open, onClose, location, onSaved, backFromStripe = null, demoPayments, theme, onThemeChange }: EditLocationProfileModalProps) {
+  const [look, setLook] = useState<LocationLook>(theme ?? { theme: null, theme_color: null });
+  const [themeError, setThemeError] = useState<string | null>(null);
+  // Each opening starts from the look as stored.
+  useEffect(() => {
+    if (open) { setLook(theme ?? { theme: null, theme_color: null }); setThemeError(null); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const pickLook: ThemePanelProps['onChange'] = async patch => {
+    const prev = look;
+    // ThemePanel writes BattlePack's default colour as null; on a page null
+    // is the app's own accent, so a picked green is written as green.
+    const next: LocationLook = {
+      theme: 'theme' in patch ? patch.theme ?? null : look.theme,
+      theme_color: 'theme_color' in patch ? patch.theme_color ?? 'green' : look.theme_color,
+    };
+    setLook(next);
+    setThemeError(null);
+    onThemeChange?.(next);
+    const { error: rpcError } = await supabase.rpc('set_location_theme', {
+      p_location: location.id, p_theme: next.theme, p_color: next.theme_color,
+    });
+    if (rpcError) {
+      setLook(prev);
+      onThemeChange?.(prev);
+      setThemeError(friendlyError(rpcError, 'Couldn’t change the theme.'));
+    }
+  };
+
   const isClub = location.kind === 'club';
   const noun = isClub ? 'Club' : 'Store';
 
@@ -602,9 +642,29 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
     </div>
   );
 
+  // ── Theme ───────────────────────────────────────────────────────────────
+  // LIVE, like BattlePack's builder: each pick is saved on its own through
+  // set_location_theme and handed to the page behind, so Save and Cancel
+  // below have nothing to do with it. A failed save puts the old look back.
+  const themeTab = onThemeChange && (
+    <div className="flex flex-col gap-4">
+      <p className="font-body text-sm text-gray-300">
+        A colour and a background for this profile, its news and its pages. It changes as you pick, and is saved straight away.
+      </p>
+      <ThemePanel
+        subject="page"
+        color={look.theme_color}
+        themeKey={look.theme}
+        onChange={pickLook}
+      />
+      {themeError && <p className="font-body text-sm text-red-400">{themeError}</p>}
+    </div>
+  );
+
   const tabs = [
     { id: 'details', label: 'Basics', content: detailsTab },
     { id: 'page',    label: 'Info',   content: pageTab },
+    ...(themeTab ? [{ id: 'theme', label: 'Theme', content: themeTab }] : []),
     { id: 'pages',   label: 'Pages',  content: pagesTab },
     ...(isClub ? [{ id: 'venues', label: 'Venues', content: venuesTab }] : []),
     ...(paymentsTab ? [{ id: 'payments', label: 'Payments', content: paymentsTab }] : []),

@@ -43,6 +43,8 @@ import {
   schemeTiebreakers, scoringRounds, standings, teamStandings, tiebreakValue,
 } from '../lib/packs';
 import type { PublicMatch, PublicPack, Scheme, ScoringRound, Standing, Tiebreaker } from '../lib/packs';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '@battleplans/ui';
+import { useThemeCatalogue } from '@battleplans/ui';
 
 /** How long a screen stays up before the board turns. */
 const DWELL_MS = 15_000;
@@ -170,6 +172,7 @@ function buildBoard(data: PublicPack, perScreen: number, pinView: View | null, p
 }
 
 export default function PackBoard() {
+  useThemeCatalogue();
   const { slug = '' } = useParams();
   const [params] = useSearchParams();
   const pinView  = VIEWS.find(v => v === params.get('view')) ?? null;
@@ -295,8 +298,17 @@ export default function PackBoard() {
     body = <Rows screen={cur} board={board!} fontPx={fontPx} rowPx={bodyPx / perScreen} />;
   }
 
+  const boardTexture = textureLayerStyle(pack?.theme);
+
   return (
-    <div className={`fixed inset-0 bg-gray-950 text-white flex flex-col overflow-hidden select-none px-[4vw] pt-[3vh] pb-[2vh]${idle ? ' cursor-none' : ''}`}>
+    // The event's colour and texture, as on its page (lib/themes.ts).
+    <div
+      className={`fixed inset-0 isolate bg-gray-950 text-white flex flex-col overflow-hidden select-none px-[4vw] pt-[3vh] pb-[2vh]${idle ? ' cursor-none' : ''}`}
+      style={themeColorVars(pack?.theme_color)}
+    >
+      {boardTexture && (
+        <div aria-hidden="true" className={`${TEXTURE_CLASS} pointer-events-none absolute inset-0 -z-10`} style={boardTexture} />
+      )}
       <style>{`@keyframes board-dwell { from { width: 0 } to { width: 100% } }`}</style>
 
       <header className="shrink-0 flex items-end justify-between gap-[3vw]">

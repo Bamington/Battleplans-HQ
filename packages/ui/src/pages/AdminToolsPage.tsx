@@ -36,6 +36,7 @@ export const ADMIN_TOOLS: AdminToolLink[] = [
   { title: 'Card Games', description: 'Control which games cards can be built for, and by whom.', href: '/app/admin/games', app: 'battlecards' },
   { title: 'Card Packs', description: 'Review and manage published content packs.', href: '/app/admin/packs', app: 'battlecards' },
   { title: 'Paint Packs', description: 'Create and edit the paint packs users can add.', href: '/app/admin/paint-packs', app: 'battlebox' },
+  { title: 'Theme Editor', description: 'Make and change the themes organisers can give their events.', href: '/app/admin/themes', app: 'battlepack' },
   { title: 'Box Contents', description: 'Check and correct what “Suggest contents” finds in each box.', href: '/app/admin/box-contents', app: 'battlebox' },
   { title: 'Manage Updates', description: 'Write and publish News & Updates release notes.', href: '/app/admin/updates' },
 ];

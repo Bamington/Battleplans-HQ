@@ -27,8 +27,8 @@ import {
   BuilderShell, ListPanel, EditorPanel, Tabs, Button, ButtonPair, Callout, HR, Modal,
   GAME_BANNERS, GAME_ICONS,
   StoreSelector,
-  AddCircle, Pen2, Rocket, Shield,
-  eventStyleLabel,
+  AddCircle, Gallery, Pen2, Rocket, Shield,
+  eventStyleLabel, PortalStyleContext,
 } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
 import CategoryListItem from '../components/CategoryListItem';
@@ -57,6 +57,9 @@ import { readFaq } from '../components/forms/FaqSectionForm';
 import { readTitledList } from '../components/forms/TitledListForm';
 import PublishPanel from '../components/PublishPanel';
 import EventAdminsPanel from '../components/EventAdminsPanel';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '@battleplans/ui';
+import { ThemePanel } from '@battleplans/ui';
+import { useThemeCatalogue } from '@battleplans/ui';
 import type {
   Faction, GameOption, LinkedPage, LocationOption, Match, Pack, PackCategoryRow, PackTimeline, Participant, Ruleset, ScheduleItem,
   ScheduleSegment, Score, Team,
@@ -75,6 +78,12 @@ const PUBLISH_KEY = '__publish__';
  * before deciding to go public — and an organiser-run event needs it first.
  */
 const ADMINS_KEY = '__admins__';
+/**
+ * Theme is a third such row: the event's look and colour. It styles the whole
+ * document rather than adding a section to it, and it is live — the builder
+ * takes each pick the moment it is made (ThemePanel).
+ */
+const THEME_KEY = '__theme__';
 
 /**
  * Below this, BuilderShell's two asides are drawers rather than columns.
@@ -190,6 +199,7 @@ const whenAfter = (pack: Pack, patch: Record<string, unknown>): string => {
 };
 
 export default function PackEditor() {
+  useThemeCatalogue();
   const { packId = '' } = useParams();
   const navigate = useNavigate();
 
@@ -965,15 +975,27 @@ export default function PackEditor() {
     });
   };
 
+  // The event's theme, applied to everything below the navbar: the colour as
+  // the primary scale (so the panels and the document both take it), the
+  // texture behind the document only — where the public page draws it.
+  const texture = textureLayerStyle(pack.theme);
+  const colorVars = themeColorVars(pack.theme_color);
+
   return (
+    <PortalStyleContext.Provider value={colorVars}>
     <BuilderShell
+      bodyStyle={colorVars}
       navbar={
+        /* The navbar is the app's, not the event's: it keeps its own colour,
+           and so do the menus it opens. */
+        <PortalStyleContext.Provider value={undefined}>
         <AppNavbar fixed={false}>
           {/* The pack's own store, not a picker — a pack cannot be moved
               between venues, since that would hand it to a different set of
               admins. */}
           {venue && <StoreSelector locations={[venue]} selectedId={venue.id} onSelect={() => {}} />}
         </AppNavbar>
+        </PortalStyleContext.Provider>
       }
       topBar={
         <div className="lg:hidden shrink-0 px-3 py-2 flex gap-2 bg-gray-900 border-b border-gray-700">
@@ -1058,7 +1080,19 @@ export default function PackEditor() {
 
           {/* Event Admins and Publish sit at the end of the same list, but
               neither is a category: no document section, no storage. Selecting
-              one swaps the right panel and leaves the document where it was. */}
+              one swaps the right panel and leaves the document where it was.
+              Theme comes first: it is about the event, like the categories
+              above it, while the other two are about running it. */}
+          <CategoryListItem
+            icon={<Gallery className="w-6 h-6" />}
+            label="Theme"
+            complete
+            active={activeKey === THEME_KEY}
+            onSelect={() => {
+              setActiveKey(THEME_KEY);
+              if (panelsAreDrawers()) { setLeftOpen(false); setRightOpen(true); }
+            }}
+          />
           <CategoryListItem
             icon={<Shield className="w-6 h-6" />}
             label="Event Admins"
@@ -1087,7 +1121,11 @@ export default function PackEditor() {
       }
 
       center={
-        <main className="flex-1 min-w-0 overflow-y-auto lg:order-2 p-2 lg:p-4">
+        <main className="relative flex-1 min-w-0 flex flex-col lg:order-2">
+          {/* The texture holds still while the document scrolls over it, so
+              it sits outside the scroller rather than inside it. */}
+          {texture && <div aria-hidden="true" className={`${TEXTURE_CLASS} pointer-events-none absolute inset-0`} style={texture} />}
+          <div className="relative flex-1 min-h-0 overflow-y-auto p-2 lg:p-4">
           <div className="mx-auto w-full max-w-4xl bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
             <PackHero
               name={pack.name}
@@ -1147,6 +1185,7 @@ export default function PackEditor() {
               )}
             </div>
           </div>
+          </div>
         </main>
       }
 
@@ -1155,12 +1194,21 @@ export default function PackEditor() {
         <EditorPanel title={
           activeKey === PUBLISH_KEY ? 'Publish'
           : activeKey === ADMINS_KEY ? 'Event Admins'
+          : activeKey === THEME_KEY ? 'Theme'
           : activeDefinition?.label ?? 'Editor'
         }>
           {saveError && <Callout flavour="bad" onDismiss={() => setSaveError(null)}>{saveError}</Callout>}
           {connectNote && <Callout flavour={connectNote.flavour} onDismiss={() => setConnectNote(null)}>{connectNote.text}</Callout>}
 
-          {activeKey === ADMINS_KEY ? (
+          {activeKey === THEME_KEY ? (
+            <ThemePanel
+              color={pack.theme_color}
+              themeKey={pack.theme}
+              gameId={game?.id}
+              /* Optimistic, so the builder re-colours on the press. */
+              onChange={patch => { void savePackFields(patch); }}
+            />
+          ) : activeKey === ADMINS_KEY ? (
             <EventAdminsPanel pack={pack} />
           ) : activeKey === PUBLISH_KEY ? (
             <PublishPanel
@@ -1366,5 +1414,6 @@ export default function PackEditor() {
         </>
       }
     />
+    </PortalStyleContext.Provider>
   );
 }

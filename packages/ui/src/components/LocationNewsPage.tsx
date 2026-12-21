@@ -33,6 +33,9 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import Button from './Button';
 import LocationProfileNav from './LocationProfileNav';
 import EditLocationProfileModal from './EditLocationProfileModal';
+import { PortalStyleContext } from '../lib/portalStyle';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '../lib/themes';
+import { useThemeCatalogue } from '../lib/themeCatalogue';
 import ExternalLink from '../icons/ExternalLink';
 import { supabase } from '../lib/supabase';
 import Badge from './Badge';
@@ -223,21 +226,23 @@ export default function LocationNewsPage({ appName, param = 'profile', kind = 'p
   // The profile editor, opened from the header by the location's admins.
   const [managing, setManaging] = useState(false);
   const [navKey, setNavKey] = useState(0);
-  const [nav, setNav] = useState<{ pages: { slug: string; title: string }[]; tagline: string | null; link: { label?: string; url: string } | null }>(
-    { pages: data?.pages ?? [], tagline: data?.tagline ?? null, link: null });
+  const [nav, setNav] = useState<{ pages: { slug: string; title: string }[]; tagline: string | null; link: { label?: string; url: string } | null; theme: string | null; theme_color: string | null }>(
+    { pages: data?.pages ?? [], tagline: data?.tagline ?? null, link: null, theme: null, theme_color: null });
   useEffect(() => {
-    if (data || !isProfile || !isPage) return;
+    // News and pages alike wear the profile's theme; only a page has the bar.
+    if (data || !isProfile) return;
     let cancelled = false;
-    listLocationPosts(handle, { kind: 'page', limit: 50 })
+    if (isPage) listLocationPosts(handle, { kind: 'page', limit: 50 })
       .then(l => { if (!cancelled && l) setNav(n => ({ ...n, pages: l.items })); })
       .catch(() => { /* Home alone */ });
     supabase.rpc('get_location_profile', { p_handle: handle })
       .then(({ data: p }) => {
         if (cancelled || !p) return;
-        const prof = p as { location: { kind: string }; profile?: { tagline?: string | null; links?: { label?: string; url: string }[] } | null; hours?: unknown[] | null };
+        const prof = p as { location: { kind: string }; profile?: { tagline?: string | null; links?: { label?: string; url: string }[]; theme?: string | null; theme_color?: string | null } | null; hours?: unknown[] | null };
         // The same rule as the profile: with no table to book, the first link is the main action.
         const bookable = prof.location.kind === 'venue' && (prof.hours?.length ?? 0) > 0;
-        setNav(n => ({ ...n, tagline: prof.profile?.tagline ?? null, link: bookable ? null : prof.profile?.links?.[0] ?? null }));
+        setNav(n => ({ ...n, tagline: prof.profile?.tagline ?? null, link: bookable ? null : prof.profile?.links?.[0] ?? null,
+          theme: prof.profile?.theme ?? null, theme_color: prof.profile?.theme_color ?? null }));
       }, () => { /* a bar with no tagline */ });
     return () => { cancelled = true; };
   }, [data, isProfile, isPage, handle, navKey]);
@@ -268,6 +273,10 @@ export default function LocationNewsPage({ appName, param = 'profile', kind = 'p
       setLoadingMore(false);
     }
   }
+
+  useThemeCatalogue();
+  const lookVars = themeColorVars(nav.theme_color, { explicit: true });
+  const lookTexture = textureLayerStyle(nav.theme);
 
   if (!isProfile) {
     if (bare === undefined) return <div className="min-h-dvh bg-neutral-950" />;
@@ -308,9 +317,14 @@ export default function LocationNewsPage({ appName, param = 'profile', kind = 'p
           }}
           location={{ id: post.location.id, name: post.location.name, icon: post.location.icon, slug: post.location.slug, kind: post.location.kind }}
           onSaved={updated => { if (updated.slug && updated.slug !== handle) navigate(locationPagePath(updated.slug, post.post.slug), { replace: true }); }}
+          theme={{ theme: nav.theme, theme_color: nav.theme_color }}
+          onThemeChange={look => setNav(n => ({ ...n, ...look }))}
         />
       )}
 
+      <PortalStyleContext.Provider value={lookVars}>
+      <div style={lookVars} className="relative isolate flex-1 flex flex-col">
+      {lookTexture && <div aria-hidden="true" className={`${TEXTURE_CLASS} pointer-events-none absolute inset-0 -z-10`} style={lookTexture} />}
       {isPage && post && (
         <LocationProfileNav
           location={post.location}
@@ -417,6 +431,8 @@ export default function LocationNewsPage({ appName, param = 'profile', kind = 'p
           </>
         ) : null}
       </main>
+      </div>
+      </PortalStyleContext.Provider>
     </div>
   );
 }

@@ -788,6 +788,86 @@ and the database CHECK has to learn a new value before that file does.
   list, and profile pages (`location_profile_event`) carry it on every event
   row, where it is the tag and one of the archive's filters.
 
+## An event has a THEME: a look and a colour
+
+Two nullable columns on `battlepacks` (20261221100000), and
+[lib/themes.ts](../../packages/ui/src/lib/themes.ts) is the one reading of both.
+The theme code lives in `packages/ui` (exported from `@battleplans/ui`) since
+club and store pages wear themes too — see the last bullet:
+
+- **`theme_color` is one of seven colours** (null: Battlepack Green). It is
+  applied by setting the `--color-primary-*` scale on the element around the
+  event, so every component inside follows with no change to any of them. The
+  app's navbar sits outside that element and stays green: the theme is the
+  event's. `THEME_COLORS` and the CHECK must agree, and the CHECK learns a new
+  colour first. **Red is left out on purpose** — it reads as the danger colour
+  (Chris, 2026-12-21); revisit before adding it.
+- **`theme` names a theme by key** (null, or a key with no row: plain
+  Battlepack). **Themes are ROWS** in `event_themes` (20261222100000),
+  made in the **Theme Editor** — [ThemeEditorPage](src/pages/ThemeEditorPage.tsx)
+  at `/app/admin/themes`, in every app's Admin Tools — and loaded by
+  [lib/themeCatalogue.ts](../../packages/ui/src/lib/themeCatalogue.ts) into `themes.ts`, so
+  `theme(key)` stays a synchronous lookup. Every page that themes anything
+  calls `useThemeCatalogue()` so it re-renders when the rows land.
+  **Battlepack is not a row**: it is the fallback, and cannot be edited.
+  A theme has a name, a description, a colour (one of the seven), an
+  optional texture (public URL in the `theme-textures` bucket, never
+  overwritten — a new object per upload), a **scale** (× the 400px tile,
+  0.25–4), a **rotation** (0–359°), its games (`event_theme_games`, by id),
+  a sort order and a status.
+- **Draft or Public.** Public is offered to every organiser; a draft only to
+  platform admins (to try on a test event). Making a theme a draft does NOT
+  take it off events using it (Chris, 2026-12-21): a draft is readable by
+  anyone once an event names it (`event_theme_in_use`), and only the picker
+  (`themesFor`) hides it — always keeping the pack's own current theme.
+- **The texture** is drawn at 10% (`TEXTURE_OPACITY`), fading to nothing at
+  the top, by an element with `TEXTURE_CLASS` and `textureLayerStyle()`.
+  CSS cannot rotate a tiled background, so the element carries the opacity
+  and the fade and its `::before` carries the tiles, oversized (1.42× the
+  longer side) and rotated. That class lives in `packages/ui/src/index.css`
+  because HQ does not load BattlePack's stylesheet. Uploads must already
+  tile: the editor's `TexturePicker` shows 3×3 repeats so seams show, but
+  fixes nothing.
+  **Themes are white-labelled** — Grimdark Future, Grimdark Past,
+  Sportsball, Galaxy at War, Steel Giants (mechs), Capes & Cowls (heroes) —
+  named for the feel, never a game or its maker, with no official fonts,
+  logos or art. The first six came from the licensed set in Chris's Drive;
+  most of it has lighting baked in, which tiles as a grid unless the edges
+  are cross-faded and the brightness evened out first.
+- **A new event starts in its game's theme, else its host's.** `createPack`
+  asks `startingThemeFor(gameId, [host club, venue])` — the first PUBLIC
+  theme listing the game, in that theme's colour; failing that, the club's
+  page theme, then the venue's (Chris, 2026-12-21: the game wins) — and
+  writes it with the insert. Only creation
+  does this: an existing event is never re-themed, and the organiser can
+  change it straight away. No game theme and no themed host starts on
+  Battlepack. A deleted theme's events show Battlepack.
+- **Applied in three places, the same way**: the public page, the builder
+  (everything below the navbar via `BuilderShell`'s `bodyStyle`; the texture
+  behind the document only) and the board. Dialogs render on `<body>`, so the
+  colour also goes into `PortalStyleContext`, which every portalled component
+  reads — `Modal`, `Dropdown`, `MultiSelectDropdown`, `SearchSelect`. A native
+  `Select`'s open list is the browser's and stays uncoloured.
+- **Picked in the builder's Theme row** ([ThemePanel](../../packages/ui/src/components/ThemePanel.tsx)),
+  a pseudo-row like Event Admins, and it is LIVE: every press saves
+  optimistically, so the builder re-colours on the click. The colour is the
+  shared `SwatchPicker`.
+- **A club or store page has a theme too** (20261222110000 +
+  20261222120000): `location_profiles.theme` / `theme_color`, returned on
+  `get_location_profile`'s profile object and worn by the profile, its news
+  and its pages (`ProfilePage`, `LocationNewsPage`) below the app header.
+  Picked in the profile editor's **Theme** tab, the same ThemePanel with
+  `subject="page"`, LIVE like the builder: each pick is saved by
+  `set_location_theme` (the only writer; the location's admins or a
+  platform admin) and handed to the page behind, untouched by the editor's
+  Save and Cancel. **The colour means something different there:** a profile
+  is shown in every app, so null is THAT app's accent and only a written
+  `'green'` is green (`themeColorVars(key, { explicit: true })`); on an
+  event null and green are the same. A draft theme stays readable on a page
+  that uses it (`event_theme_in_use` looks at both tables), and the Theme
+  Editor's delete warning counts pages as well as events
+  (`event_theme_location_usage()`).
+
 ## An event's shape is TWO answers, not one
 
 `schedule_shape` (days | periods) and `recurrence` (none | weekly | monthly),

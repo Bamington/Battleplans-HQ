@@ -15,6 +15,8 @@ import { addDays, daysBetween, layOutLeague, leagueLabels, withLeagueDates } fro
 import { naturalOrder } from './pairings';
 import type { Pairing } from './pairings';
 import type { PendingBanner, EventStyle } from '@battleplans/ui';
+import type { ThemeColorKey } from '@battleplans/ui';
+import { startingThemeFor } from '@battleplans/ui';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -218,6 +220,13 @@ export interface Pack {
   entry_currency?: string | null;
   /** Where people pay when the organiser uses a page of their own. */
   payment_url?: string | null;
+  /**
+   * The event's colour and look (20261221100000) — see lib/themes.ts. Null is
+   * the default: Battlepack Green, no texture. Optional because a read from a
+   * database without the migration does not carry them.
+   */
+  theme_color?: ThemeColorKey | null;
+  theme?: string | null;
   owner_id: string;
   status: PackStatus;
   slug: string | null;
@@ -716,6 +725,11 @@ export async function createPack(fields: {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error('You need to be signed in to create a pack.');
 
+  // The theme a new event starts with: its game's (Grimdark Future for 40k —
+  // the first Public theme listing the game), else the club's or venue's page
+  // theme, else Battlepack.
+  const startingTheme = await startingThemeFor(fields.gameId, [fields.hostLocationId, fields.locationId]);
+
   const { data, error } = await supabase
     .from('battlepacks')
     .insert({
@@ -736,6 +750,9 @@ export async function createPack(fields: {
       ...(fields.recurrence ?? {}),
       ...(fields.roundLengthWeeks ? { round_length_weeks: fields.roundLengthWeeks } : {}),
       ...(fields.registrationMode ? { registration_mode: fields.registrationMode } : {}),
+      // The game's or the host's theme to start with; Battlepack's nulls otherwise.
+      // The organiser changes it in the Theme section like any other look.
+      ...startingTheme,
       owner_id: auth.user.id,
     })
     .select('*')

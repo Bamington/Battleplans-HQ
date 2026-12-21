@@ -110,6 +110,12 @@ export interface BuilderShellProps {
 
   /** Modal portals — rendered as the last child of the page wrapper. */
   modals?: ReactNode;
+  /**
+   * Inline style for everything below the navbar and top bar — the panels and
+   * the centre. BattlePack sets an event's `--color-primary-*` scale here, so
+   * the builder takes the event's colour while the app's navbar keeps its own.
+   */
+  bodyStyle?: CSSProperties;
 }
 
 // Below lg the aside is a bottom drawer: fixed to the viewport bottom, sliding
@@ -362,6 +368,7 @@ const BuilderShell = ({
   rightPanelResizable = true,
   onClosePanels,
   modals,
+  bodyStyle,
 }: BuilderShellProps) => {
   const anyPanelOpen = leftPanelOpen || rightPanelOpen;
   const closePanels = onClosePanels ?? (() => {});
@@ -375,7 +382,7 @@ const BuilderShell = ({
       {navbar}
       {topBar}
 
-      <div className="flex flex-col md:flex-row flex-1 overflow-hidden">
+      <div className="flex flex-col md:flex-row flex-1 overflow-hidden" style={bodyStyle}>
         {leftPanel != null && (
           <DrawerAside className={LEFT_DRAWER} open={leftPanelOpen} onClose={closePanels}>
             {leftPanel}

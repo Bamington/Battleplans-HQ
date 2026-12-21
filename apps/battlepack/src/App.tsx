@@ -4,6 +4,7 @@ import { BattlePackLogo } from './components/AppNavbar.tsx';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
 import PackEditor from './pages/PackEditor.tsx';
+import ThemeEditorPage from './pages/ThemeEditorPage.tsx';
 import ComponentGallery from './pages/ComponentGallery.tsx';
 import LandingPage from './marketing/pages/LandingPage.tsx';
 import StoresPage from './marketing/pages/StoresPage.tsx';
@@ -67,6 +68,8 @@ export function appRoutes() {
     }>
       <Route path="/app" element={<HomePage />} />
       <Route path="/app/:packId/edit" element={<PackEditor />} />
+      {/* BattlePack's own admin tool: built on the event page's parts. */}
+      <Route path="/app/admin/themes" element={<ThemeEditorPage />} />
       {/* The hub and every shared tool. */}
       {adminRoutes(<BattlePackLogo />)}
     </Route>

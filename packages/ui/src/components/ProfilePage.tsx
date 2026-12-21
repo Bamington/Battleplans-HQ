@@ -30,6 +30,9 @@ import ProfileSections from '../bench/ProfileSections';
 import EventPreviewModal, { type EventPreview } from './EventPreviewModal';
 import Button from './Button';
 import EditLocationProfileModal from './EditLocationProfileModal';
+import { PortalStyleContext } from '../lib/portalStyle';
+import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '../lib/themes';
+import { useThemeCatalogue } from '../lib/themeCatalogue';
 
 /** Where the other apps live, for links out of one that isn't them. */
 const BATTLEPLAN_URL = 'https://battleplan.app';
@@ -175,6 +178,12 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
       .catch(() => { /* keep what's shown */ });
   };
 
+  // A store or club's page wears its theme below the header, as an event does.
+  useThemeCatalogue();
+  const placeLook = !profile && place ? place.profile : null;
+  const placeVars = placeLook ? themeColorVars(placeLook.theme_color, { explicit: true }) : undefined;
+  const placeTexture = placeLook ? textureLayerStyle(placeLook.theme ?? null) : null;
+
   // Still settling which of the two this name is.
   const loading = profile === undefined || myId === undefined || (profile === null && place === undefined);
 
@@ -221,12 +230,20 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
           backFromStripe={backFromStripe}
           location={{ id: place.location.id, name: place.location.name, icon: place.location.icon, slug: place.location.slug, kind: place.location.kind }}
           onSaved={updated => { if (updated.slug && updated.slug !== handle) navigate(profilePath(updated.slug), { replace: true }); }}
+          theme={{ theme: place.profile?.theme ?? null, theme_color: place.profile?.theme_color ?? null }}
+          // Live: the page behind the editor takes each pick as it is made.
+          onThemeChange={look => setPlace(p => p && {
+            ...p,
+            profile: { ...(p.profile ?? { about: null, cover_url: null, cover_aspect: null, links: [], rules: null, rules_url: null }), ...look },
+          })}
         />
       )}
 
       {/* A store or club's page runs its cover edge to edge and lays out its
           own column, so it gets the full width; everything else is the column. */}
-      <main className={!loading && !profile && place ? 'flex-1 w-full flex flex-col' : 'flex-1 w-full max-w-2xl mx-auto px-4 py-8 flex flex-col gap-8'}>
+      <PortalStyleContext.Provider value={placeVars}>
+      <main style={placeVars} className={!loading && !profile && place ? 'relative isolate flex-1 w-full flex flex-col' : 'flex-1 w-full max-w-2xl mx-auto px-4 py-8 flex flex-col gap-8'}>
+        {placeTexture && <div aria-hidden="true" className={`${TEXTURE_CLASS} pointer-events-none absolute inset-0 -z-10`} style={placeTexture} />}
         {loading ? (
           <p className="py-16 text-center font-body text-sm text-neutral-400">Loading…</p>
         ) : !profile && place ? (
@@ -281,6 +298,7 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
           </>
         )}
       </main>
+      </PortalStyleContext.Provider>
     </div>
   );
 }
