@@ -2581,6 +2581,18 @@ const ComponentGallery = () => {
             status="unpublished"
           />
 
+          {/* With a banner: faded behind the row, as a battle's photo is. */}
+          <BattlepackListItem
+            name="Spring Crusade GT"
+            gameName="Warhammer 40,000"
+            startsOn="2027-03-13"
+            endsOn="2027-03-14"
+            status="published"
+            tag={{ label: 'Organising', color: 'purple' }}
+            bannerUrl="https://picsum.photos/seed/spring-crusade/1200/640"
+            menu={<MenuDots className="w-4 h-4" />}
+          />
+
           {/* The personal list says why each event is on it. */}
           <BattlepackListItem
             name="Burrow Crusade League"

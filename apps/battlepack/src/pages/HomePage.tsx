@@ -25,14 +25,15 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AppFooter, Button, ButtonPair, Dropdown, DropdownItem, Input, Modal, NewsColumn, ScrollColumn,
   Select, StoreSelector, useViewingLocation,
-  supabase, AddCircle, Bookmark, GAME_ICONS, Magnifer, MenuDots, Shield, TrashBinMinimalistic,
-  COLUMN_ROW, ColumnTabBar,
+  supabase, AddCircle, Bookmark, GAME_ICONS, Magnifer, MenuDots, Pen2, Shield, TrashBinMinimalistic,
+  COLUMN_ROW, ColumnTabBar, EventPreviewModal,
 } from '@battleplans/ui';
+import type { EventPreview } from '@battleplans/ui';
 import type { BadgeColor } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
 import BattlepackListItem from '../components/BattlepackListItem';
 import NewPackModal from '../components/NewPackModal';
-import { calendarAudienceSize, deletePack, listMyPacks, listPacks, unsavePack } from '../lib/packs';
+import { bannerUrl, calendarAudienceSize, deletePack, listMyPacks, listPacks, unsavePack } from '../lib/packs';
 import type { PackRelation, PackSummary } from '../lib/packs';
 import { friendlyError } from '@battleplans/ui';
 
@@ -59,7 +60,7 @@ const RELATION_TAG: Record<PackRelation, { label: string; color: BadgeColor }> =
   saved:      { label: 'Saved',      color: 'gray' },
 };
 
-/** The two reasons that open the editor rather than the public page. */
+/** The two reasons that make an event yours to edit (and delete). */
 const MANAGES: PackRelation[] = ['organising', 'admin'];
 
 /** Today as yyyy-mm-dd, to compare against the date columns without parsing. */
@@ -215,14 +216,20 @@ export default function HomePage() {
         : 0);
   }, [packs, filter, search, storeId, viewingStore]);
 
-  /** Where a tap goes: your own events open in the editor, the rest on their page. */
-  const open = (p: Row) => {
-    if (viewingStore || !p.relation || MANAGES.includes(p.relation)) {
-      navigate(`/app/${p.id}/edit`);
-    } else if (p.slug) {
-      navigate(`/${p.slug}`);
-    }
-  };
+  /**
+   * Where a tap goes: the event, in the modal every app's event lists share
+   * (its public page in a frame, or a preview of a draft). Your own events
+   * carry Edit Event there and in the kebab.
+   */
+  const [viewing, setViewing] = useState<EventPreview | null>(null);
+  const manages = (p: Row) => viewingStore || !p.relation || MANAGES.includes(p.relation);
+  const open = (p: Row) => setViewing({
+    id: p.id, name: p.name, slug: p.slug, status: p.status,
+    banner_path: p.banner_path, game: { slug: p.game_slug, name: p.game_name },
+    starts_on: p.starts_on, ends_on: p.ends_on,
+    canEdit: manages(p),
+  });
+  const edit = (p: { id: string }) => navigate(`/app/${p.id}/edit`);
 
   const emptyCopy = error ?? (
     packs.length === 0
@@ -295,7 +302,7 @@ export default function HomePage() {
               </div>
             }
             renderItem={p => {
-              const manages = viewingStore || !p.relation || MANAGES.includes(p.relation);
+              const mine = manages(p);
               return (
                 <BattlepackListItem
                   name={p.name}
@@ -306,13 +313,14 @@ export default function HomePage() {
                   startsOn={p.starts_on}
                   endsOn={p.ends_on}
                   status={p.status}
+                  bannerUrl={bannerUrl(p.banner_path)}
                   tag={!viewingStore && p.relation ? RELATION_TAG[p.relation] : undefined}
                   onOpen={() => open(p)}
                   /* Delete for an event that is yours to delete; "remove from
                      my list" for one you only saved. An event you are going to
                      is left or dropped from its own page, where the
                      consequences are explained. */
-                  menu={(manages || p.relation === 'saved') && (
+                  menu={(mine || p.relation === 'saved') && (
                     <Dropdown
                       align="right"
                       menuClassName="w-48"
@@ -326,7 +334,12 @@ export default function HomePage() {
                         </button>
                       }
                     >
-                      {manages ? (
+                      {mine && (
+                        <DropdownItem icon={<Pen2 className="w-4 h-4" />} onClick={() => edit(p)}>
+                          Edit Event
+                        </DropdownItem>
+                      )}
+                      {mine ? (
                         <DropdownItem
                           icon={<TrashBinMinimalistic className="w-4 h-4" />}
                           className="text-red-400"
@@ -367,6 +380,8 @@ export default function HomePage() {
 
       <AppFooter className="shrink-0" appName="BattlePack" version={__APP_VERSION__} buildDate={__APP_BUILD_DATE__} />
       <ColumnTabBar />
+
+      <EventPreviewModal event={viewing} onClose={() => setViewing(null)} onEdit={edit} />
 
       <NewPackModal
         open={creating}

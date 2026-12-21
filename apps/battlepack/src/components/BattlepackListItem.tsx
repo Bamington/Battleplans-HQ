@@ -1,7 +1,8 @@
 /**
  * BattlepackListItem.tsx — one event in the "My Battlepacks" home column.
  *
- * Game icon, event name, game name, the dates it runs, and a kebab menu.
+ * Game icon, event name, game name, the dates it runs, and a kebab menu. With
+ * a bannerUrl, the event's banner sits faded behind it.
  * Matches the Figma "Card / Bookings" instance on the home screen
  * (node 1052:18322).
  *
@@ -45,6 +46,11 @@ export interface BattlepackListItemProps {
   /** Optional right-aligned menu (⋯). */
   menu?: ReactNode;
   onOpen?: () => void;
+  /**
+   * The event's banner, shown faded behind the row so the text stays readable
+   * — the same treatment as a battle's photo behind its row (BattleItem).
+   */
+  bannerUrl?: string | null;
 }
 
 /** dd/mm/yyyy, matching the rest of the platform. */
@@ -70,14 +76,22 @@ const BattlepackListItem = ({
   tag,
   menu,
   onOpen,
+  bannerUrl,
 }: BattlepackListItemProps) => {
   const starts = formatDate(startsOn);
   const ends   = formatDate(endsOn);
   const badge  = STATUS_LABEL[status];
 
   return (
-    <div className="w-full bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
-      <div className="flex items-start gap-3 p-[13px]">
+    <div className="relative w-full bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
+      {bannerUrl && (
+        <div className="absolute inset-[-1px] pointer-events-none" aria-hidden="true">
+          <img src={bannerUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-r from-gray-800/85 to-gray-800 to-[74.519%]" />
+          <div className="absolute inset-0 shadow-[inset_0px_0px_12px_6px_#1f2937]" />
+        </div>
+      )}
+      <div className="relative flex items-start gap-3 p-[13px]">
 
         {/* Game icon — 64px square, rounded. */}
         <button

@@ -24,9 +24,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  AppFooter, Bookmark, BookmarkBold, Button, ButtonPair, Callout, GAME_BANNERS, GAME_ICONS, Input, Modal, Notebook,
-  SearchSelect, Select, Tabs, UsersGroupRounded, eventStyleLabel, supabase,
+  AppFooter, Bookmark, BookmarkBold, Breadcrumbs, Button, ButtonPair, Callout, GAME_BANNERS, GAME_ICONS, Input, Modal, Notebook,
+  SearchSelect, Select, Tabs, UsersGroupRounded, eventStyleLabel, supabase, usePlatformApps,
 } from '@battleplans/ui';
+import { backCrumb } from '../lib/backCrumb';
 import { PackHero, DocumentSection, DocumentRow, KeyInfoCard, sectionId } from '../components/PackDocument';
 import { REFUND_RULE, categoryBody, groupIntoRows, isFull, keyInfoRows, signupRow } from '../components/packBody';
 import { cancelPayment, checkPayment, formatPrice, myOrder, packPrice, paidOnline, startCheckout } from '../lib/payments';
@@ -111,6 +112,8 @@ export default function PublicPack() {
   /** What the page has to say about signing up or paying, at the top where it is seen. */
   const [notice, setNotice] = useState<{ flavour: 'default' | 'good' | 'warning' | 'bad'; text: string } | null>(null);
   const [params, setParams] = useSearchParams();
+  // Opened full-screen from another page (EventPreviewModal): the way back.
+  const { apps } = usePlatformApps();
   /**
    * Whether this reader has SAVED the event — on their list without signing
    * up. Read from the table like `mine` is: the policy shows a caller their
@@ -1018,8 +1021,19 @@ export default function PublicPack() {
       return <DocumentRow key={group.map(c => c.key).join('+')}>{sections}</DocumentRow>;
     });
 
+  // Only when the reader came from somewhere: a shared link has no way back.
+  const back = backCrumb(params.get('from'), params.get('back'), apps, host);
+
   return (
     <div className="min-h-dvh bg-gray-950 flex flex-col">
+      {back && (
+        // The same bar as a profile page's (ProfilePage), with the Navbar's
+        // own trail: where the reader was, then this event.
+        <header className="h-14 shrink-0 px-4 bg-gray-950 border-b border-gray-800 flex items-center min-w-0">
+          <Link to="/" className="font-heading text-white text-base tracking-wide shrink-0">BattlePack</Link>
+          <Breadcrumbs items={[back, { label: pack.name }]} />
+        </header>
+      )}
       <main className="flex-1 p-2 lg:p-4">
         <div className="mx-auto w-full max-w-4xl bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
           <PackHero
