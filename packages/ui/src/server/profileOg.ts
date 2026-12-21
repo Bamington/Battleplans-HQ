@@ -30,6 +30,8 @@
  * nothing from the app's supabase client, plain fetch only.
  */
 
+import { fetchShell } from './shell.js';
+
 // Provided by the edge runtime; declared here so this file needs no Node types.
 declare const process: { env: Record<string, string | undefined> };
 
@@ -167,7 +169,8 @@ export async function profileOgHandler(req: Request, site: string): Promise<Resp
   const bare = url.searchParams.has('bare');
 
   // The page itself, as the build wrote it. A real file, so this can't loop.
-  const shell = await (await fetch(`${origin}/index.html`)).text();
+  // As the viewer, so a protected preview lets it through — see shell.ts.
+  const shell = await fetchShell(req, origin);
 
   const passthrough = () => new Response(shell, {
     // Not cached: a club that goes public, or a handle that's claimed, should
