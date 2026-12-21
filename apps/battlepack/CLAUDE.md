@@ -805,8 +805,14 @@ Two nullable columns on `battlepacks` (20261221100000), and
   textured theme draws its texture behind the event card at 10% opacity,
   applied at runtime (`TEXTURE_OPACITY`) — texture files are made at full
   strength. A theme may list the games it suits; `themesFor()` offers those
-  first. The only textured theme so far is `placeholder`, a blue checker to
-  test with until the real set arrives.
+  first, and may carry a `defaultColor` that picking it switches the event
+  to (Battlepack has none, so going back keeps the organiser's colour).
+  **Game themes are white-labelled** — Grimdark Future, Grimdark Past,
+  Sportsball, Galaxy at War — named for the feel, never the game or its
+  maker, with no official fonts, logos or art. Their textures are still to
+  come; until then each is its colour alone. The only textured theme is
+  `placeholder`, a blue checker to test with, which must be gone or decided
+  on before production (Chris wants reminding at deploy time).
 - **Applied in three places, the same way**: the public page, the builder
   (everything below the navbar via `BuilderShell`'s `bodyStyle`; the texture
   behind the document only) and the board. Dialogs render on `<body>`, so the

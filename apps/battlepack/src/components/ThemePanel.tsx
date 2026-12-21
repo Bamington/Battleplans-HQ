@@ -49,7 +49,15 @@ const ThemePanel = ({ color, themeKey, gameSlug, onChange }: ThemePanelProps) =>
                 title={t.name}
                 description={t.description}
                 selected={t.key === chosenTheme}
-                onSelect={() => onChange({ theme: t.key === DEFAULT_THEME_KEY ? null : t.key })}
+                /* A theme with a default colour brings it along, in the same
+                   write, so the page changes in one step; the swatches below
+                   can change it straight back. */
+                onSelect={() => onChange({
+                  theme: t.key === DEFAULT_THEME_KEY ? null : t.key,
+                  ...(t.defaultColor
+                    ? { theme_color: t.defaultColor === DEFAULT_THEME_COLOR.key ? null : t.defaultColor }
+                    : {}),
+                })}
                 /* The texture as it will look: the same layer, at the same
                    opacity, over the page's own dark background. */
                 preview={

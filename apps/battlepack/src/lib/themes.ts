@@ -24,6 +24,10 @@
 
 import type { CSSProperties } from 'react';
 import placeholderChecker from '../assets/themes/placeholder-checker.svg';
+import grimdarkFuture from '../assets/themes/grimdark-future.jpg';
+import grimdarkPast from '../assets/themes/grimdark-past.jpg';
+import sportsball from '../assets/themes/sportsball.jpg';
+import galaxyAtWar from '../assets/themes/galaxy-at-war.jpg';
 
 // ── Colours ─────────────────────────────────────────────────────────────────
 
@@ -91,6 +95,12 @@ export interface Theme {
    * game's themes first; an empty list suits any game.
    */
   games: readonly string[];
+  /**
+   * The colour picking this theme switches the event to. The organiser can
+   * change it straight after. Absent: picking the theme leaves the colour as
+   * it was (Battlepack itself, so switching back loses nobody's colour).
+   */
+  defaultColor?: ThemeColorKey;
 }
 
 /**
@@ -119,6 +129,56 @@ export const THEMES: readonly Theme[] = [
     texture: placeholderChecker,
     textureSize: '64px',
     games: [],
+  },
+
+  // ── Game themes ──
+  // WHITE-LABELLED, always: a theme is named for the feel, never for the game
+  // or its maker, and carries no official fonts, logos or art. The game
+  // slugs below only decide which themes the picker offers first.
+  //
+  // Textures come from the licensed set in Chris's Drive (08. Assets), each a
+  // 4096px seamless PNG shrunk to a 1024px JPEG (quality 80) and shown as a
+  // 400px tile: Sci-Fi Panels (10), Volcanic Rock (18), Stylized Grass (16)
+  // and Sci-Fi Panels (16), in the order below. Pick even textures with no
+  // one-off feature, or the repeat shows at every tile.
+  {
+    key: 'grimdark-future',
+    name: 'Grimdark Future',
+    description: 'Gothic war among the stars.',
+    texture: grimdarkFuture,
+    textureSize: '400px',
+    games: ['warhammer-40-000', 'kill-team', 'horus-heresy', 'necromunda'],
+    defaultColor: 'yellow',
+  },
+  {
+    key: 'grimdark-past',
+    name: 'Grimdark Past',
+    description: 'Myth, magic and endless battle.',
+    texture: grimdarkPast,
+    textureSize: '400px',
+    games: ['age-of-sigmar', 'warcry', 'warhammer-old-world'],
+    defaultColor: 'orange',
+  },
+  {
+    key: 'sportsball',
+    name: 'Sportsball',
+    description: 'Fantasy football, with casualties.',
+    texture: sportsball,
+    textureSize: '400px',
+    games: ['blood-bowl'],
+    defaultColor: 'green',
+  },
+  {
+    key: 'galaxy-at-war',
+    name: 'Galaxy at War',
+    description: 'Blasters and starfighters across the stars.',
+    texture: galaxyAtWar,
+    textureSize: '400px',
+    games: [
+      'star-wars-legion', 'star-wars-shatterpoint', 'star-wars-x-wing',
+      'star-wars-unlimited', 'star-wars-the-deck-building-game',
+    ],
+    defaultColor: 'sky',
   },
 ];
 
