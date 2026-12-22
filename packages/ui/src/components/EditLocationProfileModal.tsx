@@ -82,17 +82,17 @@ export interface EditLocationProfileModalProps {
   backFromStripe?: 'done' | 'again' | null;
   /** A fixed answer for the gallery, in place of asking. */
   demoPayments?: LocationPayments;
-  /** The page's theme as stored. With onThemeChange, adds the Theme tab. */
-  theme?: LocationLook;
   /**
    * Every pick in the Theme tab, the moment it is made, so the page behind
-   * can wear it. Called again with the old look if the save fails.
+   * can wear it. Called again with the old look if the save fails. Leave it
+   * out where there is no page behind (the user menu).
    */
   onThemeChange?: (look: LocationLook) => void;
 }
 
 /** A club or store page's theme: `location_profiles.theme` and `theme_color`. */
 export interface LocationLook { theme: string | null; theme_color: string | null }
+const NO_LOOK: LocationLook = { theme: null, theme_color: null };
 
 interface LinkRow  { key: string; label: string; url: string }
 interface VenueRow { id: string; name: string; address: string | null; home: boolean }
@@ -153,14 +153,9 @@ function initialsOf(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map(w => w[0] ?? '').join('').toUpperCase() || '?';
 }
 
-export default function EditLocationProfileModal({ open, onClose, location, onSaved, backFromStripe = null, demoPayments, theme, onThemeChange }: EditLocationProfileModalProps) {
-  const [look, setLook] = useState<LocationLook>(theme ?? { theme: null, theme_color: null });
+export default function EditLocationProfileModal({ open, onClose, location, onSaved, backFromStripe = null, demoPayments, onThemeChange }: EditLocationProfileModalProps) {
+  const [look, setLook] = useState<LocationLook>(NO_LOOK);
   const [themeError, setThemeError] = useState<string | null>(null);
-  // Each opening starts from the look as stored.
-  useEffect(() => {
-    if (open) { setLook(theme ?? { theme: null, theme_color: null }); setThemeError(null); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
 
   const pickLook: ThemePanelProps['onChange'] = async patch => {
     const prev = look;
@@ -218,6 +213,8 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
     setPendingLogo(undefined);
     setPendingCover(undefined);
     setForm(EMPTY_FORM);
+    setLook(NO_LOOK);
+    setThemeError(null);
     setVenues([]);
     setError(null);
     setLoaded(false);
@@ -247,7 +244,7 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
       const [{ data: lp, error: lpError }, clubVenues, options] = await Promise.all([
         supabase
           .from('location_profiles')
-          .select('show_stats, is_public, about, cover_url, cover_aspect, tagline, links')
+          .select('show_stats, is_public, about, cover_url, cover_aspect, tagline, links, theme, theme_color')
           .eq('location_id', location.id)
           .maybeSingle(),
         isClub
@@ -266,6 +263,7 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
         return;
       }
       if (lp) {
+        setLook({ theme: lp.theme ?? null, theme_color: lp.theme_color ?? null });
         setForm({
           show_stats:   !!lp.show_stats,
           is_public:    !!lp.is_public,
@@ -646,10 +644,13 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
   // LIVE, like BattlePack's builder: each pick is saved on its own through
   // set_location_theme and handed to the page behind, so Save and Cancel
   // below have nothing to do with it. A failed save puts the old look back.
-  const themeTab = onThemeChange && (
+  // Not until loaded: a pick made over the blank look would lose the stored half.
+  const themeTab = !loaded ? (
+    <p className="font-body text-sm text-gray-400">{error ? 'The theme couldn’t be loaded.' : 'Loading…'}</p>
+  ) : (
     <div className="flex flex-col gap-4">
       <p className="font-body text-sm text-gray-300">
-        A colour and a background for this profile, its news and its pages. It changes as you pick, and is saved straight away.
+        A colour and a background for this profile, its news and its pages. Each pick is saved straight away.
       </p>
       <ThemePanel
         subject="page"
@@ -664,7 +665,7 @@ export default function EditLocationProfileModal({ open, onClose, location, onSa
   const tabs = [
     { id: 'details', label: 'Basics', content: detailsTab },
     { id: 'page',    label: 'Info',   content: pageTab },
-    ...(themeTab ? [{ id: 'theme', label: 'Theme', content: themeTab }] : []),
+    { id: 'theme',   label: 'Theme',  content: themeTab },
     { id: 'pages',   label: 'Pages',  content: pagesTab },
     ...(isClub ? [{ id: 'venues', label: 'Venues', content: venuesTab }] : []),
     ...(paymentsTab ? [{ id: 'payments', label: 'Payments', content: paymentsTab }] : []),

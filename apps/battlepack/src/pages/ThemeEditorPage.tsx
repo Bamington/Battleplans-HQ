@@ -20,7 +20,8 @@
  * maker, and upload nothing official.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AdminRoute, BuilderShell, ListPanel, EditorPanel, PanelSection, PickerTile, SwatchPicker, TexturePicker,
   Button, Input, Tabs, Modal, MultiSelectDropdown, Callout, HR,
@@ -76,6 +77,7 @@ export default function ThemeEditorPage() {
 }
 
 function ThemeEditor() {
+  const navigate = useNavigate();
   const themes = useThemeCatalogue();
   const [games, setGames] = useState<GameOption[]>([]);
   const [usage, setUsage] = useState<Record<string, number>>({});
@@ -155,6 +157,16 @@ function ThemeEditor() {
     else then();
   }
 
+  /** A breadcrumb asks first too; a new-tab click leaves this page alone. */
+  const crumb = (label: string, href: string) => ({
+    label, href,
+    onClick: (e: MouseEvent) => {
+      if (!dirty || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      leave(() => navigate(href));
+    },
+  });
+
   const patch = (p: Partial<Theme>) => { setDraft(d => (d ? { ...d, ...p } : d)); setSaved(false); };
 
   // Games, by name in the dropdown and by id in the theme. A game the
@@ -222,7 +234,12 @@ function ThemeEditor() {
 
   return (
     <BuilderShell
-      navbar={<AppNavbar fixed={false} />}
+      navbar={
+        <AppNavbar
+          fixed={false}
+          breadcrumbs={[crumb('Home', '/app'), crumb('Admin Tools', '/app/admin'), { label: 'Theme Editor' }]}
+        />
+      }
       topBar={
         <div className="lg:hidden shrink-0 px-3 py-2 flex gap-2 bg-gray-900 border-b border-gray-700">
           <Button size="sm" variant="outline" onClick={() => { setLeftOpen(o => !o); setRightOpen(false); }}>Themes</Button>
