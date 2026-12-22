@@ -71,6 +71,8 @@ export interface Breadcrumb {
   label: string;
   /** If set, the crumb links here. Omit for the current-page (last) crumb. */
   href?: string;
+  /** Runs before an in-app link is followed; preventDefault() to stay (unsaved edits). */
+  onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
 }
 
 /** The store or club being viewed, and what this user is to it. */
@@ -197,6 +199,7 @@ export function Breadcrumbs({ items }: { items: Breadcrumb[] }) {
               ) : c.href && !isLast ? (
                 <Link
                   to={c.href}
+                  onClick={c.onClick}
                   className="font-body text-sm text-gray-400 hover:text-gray-200 transition-colors whitespace-nowrap"
                 >
                   {c.label}

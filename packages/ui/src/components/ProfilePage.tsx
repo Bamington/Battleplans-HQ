@@ -230,7 +230,6 @@ export default function ProfilePage({ appName, resolveGameIcon, param = 'profile
           backFromStripe={backFromStripe}
           location={{ id: place.location.id, name: place.location.name, icon: place.location.icon, slug: place.location.slug, kind: place.location.kind }}
           onSaved={updated => { if (updated.slug && updated.slug !== handle) navigate(profilePath(updated.slug), { replace: true }); }}
-          theme={{ theme: place.profile?.theme ?? null, theme_color: place.profile?.theme_color ?? null }}
           // Live: the page behind the editor takes each pick as it is made.
           onThemeChange={look => setPlace(p => p && {
             ...p,

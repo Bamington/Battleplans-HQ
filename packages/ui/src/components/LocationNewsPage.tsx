@@ -317,7 +317,6 @@ export default function LocationNewsPage({ appName, param = 'profile', kind = 'p
           }}
           location={{ id: post.location.id, name: post.location.name, icon: post.location.icon, slug: post.location.slug, kind: post.location.kind }}
           onSaved={updated => { if (updated.slug && updated.slug !== handle) navigate(locationPagePath(updated.slug, post.post.slug), { replace: true }); }}
-          theme={{ theme: nav.theme, theme_color: nav.theme_color }}
           onThemeChange={look => setNav(n => ({ ...n, ...look }))}
         />
       )}
