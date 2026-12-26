@@ -1,20 +1,28 @@
 /**
  * WrappedSlide.tsx — the frame every Wrapped slide is drawn in.
  *
- * Always exactly 360 × 640, whatever the screen: the same element is shown and
- * turned into the shared image, so the two can't disagree. To show it at
- * another size, scale a WRAPPER around it, never the slide.
+ * SIZE. It fills whatever box its parent gives it, staying a portrait between
+ * MIN_RATIO (a tall phone) and MAX_RATIO (a tablet), centred if the box is
+ * outside that range. So the parent must have a height.
+ *
+ * WRITING A SLIDE. Two rules keep it working at every shape:
+ *   1. Size everything with u(). One unit is 1/360 of a normal phone's width
+ *      and grows with the slide, so type and spacing keep their proportions.
+ *      Never px, never Tailwind text or spacing sizes.
+ *   2. Let content flow. It sits in a flex column above the footer; give the
+ *      part that can stretch (photos, a chart) `flex-1 min-h-0`, and it takes
+ *      up the difference between a short phone and a tall one. Don't place
+ *      things at fixed heights: that is how text ends up overlapping.
+ *
+ * And one for the shared image: use <div role="heading"> and <div>, not <h2>
+ * and <p>. The export copies each element's styles but on some phones loses
+ * "no margin", and the browser's own heading and paragraph margins come back.
  *
  * Pass `ref` to export it (see exportSlide.ts).
- *
- * USAGE:
- *   <WrappedSlide ref={slideRef} year={2026} colors={BENCH_COLORS} label="Finished miniatures">
- *     …absolutely positioned content…
- *   </WrappedSlide>
  */
 
-import type { ReactNode, Ref } from 'react';
-import { SLIDE_HEIGHT, SLIDE_WIDTH, WRAPPED_NAME, type SlideColors } from './theme';
+import type { CSSProperties, ReactNode, Ref } from 'react';
+import { MAX_RATIO, MIN_RATIO, SLIDE_HEIGHT, SLIDE_WIDTH, WRAPPED_NAME, u, type SlideColors } from './theme';
 
 export interface WrappedSlideProps {
   year: number;
@@ -26,20 +34,38 @@ export interface WrappedSlideProps {
 }
 
 const WrappedSlide = ({ year, colors, label, children, ref }: WrappedSlideProps) => (
-  <div
-    ref={ref}
-    role="group"
-    aria-label={label}
-    className="relative shrink-0 overflow-hidden font-body text-base leading-snug"
-    style={{ width: SLIDE_WIDTH, height: SLIDE_HEIGHT, background: colors.background, color: colors.text }}
-  >
-    {children}
+  // Measures the space on offer, so the slide inside can fit it.
+  <div className="w-full h-full flex items-center justify-center" style={{ containerType: 'size' }}>
     <div
-      className="absolute inset-x-7 bottom-[22px] flex justify-between text-xs font-medium"
-      style={{ color: colors.footer }}
+      ref={ref}
+      role="group"
+      aria-label={label}
+      className="relative shrink-0 overflow-hidden font-body"
+      style={{
+        containerType: 'size',
+        width: `min(100cqw, 100cqh * ${MAX_RATIO})`,
+        height: `min(100cqh, 100cqw / ${MIN_RATIO})`,
+        background: colors.background,
+        color: colors.text,
+      }}
     >
-      <span>{WRAPPED_NAME} {year}</span>
-      <span>battleplan.app</span>
+      <div
+        className="w-full h-full flex flex-col"
+        style={{
+          '--u': `min(100cqw / ${SLIDE_WIDTH}, 100cqh / ${SLIDE_HEIGHT})`,
+          fontSize: u(16),
+          lineHeight: 1.35,
+        } as CSSProperties}
+      >
+        <div className="flex-1 min-h-0 flex flex-col">{children}</div>
+        <div
+          className="shrink-0 flex justify-between font-medium"
+          style={{ color: colors.footer, fontSize: u(12), padding: `${u(16)} ${u(28)} ${u(22)}` }}
+        >
+          <span>{WRAPPED_NAME} {year}</span>
+          <span>battleplan.app</span>
+        </div>
+      </div>
     </div>
   </div>
 );

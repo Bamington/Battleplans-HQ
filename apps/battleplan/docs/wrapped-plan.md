@@ -7,8 +7,8 @@ Design: https://claude.ai/artifact/BQFzTpfMUMVpzrhasTMQr7
 ## 1. What it is
 
 A swipeable, shareable summary of one person's year across BattlePlan,
-BattlePack and BattleBench. Each slide is 360 × 640 on screen and exports as a
-1080 × 1920 image. It is private: only you can open yours, and what leaves the
+BattlePack and BattleBench. On screen each slide fits the device, always a
+portrait between 9:20 and 2:3; the shared image is always 1080 × 1920. It is private: only you can open yours, and what leaves the
 app is an image you chose to share.
 
 ## 2. What the real data says
@@ -82,7 +82,8 @@ else is the app's own colour. A down year is NOT a loss and is never red.
   `apps/battlepack/src/lib/wrapped.test.ts`, the one app with a test runner.
 - `useWrapped.ts`: loads the rows. BattlePlan and BattleBench data is the
   user's own and already readable under RLS: **no migration for either.**
-- `slides/`: one component per slide, drawn at a fixed 360 × 640.
+- `slides/`: one component per slide. Sized in slide units and laid out in
+  a column so it flexes with the device; the rules are in `WrappedSlide.tsx`.
 - `WrappedPlayer.tsx`: progress, chapters, tap, swipe, arrow keys, share.
 
 Decisions:
@@ -112,6 +113,8 @@ avoids new tables, link previews and other people's names on a public URL.
   loader. `exportSlide.ts` adds a check that every photo was really drawn.
 - **Making the image and sharing it are two taps.** iPhones refuse the share
   menu if it opens too long after a tap.
+- **No `<h2>` or `<p>` in a slide.** The first phone test lost their "no
+  margin" in the export and the text overlapped. Slides use `div`s.
 - Our image storage allows cross-site reads (checked), so photos can be drawn
   into the PNG. A photo that fails to load is replaced, never left blank.
 - **"Hide other people's names" is on by default.** It also hides their photo.

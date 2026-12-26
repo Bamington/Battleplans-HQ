@@ -2,13 +2,14 @@
  * FinishedMinisSlide.tsx — photos of what you finished painting this year.
  *
  * Takes two to six photos and fills the same block whichever it gets; any
- * beyond six are ignored. A photo that won't load leaves its tile coloured
- * rather than showing a broken image.
+ * beyond six are ignored. The photos take all the height the words don't need,
+ * so they are what grows on a taller screen. A photo that won't load leaves
+ * its tile coloured rather than showing a broken image.
  */
 
 import { useState, type Ref } from 'react';
 import WrappedSlide from '../WrappedSlide';
-import { BENCH_COLORS } from '../theme';
+import { BENCH_COLORS, u } from '../theme';
 
 export interface FinishedMinisSlideProps {
   year: number;
@@ -19,23 +20,19 @@ export interface FinishedMinisSlideProps {
   ref?: Ref<HTMLDivElement>;
 }
 
-const GAP = 4;
-const FULL = 360;
-const HALF = (FULL - GAP) / 2;
-
-/** Tiles per photo count, in order. Every layout is 476px tall. */
-const LAYOUTS: Record<number, [width: number, height: number][]> = {
-  2: [[FULL, 236], [FULL, 236]],
-  3: [[FULL, 260], [HALF, 212], [HALF, 212]],
-  4: [[HALF, 236], [HALF, 236], [HALF, 236], [HALF, 236]],
-  5: [[FULL, 188], [HALF, 140], [HALF, 140], [HALF, 140], [HALF, 140]],
-  6: [[HALF, 172], [HALF, 172], [HALF, 148], [HALF, 148], [HALF, 148], [HALF, 148]],
+/** Rows per photo count: how many photos each holds, and its share of the height. */
+const LAYOUTS: Record<number, { photos: number; share: number }[]> = {
+  2: [{ photos: 1, share: 1 }, { photos: 1, share: 1 }],
+  3: [{ photos: 1, share: 1.2 }, { photos: 2, share: 1 }],
+  4: [{ photos: 2, share: 1 }, { photos: 2, share: 1 }],
+  5: [{ photos: 1, share: 1.3 }, { photos: 2, share: 1 }, { photos: 2, share: 1 }],
+  6: [{ photos: 2, share: 1.15 }, { photos: 2, share: 1 }, { photos: 2, share: 1 }],
 };
 
-const Tile = ({ url, width, height }: { url: string; width: number; height: number }) => {
+const Tile = ({ url }: { url: string }) => {
   const [failed, setFailed] = useState(false);
   return (
-    <div className="shrink-0 overflow-hidden" style={{ width, height, background: '#7c2d12' }}>
+    <div className="relative flex-1 min-w-0 overflow-hidden" style={{ background: '#7c2d12' }}>
       {!failed && (
         // crossOrigin so the copy the browser caches is one the export may read.
         <img
@@ -44,7 +41,7 @@ const Tile = ({ url, width, height }: { url: string; width: number; height: numb
           crossOrigin="anonymous"
           draggable={false}
           onError={() => setFailed(true)}
-          className="block w-full h-full object-cover"
+          className="absolute inset-0 block w-full h-full object-cover"
         />
       )}
     </div>
@@ -56,20 +53,31 @@ const FinishedMinisSlide = ({ year, photos, total, ref }: FinishedMinisSlideProp
   const layout = LAYOUTS[shown.length];
   if (!layout) return null;
 
+  let next = 0;
+  const rows = layout.map(row => ({ share: row.share, urls: shown.slice(next, next += row.photos) }));
+
   return (
     <WrappedSlide ref={ref} year={year} colors={BENCH_COLORS} label="Finished miniatures">
-      <div className="absolute inset-x-0 top-0 flex flex-wrap" style={{ gap: GAP }}>
-        {shown.map((url, i) => <Tile key={url} url={url} width={layout[i][0]} height={layout[i][1]} />)}
+      <div className="flex-1 min-h-0 flex flex-col" style={{ gap: u(4) }}>
+        {rows.map(row => (
+          <div key={row.urls[0]} className="min-h-0 flex" style={{ flex: `${row.share} 1 0px`, gap: u(4) }}>
+            {row.urls.map(url => <Tile key={url} url={url} />)}
+          </div>
+        ))}
       </div>
-      <h2
-        className="absolute inset-x-7 top-[496px] font-heading text-[44px] leading-[0.95]"
-        style={{ color: BENCH_COLORS.accent }}
-      >
-        Fresh off the desk
-      </h2>
-      <p className="absolute inset-x-7 top-[546px] font-medium">
-        From the {total.toLocaleString()} minis you finished.
-      </p>
+      <div className="shrink-0" style={{ padding: `${u(24)} ${u(28)} ${u(14)}` }}>
+        <div
+          role="heading"
+          aria-level={2}
+          className="font-heading"
+          style={{ color: BENCH_COLORS.accent, fontSize: u(44), lineHeight: 1 }}
+        >
+          Fresh off the desk
+        </div>
+        <div className="font-medium" style={{ marginTop: u(6) }}>
+          From the {total.toLocaleString()} minis you finished.
+        </div>
+      </div>
     </WrappedSlide>
   );
 };

@@ -74,7 +74,6 @@ function photosDrawn(canvas: HTMLCanvasElement, slide: HTMLElement): boolean {
   const ctx = canvas.getContext('2d');
   if (!ctx) return true;
   const frame = slide.getBoundingClientRect();
-  // The slide may be shown scaled down; measure against its own size.
   const scale = canvas.width / frame.width;
 
   return [...slide.querySelectorAll('img')].every(img => {
@@ -100,6 +99,30 @@ function photosDrawn(canvas: HTMLCanvasElement, slide: HTMLElement): boolean {
  * friendlyError().
  */
 export async function renderSlideImage(slide: HTMLElement): Promise<Blob> {
+  const { copy, remove } = await layOutForExport(slide);
+  try { return await drawSlide(copy); }
+  finally { remove(); }
+}
+
+/**
+ * On screen a slide takes the device's shape; the image is always 9:16. So lay
+ * a copy out at that size, off screen, and draw the copy.
+ */
+async function layOutForExport(slide: HTMLElement) {
+  const holder = document.createElement('div');
+  holder.setAttribute('aria-hidden', 'true');
+  holder.style.cssText = 'position:fixed;top:0;left:-10000px;pointer-events:none';
+  const copy = slide.cloneNode(true) as HTMLElement;
+  copy.style.width = `${SLIDE_WIDTH}px`;
+  copy.style.height = `${SLIDE_HEIGHT}px`;
+  holder.append(copy);
+  document.body.append(holder);
+  // Fetching each photo reports the ones that are really missing.
+  await Promise.all([...copy.querySelectorAll('img')].map(img => img.decode().catch(() => {})));
+  return { copy, remove: () => holder.remove() };
+}
+
+async function drawSlide(slide: HTMLElement): Promise<Blob> {
   // Loaded only when someone shares, so it costs nobody else a download.
   const { domToCanvas } = await import('modern-screenshot');
   await document.fonts.ready;

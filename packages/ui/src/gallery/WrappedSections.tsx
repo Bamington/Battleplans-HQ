@@ -19,7 +19,7 @@ import { supabase } from '../lib/supabase';
 import WrappedSlide from '../wrapped/WrappedSlide';
 import FinishedMinisSlide from '../wrapped/slides/FinishedMinisSlide';
 import { canShareSlides, renderSlideImage, shareSlideImage } from '../wrapped/exportSlide';
-import { BENCH_COLORS } from '../wrapped/theme';
+import { BENCH_COLORS, u } from '../wrapped/theme';
 
 async function myFinishedPhotos(): Promise<string[]> {
   const { data: { session } } = await supabase.auth.getSession();
@@ -35,10 +35,22 @@ async function myFinishedPhotos(): Promise<string[]> {
   return urls;
 }
 
+/** Screens to try a slide on: width, height. The last two are past the limits. */
+const SHAPES = {
+  'Small phone, 320 × 568': [320, 568],
+  'Phone with browser bars, 390 × 664': [390, 664],
+  'Tall phone, 412 × 915': [412, 915],
+  'Tablet, 560 × 840': [560, 840],
+  'Too tall, 300 × 800': [300, 800],
+  'Too wide, 640 × 560': [640, 560],
+} as const;
+type Shape = keyof typeof SHAPES;
+
 const ExportDemo = () => {
   const slideRef = useRef<HTMLDivElement>(null);
   const [source, setSource] = useState<string[]>(() => Object.values(GAME_BANNERS).slice(0, 6));
   const [count, setCount] = useState('6');
+  const [shape, setShape] = useState<Shape>('Phone with browser bars, 390 × 664');
   const [busy, setBusy] = useState<'photos' | 'image' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ blob: Blob; url: string; note: string } | null>(null);
@@ -78,10 +90,17 @@ const ExportDemo = () => {
 
   return (
     <div className="flex flex-wrap items-start gap-6 max-w-full">
-      <div className="max-w-full overflow-x-auto">
+      {/* Never wider than the page, so a phone shows the slide at its own width. */}
+      <div className="max-w-full bg-gray-900" style={{ width: SHAPES[shape][0], height: SHAPES[shape][1] }}>
         <FinishedMinisSlide ref={slideRef} year={2026} photos={source.slice(0, Number(count))} total={143} />
       </div>
       <div className="flex flex-col items-start gap-3 w-full max-w-xs">
+        <Select
+          label="Screen"
+          value={shape}
+          onChange={e => setShape(e.target.value as Shape)}
+          options={Object.keys(SHAPES).map(s => ({ value: s, label: s }))}
+        />
         <Select
           label="Photos"
           value={count}
@@ -107,14 +126,16 @@ const ExportDemo = () => {
 const WrappedSections = () => (
   <>
     <GallerySection id="nav-wrapped-slide" title="Wrapped Slide / Empty frame">
-      <WrappedSlide year={2026} colors={BENCH_COLORS} label="An empty slide">
-        <p className="absolute inset-x-7 top-14">Slide content goes here.</p>
-      </WrappedSlide>
+      <div style={{ width: 270, height: 480 }}>
+        <WrappedSlide year={2026} colors={BENCH_COLORS} label="An empty slide">
+          <div style={{ padding: `${u(56)} ${u(28)}` }}>Slide content goes here.</div>
+        </WrappedSlide>
+      </div>
     </GallerySection>
 
     <GallerySection id="nav-wrapped-finished-minis" title="Finished Minis Slide / With image export">
       <GalleryNote>
-        Drawn at 360 × 640 and exported at 1080 × 1920. Two to six photos; the grid adapts.
+        Fits the screen it is on, from a tall phone to a tablet. The exported image is always 1080 × 1920. Two to six photos; the grid adapts.
       </GalleryNote>
       <ExportDemo />
     </GallerySection>
