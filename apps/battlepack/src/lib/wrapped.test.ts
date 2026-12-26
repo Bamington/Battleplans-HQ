@@ -7,6 +7,23 @@ import {
   buildWrapped, showsSomeoneElse,
   type WrappedBattle, type WrappedInput, type WrappedModel, type WrappedSlideData,
 } from '../../../../packages/ui/src/wrapped/buildWrapped';
+import { isReportSeason, reportYear } from '../../../../packages/ui/src/wrapped/reportYear';
+
+describe('when a report is offered', () => {
+  it.each([
+    [2026, 11, 25, 2025, false],
+    [2026, 11, 26, 2026, true],
+    [2026, 11, 31, 2026, true],
+    [2027, 0, 1, 2026, true],
+    [2027, 1, 28, 2026, true],
+    [2028, 1, 29, 2027, true],
+    [2027, 2, 1, 2026, false],
+    [2027, 6, 1, 2026, false],
+  ])('%i, month %i, day %i: the %i report, on the home screen %s', (y, m, d, year, season) => {
+    expect(reportYear(new Date(y, m, d))).toBe(year);
+    expect(isReportSeason(new Date(y, m, d))).toBe(season);
+  });
+});
 
 const GAMES = { a: { id: 'a', name: 'Alpha', slug: 'alpha', supported: true }, b: { id: 'b', name: 'Beta', slug: 'beta', supported: true } };
 const sam = { id: 's', name: 'Sam', avatarUrl: 'sam.jpg' };

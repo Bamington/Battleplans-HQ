@@ -349,6 +349,7 @@ export {
 } from './battles/battleStats'
 export type { StatBattle, WinRecord, GroupStat, TimeRange } from './battles/battleStats'
 export { wrappedRoutes } from './wrapped/wrappedRoutes'
+export { default as WrappedCard } from './wrapped/WrappedCard'
 export type { ProfilePageProps } from './components/ProfilePage'
 export { ProfileModalProvider, useProfileLauncher, HandleLink } from './components/ProfileModalProvider'
 export type { ProfileModalProviderProps, ProfileTarget, HandleLinkProps } from './components/ProfileModalProvider'

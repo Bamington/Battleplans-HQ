@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   supabase, AppFooter, Button, Input,
   ScrollColumn, NewsColumn, AddCircle, Magnifer, UserRounded, Filter, ListCheck, Gallery,
-  COLUMN_ROW, ColumnTabBar, listFriends, FriendsColumn, ProfileModalProvider,
+  COLUMN_ROW, WrappedCard, ColumnTabBar, listFriends, FriendsColumn, ProfileModalProvider,
   StoreSelector, useViewingLocation,
 } from '@battleplans/ui';
 import type { ColumnHeaderToggle } from '@battleplans/ui';
@@ -797,6 +797,8 @@ export default function HomePage() {
             />
           )}
         </AppNavbar>
+
+        <WrappedCard userId={userId} place="home" />
 
         <main className="flex flex-1 min-h-0 items-stretch pt-2.5 w-full">
           <div className={`${COLUMN_ROW} pb-2 lg:pb-0`}>

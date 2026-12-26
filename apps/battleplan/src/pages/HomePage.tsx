@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback, type ChangeEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { supabase, AppFooter, Button, Modal, Input, Select, SearchSelect, Checkbox, ArrowRight, UserRounded, Widget2, NewsColumn, PaginatedColumn, ScrollColumn, ColumnShell, ColumnHeader, HR, Shield, RichTextEditor, ListCheck, Gallery, Callout, CheckCircle as CheckCircleIcon, CloseCircle, FriendsColumn, ColumnTabBar, useBookingShares, Dropdown, DropdownItem, TrashBinMinimalistic, MenuDots, ProfileModalProvider, HandleLink, Badge, Trophy, COLUMN_ROW, inRegionOf, OpponentPicker, Pen2, openInApp, EventPreviewModal, useBattlePackApp, useCanCreatePacks } from '@battleplans/ui';
+import { supabase, AppFooter, Button, Modal, Input, Select, SearchSelect, Checkbox, ArrowRight, UserRounded, Widget2, NewsColumn, PaginatedColumn, ScrollColumn, ColumnShell, ColumnHeader, HR, Shield, RichTextEditor, ListCheck, Gallery, Callout, CheckCircle as CheckCircleIcon, CloseCircle, FriendsColumn, ColumnTabBar, useBookingShares, Dropdown, DropdownItem, TrashBinMinimalistic, MenuDots, ProfileModalProvider, HandleLink, Badge, Trophy, COLUMN_ROW, WrappedCard, inRegionOf, OpponentPicker, Pen2, openInApp, EventPreviewModal, useBattlePackApp, useCanCreatePacks } from '@battleplans/ui';
 import type { IncomingBookingShare } from '@battleplans/ui';
 import { BattleItem } from '../components/BattleItem';
 import { BattleGridItem } from '../components/BattleGridItem';
@@ -1924,6 +1924,9 @@ export default function HomePage() {
           />
         )}
       </AppNavbar>
+
+      {/* Personal, so not while a venue is selected. */}
+      {!viewingStore && <WrappedCard userId={userId} place="home" />}
 
       <main className="flex flex-1 min-h-0 items-stretch pt-3 md:pt-9 w-full">
         <div className={`${COLUMN_ROW} py-2 lg:py-0`}>

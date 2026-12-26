@@ -1,8 +1,8 @@
-# Battleplan Wrapped: build plan
+# Battleplan After Action Report ("Wrapped" in the code): build plan
 
-Status: **phases 1 and 2 built on branch `wrapped`; the new export not yet
+Status: **phases 1 to 3 built on branch `wrapped`; the new export not yet
 confirmed on a phone.** Written 2026-12-26, updated 2026-12-27. Open it at
-`/app/wrapped/2026` (admins), or with sample years at `/gallery/wrapped`.
+`/app/after-action-report/2026`, or with sample years at `/gallery/wrapped`.
 Design: https://claude.ai/artifact/BQFzTpfMUMVpzrhasTMQr7
 
 ## 1. What it is
@@ -147,6 +147,9 @@ Each phase can ship by itself.
 3. **Launch.** A home screen card in BattlePlan and BattleBench for anyone with
    enough data, shown until 28 February. Minor version bump for each, and ask
    Chris about an update note. Not a welcome flow: nobody needs it to carry on.
+   **Built** (2026-12-27). A year's report comes out on 26 December; the card is
+   on both home screens until the end of February or until dismissed, and on
+   both stats pages all year (`WrappedCard.tsx`, `reportYear.ts`).
 4. **BattlePack chapter.** Last, because so few people have data. `standings()`
    moves to `packages/ui`; best finish reads only events whose scores are
    public. May need one small read function, additive.
@@ -164,6 +167,6 @@ Each phase can ship by itself.
 
 ## 8. Still to decide
 
-1. **The name.** "Wrapped" is closely tied to Spotify. The code can say
-   `wrapped`; the title users see is one constant, needed by phase 3.
+1. **The name.** Decided: Battleplan After Action Report. The code still says
+   `wrapped`; nothing a user sees does.
 2. **Launch date.** Mid-January is the target, so people can log late games.

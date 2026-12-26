@@ -1,5 +1,6 @@
 /**
- * WrappedSections.tsx — the gallery's Wrapped page: the player with sample
+ * WrappedSections.tsx — the gallery's After Action Report page: the home screen
+ * card, the player with sample
  * years, every slide side by side, and the empty frame. Sharing works here
  * too, which is how the image is checked on a real phone.
  */
@@ -8,6 +9,7 @@ import { useState } from 'react';
 import { GalleryNote, GallerySection } from './GalleryShell';
 import { WRAPPED_SAMPLES } from './wrappedSamples';
 import Select from '../components/Select';
+import { WrappedCardView } from '../wrapped/WrappedCard';
 import WrappedPlayer from '../wrapped/WrappedPlayer';
 import WrappedSlide from '../wrapped/WrappedSlide';
 import WrappedSlideView from '../wrapped/WrappedSlideView';
@@ -40,7 +42,7 @@ const Demo = () => {
       </div>
       <GallerySection id="nav-wrapped-player" title="Wrapped Player / With sharing">
         <GalleryNote>
-          Tap, swipe or use the buttons. Share makes a 1080 × 1920 image. Your own year is at /app/wrapped/2026 (admins only for now).
+          Tap, swipe or use the buttons. Share makes a 1080 × 1920 image. Your own year is at /app/after-action-report/2026.
         </GalleryNote>
         <div className="w-full max-w-[412px]" style={{ height: 'min(844px, 88dvh)' }}>
           <WrappedPlayer key={sample} story={story} keyboard={false} />
@@ -65,6 +67,10 @@ const Demo = () => {
 
 const WrappedSections = () => (
   <>
+    <GallerySection id="nav-wrapped-card" title="Wrapped Card / Home screen, Stats page">
+      <WrappedCardView year={2026} onOpen={() => {}} onDismiss={() => {}} />
+      <WrappedCardView year={2026} onOpen={() => {}} />
+    </GallerySection>
     <Demo />
     <GallerySection id="nav-wrapped-slide" title="Wrapped Slide / Empty frame">
       <div style={{ width: 270, height: 480 }}>

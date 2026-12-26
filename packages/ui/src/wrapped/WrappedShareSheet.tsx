@@ -60,7 +60,7 @@ const Contents = ({ onClose, story, index }: Omit<WrappedShareSheetProps, 'open'
     if (!image) return;
     setError(null);
     try {
-      const result = await shareSlideImage(image, `battleplan-${year}-${slide.kind}.png`);
+      const result = await shareSlideImage(image, `battleplan-after-action-report-${year}-${slide.kind}.png`);
       setOutcome(result === 'shared' ? 'Shared.' : result === 'downloaded' ? 'Saved to your downloads.' : null);
     } catch (e) { setError(friendlyError(e, 'Couldn’t share the image.')); }
   };

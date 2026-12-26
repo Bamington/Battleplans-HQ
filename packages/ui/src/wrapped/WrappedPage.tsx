@@ -1,9 +1,9 @@
 /**
- * WrappedPage.tsx — /app/wrapped/:year, the signed-in user's own story. There
+ * WrappedPage.tsx — /app/after-action-report/:year, the signed-in user's own story. There
  * is no way to open anybody else's.
  */
 
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Button from '../components/Button';
 import { useWrapped } from './useWrapped';
 import WrappedPlayer from './WrappedPlayer';
@@ -21,18 +21,20 @@ const Message = ({ title, body, children }: { title?: string; body: string; chil
 const Story = ({ year }: { year: number }) => {
   const navigate = useNavigate();
   const { story, loading, error, retry } = useWrapped(year);
-  const home = () => navigate('/app');
+  // Back to wherever it was opened from: the home screen or the stats page.
+  const from = (useLocation().state as { from?: string } | null)?.from ?? '/app';
+  const home = () => navigate(from);
 
   if (loading) return <Message body="Adding up your year…" />;
   if (error) return (
     <Message body={error}>
       <Button onClick={retry}>Try again</Button>
-      <Button variant="outline" onClick={home}>Go home</Button>
+      <Button variant="outline" onClick={home}>Go back</Button>
     </Message>
   );
   if (!story) return (
     <Message title={`${year} is still a blank page`} body="Log at least three battles, or finish painting three minis, and your year will appear here.">
-      <Button onClick={home}>Go home</Button>
+      <Button onClick={home}>Go back</Button>
     </Message>
   );
   return <WrappedPlayer story={story} onClose={home} />;

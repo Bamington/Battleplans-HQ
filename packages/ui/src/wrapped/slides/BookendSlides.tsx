@@ -14,14 +14,15 @@ export const CoverSlide = ({ data, year, ref }: SlideProps<'cover'>) => (
     {/* One stripe for each app, stretched to the slide's height. */}
     <svg viewBox="0 0 360 640" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 block w-full h-full">
       <path d="M0 0H360V150L0 236Z" fill="#7c3aed" />
-      <path d="M0 236L360 150V256L0 342Z" fill="#22c55e" />
-      <path d="M0 342L360 256V360L0 446Z" fill="#f59e0b" />
+      <path d="M0 236L360 150V230L0 316Z" fill="#22c55e" />
+      <path d="M0 316L360 230V310L0 396Z" fill="#f59e0b" />
     </svg>
     <div className="relative flex-1 min-h-0 flex flex-col">
       <Inset top={52}><Big size={128} style={{ letterSpacing: '-0.015em' }}>{year}</Big></Inset>
       <div className="flex-1" />
       <Inset>
-        <Big heading size={54}>{data.painterOnly ? <>Your year<br />in paint</> : <>Your year on<br />the tabletop</>}</Big>
+        <Big heading size={54}>After Action<br />Report</Big>
+        <div style={{ marginTop: u(10) }}>{data.painterOnly ? 'Your year in paint' : 'Your year on the tabletop'}</div>
         <div className="flex items-center" style={{ gap: u(10), marginTop: u(10), fontWeight: 500 }}>
           <Face url={data.person.avatarUrl} name={personName(data.person)} size={30} />
           {data.person.handle && <span className="min-w-0 truncate">{personName(data.person)}</span>}

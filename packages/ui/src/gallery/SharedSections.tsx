@@ -1740,8 +1740,9 @@ export const SHARED_GALLERY_PAGES: GalleryPage[] = [
   },
   {
     slug: 'wrapped',
-    label: 'Wrapped',
+    label: 'After Action Report',
     nav: [
+      { href: '#nav-wrapped-card', label: 'Wrapped Card', icon: <Gallery className="w-5 h-5" /> },
       { href: '#nav-wrapped-player', label: 'Wrapped Player', icon: <Gallery className="w-5 h-5" /> },
       { href: '#nav-wrapped-slides', label: 'Wrapped Slides', icon: <Gallery className="w-5 h-5" /> },
       { href: '#nav-wrapped-slide', label: 'Wrapped Slide Frame', icon: <Gallery className="w-5 h-5" /> },

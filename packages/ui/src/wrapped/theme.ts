@@ -29,7 +29,7 @@ export const EDGE = 28;
 export const CONTENT_WIDTH = SLIDE_WIDTH - EDGE * 2;
 
 /** What users see this called. The code says "wrapped" either way. */
-export const WRAPPED_NAME = 'Battleplan Wrapped';
+export const WRAPPED_NAME = 'Battleplan After Action Report';
 
 /** Winning is always green and losing always red. Nothing else is either. */
 export const WIN = '#4ade80';

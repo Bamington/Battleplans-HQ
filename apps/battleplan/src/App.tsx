@@ -37,7 +37,7 @@ export function appRoutes() {
       <Route path="/app/stats" element={<BattleStatsPage />} />
       <Route path="/app/store-stats" element={<StoreStatsPage />} />
       <Route path="/app/manage-store" element={<ManageStore />} />
-      {/* Year in review. Admins only until launch. */}
+      {/* The After Action Report: their year in review. */}
       {wrappedRoutes()}
       {/* The hub and every shared tool. */}
       {adminRoutes(<span className="font-heading text-white text-base tracking-wide">BattlePlan</span>)}

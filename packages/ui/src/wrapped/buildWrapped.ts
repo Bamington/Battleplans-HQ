@@ -108,7 +108,8 @@ export interface WrappedStory {
 /** How many earlier years a comparison goes back. */
 export const COMPARE_YEARS = 3;
 
-const MIN = {
+/** What a year needs before a slide, or a whole chapter, is worth showing. */
+export const MIN = {
   battles: 3,
   painted: 3,
   games: 2,

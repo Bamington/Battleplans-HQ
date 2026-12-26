@@ -1,15 +1,12 @@
 /**
- * wrappedRoutes — Wrapped's one screen, for an app to mount inside its
- * protected routes. Admins only until launch, and nothing links to it yet.
- * Launching is taking AdminRoute off and adding the home screen card.
+ * wrappedRoutes — the After Action Report's one screen, for an app to mount
+ * inside its protected routes. WrappedCard is what links to it.
  *
  * Called as a function, not rendered: see adminRoutes.
  */
 
 import { Route } from 'react-router-dom';
-import AdminRoute from '../components/AdminRoute';
 import WrappedPage from './WrappedPage';
+import { REPORT_PATH } from './reportYear';
 
-export const wrappedRoutes = () => (
-  <Route path="/app/wrapped/:year" element={<AdminRoute><WrappedPage /></AdminRoute>} />
-);
+export const wrappedRoutes = () => <Route path={`${REPORT_PATH}/:year`} element={<WrappedPage />} />;
