@@ -13,6 +13,7 @@ import {
   Testimonials, ClosingCTA, Calendar, Dice, Chart, Users,
   type Pillar, type Testimonial,
 } from '@battleplans/marketing';
+import { useSignedIn } from '@battleplans/ui';
 import { BATTLEPLAN_BRAND } from '../brand';
 import { VenueLogos } from '../components/VenueLogos';
 import { BookingsDemo } from '../components/demos/BookingsDemo';
@@ -88,9 +89,11 @@ const TESTIMONIALS: Testimonial[] = [
 ];
 
 export default function LandingPage() {
+  const signedIn = useSignedIn();
   return (
     <MarketingLayout
       brand={BATTLEPLAN_BRAND}
+      signedIn={signedIn}
       title="BattlePlan — Book the table. Log the battle. Know your record."
       description="Book a table at your local game store, log the battles you fight there, and find out who actually beats you. Free to use."
     >

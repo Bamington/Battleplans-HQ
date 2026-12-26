@@ -225,7 +225,7 @@ function IconUpload({ name, value, onChange, disabled }: IconUploadProps) {
 /**
  * Which of the platform's apps this venue gets.
  *
- * Ticking one is what gives the venue's admins the app in their switcher AND
+ * Ticking one is what lets the venue's admins and organisers create in it AND
  * the matching surfaces inside BattlePlan — the Upcoming Events column for
  * BattlePack. Both read the same `location_apps` row, so they cannot disagree.
  *
@@ -259,7 +259,7 @@ function AppsField({ apps, value, onChange, disabled }: {
         ))}
       </div>
       <p className="font-body text-xs text-neutral-600 mt-1">
-        Its admins get the app in their switcher, and see it inside BattlePlan.
+        Its admins and organisers can create events with it, and see them inside BattlePlan.
       </p>
     </div>
   );

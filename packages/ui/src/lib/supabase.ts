@@ -109,15 +109,12 @@ export async function appendSessionToUrl(href: string): Promise<string> {
 
   const { data, error } = await supabase.functions.invoke<{ token_hash: string }>('auth-handoff')
   if (error || !data?.token_hash) {
-    // The switcher still has to work if the function is down or not yet
-    // deployed, so fall back to the old token copy. It can resurface the
-    // rotation clash above, which is why it's the fallback and not the path.
-    console.warn('Cross-app hand-off token unavailable, falling back to session copy', error)
-    const payload = encodeURIComponent(JSON.stringify({
-      access_token: session.access_token,
-      refresh_token: session.refresh_token,
-    }))
-    return `${href}${sep}${LEGACY_SESSION_HASH_KEY}=${payload}${roleParam}`
+    // Never copy this app's own tokens across instead. Two origins sharing a
+    // refresh token revoke each other, so that signs the user out of BOTH apps
+    // some hours later. A plain link costs at most one sign-in, and nothing at
+    // all when the other app already has a session of its own.
+    console.warn('Cross-app hand-off token unavailable, opening without one', error)
+    return role ? `${href}${sep}${ROLE_HASH_KEY}=${role}` : href
   }
 
   return `${href}${sep}${HANDOFF_HASH_KEY}=${encodeURIComponent(data.token_hash)}${roleParam}`

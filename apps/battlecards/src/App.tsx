@@ -28,8 +28,8 @@
  * corresponding <Route> inside the <Routes> block.
  */
 
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useSearchParams } from 'react-router-dom';
-import { adminRoutes, useAuthDestination, useGameArtCatalogue } from '@battleplans/ui';
+import { BrowserRouter, Routes, Route, Outlet, useSearchParams } from 'react-router-dom';
+import { adminRoutes, RootRoute, useGameArtCatalogue } from '@battleplans/ui';
 import ComponentGallery from './pages/ComponentGallery';
 import CardBuilderBloodBowl from './pages/CardBuilderBloodBowl';
 import CardBuilderHaloFlashpoint from './pages/CardBuilderHaloFlashpoint';
@@ -49,27 +49,6 @@ import ManageGames from './pages/ManageGames';
 import ManageGameTracking from './pages/ManageGameTracking';
 import ManagePacks from './pages/ManagePacks';
 import { AdminRoute, ProfilePage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, LocationNewsPage } from '@battleplans/ui';
-
-// ── Root redirect ─────────────────────────────────────────────────────────
-// Checks auth state and sends the user to /login or /app accordingly.
-
-/**
- * Signed in goes to the app, signed out to the login. Decided by
- * useAuthDestination rather than one getSession() call, because getSession()
- * answers null for a stored session it cannot refresh — and that null used to
- * send signed-in people to the login form whenever the server was unreachable.
- */
-function RootRedirect() {
-  const target = useAuthDestination();
-  if (!target) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-950">
-        <p className="font-body text-sm text-gray-400">Loading…</p>
-      </div>
-    );
-  }
-  return <Navigate to={target} replace />;
-}
 
 // ── OAuth callback ──────────────────────────────────────────────────────────
 //
@@ -96,7 +75,7 @@ function App() {
         {/* ── Public routes ─────────────────────────────────────────────── */}
 
         {/* ── Root — redirect based on auth state ── */}
-        <Route path="/" element={<RootRedirect />} />
+        <Route path="/" element={<RootRoute />} />
 
         {/* ── Login ── */}
         <Route path="/login" element={<Login />} />

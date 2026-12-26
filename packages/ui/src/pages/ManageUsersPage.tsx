@@ -436,7 +436,7 @@ export default function ManageUsersPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
                 <p className="font-body text-xs text-neutral-500 uppercase tracking-wider">Testing</p>
                 <MultiSelectDropdown
                   label=""
-                  helperText="Apps this person can open ahead of launch, whatever their role."
+                  helperText="Apps this person can open ahead of launch, whatever their role. BattlePack is open to everyone; choosing it here lets them create events."
                   placeholder="No apps"
                   options={apps.map(a => a.name)}
                   selected={apps.filter(a => editTestApps.includes(a.slug)).map(a => a.name)}

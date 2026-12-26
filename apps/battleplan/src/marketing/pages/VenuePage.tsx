@@ -13,6 +13,7 @@ import {
   Testimonials, ClosingCTA, Calendar, Store, Chart, Server, Phone, Mail,
   Buildings, Bolt, type Pillar, type Tile, type FAQItem, type Testimonial,
 } from '@battleplans/marketing';
+import { useSignedIn } from '@battleplans/ui';
 import { BATTLEPLAN_BRAND } from '../brand';
 import { VenueLogos } from '../components/VenueLogos';
 import { VenueSignupForm } from '../components/VenueSignupForm';
@@ -112,9 +113,11 @@ const TESTIMONIALS: Testimonial[] = [
 ];
 
 export default function VenuePage() {
+  const signedIn = useSignedIn();
   return (
     <MarketingLayout
       brand={BATTLEPLAN_BRAND}
+      signedIn={signedIn}
       title="BattlePlan for venues — Your tables, booked."
       description="Players book your tables directly, you see the day on one screen, and you find out which games actually fill your floor. Completely free for stores and clubs."
     >

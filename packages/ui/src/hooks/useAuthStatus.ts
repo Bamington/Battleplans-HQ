@@ -137,7 +137,7 @@ export function useAuthStatus(): AuthStatus {
 /**
  * Where a visitor to a sign-in-or-not page should go, once that is known.
  *
- * For /login and the root redirect. Both used to ask getSession() once and
+ * For /login (the root is RootRoute's). Both used to ask getSession() once and
  * route on the answer, and getSession() gives null for a stored session it
  * cannot refresh — so an unreachable server sent signed-in people to the login
  * form, and the login form never checked whether they were already in.
@@ -151,4 +151,14 @@ export function useAuthDestination(signedIn: string = '/app', signedOut: string 
   if (status === 'signed-in')  return signedIn;
   if (status === 'signed-out') return signedOut;
   return null;
+}
+
+/**
+ * Signed in, as a plain yes or no, for a public page that only changes its
+ * wording. Counts a stored session that is still being checked or can't reach
+ * the server, so the page doesn't flash "Sign in" at somebody who is.
+ */
+export function useSignedIn(): boolean {
+  const status = useAuthStatus();
+  return status === 'signed-in' || (status !== 'signed-out' && hasStoredSession());
 }

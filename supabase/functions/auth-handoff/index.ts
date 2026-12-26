@@ -3,7 +3,7 @@
  * sibling Battleplans app.
  *
  * The apps live on separate apex domains (battleplan.app, battlecards.app,
- * battlebench.app), so they can't share localStorage or cookies. The platform
+ * battlebench.app, battlepack.app), so they can't share localStorage or cookies. The platform
  * switcher used to bridge that gap by copying the user's *actual* refresh token
  * into the destination URL. That has a nasty failure mode: Supabase rotates
  * refresh tokens (`enable_refresh_token_rotation`, 10s reuse window), so once
@@ -49,6 +49,7 @@ const ALLOWED_HOSTS = [
   'battleplan.app',
   'battlecards.app',
   'battlebench.app',
+  'battlepack.app',
 ];
 
 /** True for our own apps, any of their Vercel deployments, and localhost dev. */
@@ -72,7 +73,10 @@ function isAllowedOrigin(origin: string): boolean {
 function corsHeaders(origin: string | null): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': origin && isAllowedOrigin(origin) ? origin : 'null',
-    'Access-Control-Allow-Headers': 'authorization, content-type',
+    // supabase-js adds apikey and x-client-info to every functions.invoke(). Leave
+    // one out and the browser refuses the preflight, so the call never arrives
+    // and the switcher silently does without a hand-off.
+    'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info, x-supabase-api-version',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',
   };

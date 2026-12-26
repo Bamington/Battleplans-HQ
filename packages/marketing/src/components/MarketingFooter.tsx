@@ -11,11 +11,12 @@
  * is furniture, and it's most of what the first version of this was.
  */
 
-import { Link } from 'react-router-dom';
-import { useBrand } from '../brand';
+import { MarketingLink } from './MarketingLink';
+import { useBrand, useSignInSwap } from '../brand';
 
 export function MarketingFooter() {
   const brand = useBrand();
+  const swap = useSignInSwap();
 
   return (
     <footer className="mk-surface-well" style={{ borderTop: '1px solid var(--mk-border-strong)' }}>
@@ -42,7 +43,7 @@ export function MarketingFooter() {
                 {column.heading}
               </h3>
               <ul className="flex flex-col gap-1">
-                {column.links.map(link => (
+                {column.links.map(swap).map(link => (
                   <li key={link.label}>
                     {/* '#' links are placeholders for pages that don't exist
                         yet — rendered as plain text so nothing dead-ends. */}
@@ -54,13 +55,13 @@ export function MarketingFooter() {
                         {link.label}
                       </span>
                     ) : (
-                      <Link
+                      <MarketingLink
                         to={link.to}
                         className="inline-flex min-h-[36px] items-center text-[0.9375rem] transition-colors"
                         style={{ color: link.muted ? 'var(--mk-text-muted)' : 'var(--mk-text-secondary)' }}
                       >
                         {link.label}
-                      </Link>
+                      </MarketingLink>
                     )}
                   </li>
                 ))}

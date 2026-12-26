@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback, type ChangeEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { supabase, AppFooter, Button, Modal, Input, Select, SearchSelect, Checkbox, ArrowRight, UserRounded, Widget2, NewsColumn, PaginatedColumn, ScrollColumn, ColumnShell, ColumnHeader, HR, Shield, RichTextEditor, ListCheck, Gallery, Callout, CheckCircle as CheckCircleIcon, CloseCircle, FriendsColumn, ColumnTabBar, useBookingShares, Dropdown, DropdownItem, TrashBinMinimalistic, MenuDots, ProfileModalProvider, HandleLink, Badge, Trophy, COLUMN_ROW, inRegionOf, OpponentPicker, Pen2, openInApp, EventPreviewModal, useBattlePackApp } from '@battleplans/ui';
+import { supabase, AppFooter, Button, Modal, Input, Select, SearchSelect, Checkbox, ArrowRight, UserRounded, Widget2, NewsColumn, PaginatedColumn, ScrollColumn, ColumnShell, ColumnHeader, HR, Shield, RichTextEditor, ListCheck, Gallery, Callout, CheckCircle as CheckCircleIcon, CloseCircle, FriendsColumn, ColumnTabBar, useBookingShares, Dropdown, DropdownItem, TrashBinMinimalistic, MenuDots, ProfileModalProvider, HandleLink, Badge, Trophy, COLUMN_ROW, inRegionOf, OpponentPicker, Pen2, openInApp, EventPreviewModal, useBattlePackApp, useCanCreatePacks } from '@battleplans/ui';
 import type { IncomingBookingShare } from '@battleplans/ui';
 import { BattleItem } from '../components/BattleItem';
 import { BattleGridItem } from '../components/BattleGridItem';
@@ -1725,13 +1725,14 @@ function UpcomingEventsCard({ locationId, userId, kind }: { locationId: string; 
   // Don't go looking for a venue's events until we know it is meant to have any.
   const { events, loading } = useVenueEvents(enabled ? [locationId] : [], userId);
   const { battlepack, navigate, renderItem, modal } = useEventActions();
+  const canCreate = useCanCreatePacks();
 
   // null while the answer is still unknown, so a venue that does have the app
   // doesn't watch its column appear a moment after everything else.
   if (!enabled) return null;
 
   // Straight into BattlePack's creator with this venue already chosen. Offered
-  // to anyone who can open BattlePack; whether they may put an event HERE is
+  // to anyone who may create events; whether they may put one HERE is
   // the creator's question, and it only lists places they may.
   const newEvent = () => {
     if (battlepack) void openInApp(battlepack, navigate, `/app?new=1&location=${encodeURIComponent(locationId)}`);
@@ -1749,7 +1750,7 @@ function UpcomingEventsCard({ locationId, userId, kind }: { locationId: string; 
       empty="Nothing booked in yet. Events you publish in BattlePack show up here."
       getKey={e => e.id}
       renderItem={e => renderItem(e)}
-      footer={battlepack ? (
+      footer={battlepack && canCreate ? (
         <Button
           variant="outline"
           color="primary"

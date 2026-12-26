@@ -18,13 +18,16 @@
  *     have saved. That list comes from my_battlepacks(), because a reader
  *     who is merely going to an event cannot see its row. Somebody with no
  *     store or club only ever has this view, and sees no picker.
+ *
+ * Everybody can open this page; only the people who run events can create one
+ * (useCanCreatePacks). A player gets the list without the New Battlepack button.
  */
 
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AppFooter, Button, ButtonPair, Dropdown, DropdownItem, Input, Modal, NewsColumn, ScrollColumn,
-  Select, StoreSelector, useViewingLocation,
+  Select, StoreSelector, useCanCreatePacks, useViewingLocation,
   supabase, AddCircle, Bookmark, GAME_ICONS, Magnifer, MenuDots, Pen2, Shield, TrashBinMinimalistic,
   COLUMN_ROW, ColumnTabBar, EventPreviewModal,
 } from '@battleplans/ui';
@@ -77,6 +80,7 @@ export default function HomePage() {
   const [filter,  setFilter]  = useState<Filter>('upcoming');
   const [search,  setSearch]  = useState('');
   const [creating, setCreating] = useState(false);
+  const canCreate = useCanCreatePacks();
   // The pack the kebab's Delete is asking about, or null. Holding the row
   // rather than the id is what lets the dialog name the event it is about to
   // destroy — "Delete this pack?" is exactly the prompt people click through.
@@ -126,13 +130,13 @@ export default function HomePage() {
    */
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
-    if (searchParams.get('new') === null || userId === null || storesLoading) return;
+    if (searchParams.get('new') === null || userId === null || storesLoading || canCreate === null) return;
     const at = searchParams.get('location');
     if (at && myStores.some(s => s.id === at)) selectStore(at);
-    setCreating(true);
+    if (canCreate) setCreating(true);
     setSearchParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, userId, storesLoading]);
+  }, [searchParams, userId, storesLoading, canCreate]);
 
   // One list per view. Re-read when the view changes rather than holding both:
   // the personal list is a different question with a different answer shape,
@@ -234,8 +238,10 @@ export default function HomePage() {
   const emptyCopy = error ?? (
     packs.length === 0
       ? viewingStore
-        ? 'No packs at this store yet. Start one with the button below.'
-        : 'Nothing here yet. Save an event, sign up to one, or start your own with the button below.'
+        ? `No packs at this store yet.${canCreate ? ' Start one with the button below.' : ''}`
+        : canCreate
+          ? 'Nothing here yet. Save an event, sign up to one, or start your own with the button below.'
+          : 'Nothing here yet. Events you sign up to or save will show up here.'
       : 'Nothing matches that filter.'
   );
 
@@ -281,7 +287,9 @@ export default function HomePage() {
             tabLabel="Packs"
             description={viewingStore
               ? "Events you've created, and their BattlePacks."
-              : "Events you're running, helping run, going to, or have saved."}
+              : canCreate
+                ? "Events you're running, helping run, going to, or have saved."
+                : "Events you're going to, helping run, or have saved."}
             loading={loading || storesLoading}
             items={visible}
             getKey={p => p.id}
@@ -360,7 +368,7 @@ export default function HomePage() {
                 />
               );
             }}
-            footer={
+            footer={canCreate && (
               <Button
                 variant="outline"
                 leftIcon={<AddCircle className="w-4 h-4" />}
@@ -369,7 +377,7 @@ export default function HomePage() {
               >
                 New Battlepack
               </Button>
-            }
+            )}
           />
 
           {/* What has changed in the app, the same column the other three apps

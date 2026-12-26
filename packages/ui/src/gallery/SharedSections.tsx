@@ -14,7 +14,7 @@
  * session wherever that is possible.
  *
  * DELIBERATELY NOT DEMOED HERE — everything else in components/ is:
- *   • AdminRoute, AppAccessRoute, ProtectedRoute — route guards. They render
+ *   • AdminRoute, AppAccessRoute, ProtectedRoute, RootRoute — route guards. They render
  *     their children or redirect; there is no visual to review.
  *   • AuthCallback, ResetPassword — whole-page auth screens that own a route
  *     each, closer to a page than a component. Review them at /auth/*.

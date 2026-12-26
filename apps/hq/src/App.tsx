@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import {
-  useAuthDestination,
+  RootRoute,
   AuthCallback,
   ResetPassword,
   ProfilePage,
@@ -45,24 +45,6 @@ const APP_ROUTES: Record<AppSlug, (() => React.ReactElement) | null> = {
 const DEFAULT_APP: AppSlug = 'battleplan';
 
 /**
- * Signed in goes to the app, signed out to the login. Decided by
- * useAuthDestination rather than one getSession() call, because getSession()
- * answers null for a stored session it cannot refresh — and that null used to
- * send signed-in people to the login form whenever the server was unreachable.
- */
-function RootRedirect() {
-  const target = useAuthDestination();
-  if (!target) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-950">
-        <p className="font-body text-sm text-gray-400">Loading…</p>
-      </div>
-    );
-  }
-  return <Navigate to={target} replace />;
-}
-
-/**
  * Keeps the mounted app and the URL honest about each other.
  *
  * Landing on a public route (a deep link back from an auth redirect, say) can
@@ -91,7 +73,7 @@ function Shell() {
     <div data-app={slug} className="contents">
       <Routes key={slug}>
         {/* ── Public — one copy, shared by every app ── */}
-        <Route path="/" element={<RootRedirect />} />
+        <Route path="/" element={<RootRoute />} />
         <Route path="/login" element={<Login />} />
         <Route path="/auth/callback" element={<AuthCallback className="bg-neutral-950" />} />
         <Route path="/auth/reset-password" element={<ResetPassword className="bg-neutral-950" />} />

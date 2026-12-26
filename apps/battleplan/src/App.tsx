@@ -1,5 +1,5 @@
 import { Navigate, BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
-import { adminRoutes, useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
+import { adminRoutes, useGameArtCatalogue, ProtectedRoute, RootRoute, AppAccessRoute, WelcomeModal, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
 import { GAME_ICONS } from './components/gameIcons';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
@@ -54,13 +54,10 @@ export default function App() {
         {/*
           ── Public routes ──
 
-          The root used to bounce straight to /app or /login. It now serves the
-          marketing page to everyone, signed in or not — the app itself lives at
-          /app, and a signed-in user landing on battleplan.app should be able to
-          read the page they'd send to a friend rather than being redirected past
-          it. Reverting to the old behaviour means restoring RootRedirect here.
+          The root is the marketing page for anyone signed out, and goes
+          straight to /app for anyone signed in. See RootRoute.
         */}
-        <Route path="/" element={<LandingPage />} />
+        <Route path="/" element={<RootRoute landing={<LandingPage />} />} />
         <Route path="/venue" element={<VenuePage />} />
         <Route path="/login" element={<Login />} />
         <Route path="/auth/callback" element={<AuthCallback className="bg-neutral-950" />} />

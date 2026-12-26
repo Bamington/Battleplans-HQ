@@ -1,5 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { adminRoutes, useAuthDestination, useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
+import { BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
+import { adminRoutes, RootRoute, useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
 import { GAME_ICONS } from './components/gameIcons';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
@@ -39,24 +39,6 @@ export function appRoutes() {
   );
 }
 
-/**
- * Signed in goes to the app, signed out to the login. Decided by
- * useAuthDestination rather than one getSession() call, because getSession()
- * answers null for a stored session it cannot refresh — and that null used to
- * send signed-in people to the login form whenever the server was unreachable.
- */
-function RootRedirect() {
-  const target = useAuthDestination();
-  if (!target) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-950">
-        <p className="font-body text-sm text-gray-400">Loading…</p>
-      </div>
-    );
-  }
-  return <Navigate to={target} replace />;
-}
-
 export default function App() {
   // Uploaded artwork for reviewed games, into the same maps the bundle fills.
   useGameArtCatalogue();
@@ -64,7 +46,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         {/* ── Public routes ── */}
-        <Route path="/" element={<RootRedirect />} />
+        <Route path="/" element={<RootRoute />} />
         <Route path="/login" element={<Login />} />
         <Route path="/auth/callback" element={<AuthCallback />} />
         <Route path="/auth/reset-password" element={<ResetPassword className="bg-gray-950" />} />

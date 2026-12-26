@@ -9,7 +9,7 @@
  */
 
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { MarketingLink } from './MarketingLink';
 import { ArrowRight } from '../icons';
 
 type Variant = 'primary' | 'ghost';
@@ -32,7 +32,7 @@ export function CTAButton({ to, variant = 'primary', className = '', children }:
   if (isExternal(to)) {
     return <a href={to} className={classes}>{children}</a>;
   }
-  return <Link to={to} className={classes}>{children}</Link>;
+  return <MarketingLink to={to} className={classes}>{children}</MarketingLink>;
 }
 
 /** The quiet secondary action — accent text with a trailing arrow. */
@@ -47,5 +47,5 @@ export function ArrowLink({ to, className = '', children }: Omit<Props, 'variant
   if (isExternal(to)) {
     return <a href={to} className={`mk-link ${className}`}>{content}</a>;
   }
-  return <Link to={to} className={`mk-link ${className}`}>{content}</Link>;
+  return <MarketingLink to={to} className={`mk-link ${className}`}>{content}</MarketingLink>;
 }

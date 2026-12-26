@@ -11,13 +11,14 @@
  */
 
 export { MarketingLayout } from './MarketingLayout';
-export { BrandProvider, useBrand } from './brand';
+export { BrandProvider, useBrand, useOpenAppLink, useSignInSwap } from './brand';
 export type { MarketingBrand, BrandLink } from './brand';
 
 export { Section, Reveal, SectionHeading } from './components/Section';
 export type { SectionTone } from './components/Section';
 export { Hero } from './components/Hero';
 export { CTAButton, ArrowLink } from './components/Button';
+export { MarketingLink } from './components/MarketingLink';
 export { PillarGrid } from './components/PillarGrid';
 export type { Pillar } from './components/PillarGrid';
 export { FeatureDeepDive } from './components/FeatureDeepDive';

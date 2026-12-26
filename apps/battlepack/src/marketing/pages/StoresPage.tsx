@@ -30,6 +30,7 @@ import {
   Buildings, Mail, Document, Trophy,
   type Pillar, type Tile, type FAQItem,
 } from '@battleplans/marketing';
+import { useSignedIn } from '@battleplans/ui';
 import { BATTLEPACK_BRAND } from '../brand';
 import { StoreSignupForm } from '../components/StoreSignupForm';
 import { VenueDemo } from '../components/demos/VenueDemo';
@@ -100,9 +101,11 @@ const FAQS: FAQItem[] = [
 ];
 
 export default function StoresPage() {
+  const signedIn = useSignedIn();
   return (
     <MarketingLayout
       brand={BATTLEPACK_BRAND}
+      signedIn={signedIn}
       title="BattlePack for stores & clubs — Every event you run, in one place."
       description="Give every tournament, league and club night its own page, run them from one screen, and give your shop an address people can land on."
     >
