@@ -350,7 +350,10 @@ const Navbar = ({ fixed = true, className = '', children, venue, onVenueSaved, a
   const initials = getInitials(displayName, email);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    // 'local' ends this session only. The default is 'global', which ends every
+    // session the user has: signing out on a shared computer also signed them
+    // out of their phone, and out of every other Battleplans app.
+    await supabase.auth.signOut({ scope: 'local' });
     navigate('/login');
   };
 
