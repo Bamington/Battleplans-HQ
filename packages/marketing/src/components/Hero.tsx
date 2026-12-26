@@ -11,6 +11,7 @@ import React from 'react';
 import { CTAButton, ArrowLink } from './Button';
 import { ScreenshotFrame, type MockVariant } from './ScreenshotFrame';
 import { Reveal } from './Section';
+import { useSignInSwap } from '../brand';
 
 interface HeroProps {
   title: React.ReactNode;
@@ -54,8 +55,8 @@ interface HeroProps {
 export function Hero({
   title,
   lead,
-  primaryCta,
-  secondaryCta,
+  primaryCta: primary,
+  secondaryCta: secondary,
   longTitle = false,
   note,
   proof,
@@ -67,6 +68,9 @@ export function Hero({
   aspect = 'aspect-[16/10]',
   demo,
 }: HeroProps) {
+  const swap = useSignInSwap();
+  const primaryCta = primary && swap(primary);
+  const secondaryCta = swap(secondary);
   return (
     <section className="mk-surface-base mk-glow relative overflow-hidden pt-[124px] pb-20 md:pt-[152px] md:pb-28 lg:pb-32">
       <div className="relative z-[1] mx-auto w-full max-w-[1200px] px-6 md:px-8 lg:px-12">

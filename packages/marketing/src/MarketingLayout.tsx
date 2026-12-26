@@ -19,12 +19,19 @@ import './marketing.css';
 
 export function MarketingLayout({
   brand,
+  signedIn,
   title,
   description,
   children,
 }: {
   /** Which app's site this is. See brand.tsx. */
   brand: MarketingBrand;
+  /**
+   * Swaps the sign-in and sign-up buttons for "Open <app>". Passed in, because
+   * this package knows nothing about sessions: `useSignedIn()` from
+   * @battleplans/ui. Required, so a new page can't forget it.
+   */
+  signedIn: boolean;
   title: string;
   description: string;
   children: React.ReactNode;
@@ -89,7 +96,7 @@ export function MarketingLayout({
   }, [brand.key]);
 
   return (
-    <BrandProvider brand={brand}>
+    <BrandProvider brand={brand} signedIn={signedIn}>
       <div ref={scope} className="mk min-h-screen" data-mk-brand={brand.key}>
         <a href="#content" className="mk-skip">Skip to content</a>
         <MarketingNav />

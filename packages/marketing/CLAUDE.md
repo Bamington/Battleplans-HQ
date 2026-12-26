@@ -18,8 +18,9 @@ both worse.
 So, for this package and for every `src/marketing/` directory that consumes it:
 
 - **Do not import from `@battleplans/ui`.** No components, no icons, no tokens.
-  The one carve-out is the Supabase client in an app's own signup form — see
-  "The signup forms" below.
+  Two carve-outs, both in an app's own `src/marketing/`: the Supabase client in
+  a signup form (see "The signup forms" below), and `useSignedIn()` in a page
+  (see "Signed-in visitors").
 - **Do not add anything here to any app's component gallery.** These aren't app
   components and don't belong in it.
 - **Do create new components freely** within this package. That's the point.
@@ -58,6 +59,24 @@ written against — and a public page those users never see is not a release to
 them. So a change confined to this package or to an app's `src/marketing/`
 bumps nothing and needs no update note; it rides out with whatever version the
 next app change sets. The rule is in the root `CLAUDE.md`.
+
+## Signed-in visitors
+
+"/" is `<RootRoute landing={<LandingPage />} />` (`packages/ui`) in every app:
+signed in goes straight to `/app`, signed out sees the landing page, and an app
+with no landing page passes none and sends them to `/login`. A new marketing
+site means passing `landing`, nothing else.
+
+A signed-in visitor can still reach these pages, by a link to the second page or
+by clicking between the two. So:
+
+- **Every page passes `signedIn={useSignedIn()}` to `MarketingLayout`.** It is
+  required. The nav's two buttons become one "Open <app>", and any other link to
+  `/login` (hero, closing panel, footer) becomes the same.
+- **Link within the site with `MarketingLink`, `CTAButton` or `ArrowLink`**,
+  never a bare router `Link`. They mark where the click came from, which is what
+  lets a signed-in reader open "/" from another page instead of being sent to
+  the app.
 
 ## Tokens
 

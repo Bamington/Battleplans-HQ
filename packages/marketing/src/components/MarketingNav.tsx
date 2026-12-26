@@ -10,12 +10,18 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { CTAButton } from './Button';
-import { useBrand } from '../brand';
+import { MarketingLink } from './MarketingLink';
+import { useBrand, useOpenAppLink } from '../brand';
 
 export function MarketingNav() {
   const brand = useBrand();
+  /* Signed in, one button replaces both the ask and the sign-in link. The short
+     label is for the same narrow phones as the brand's own. */
+  const open = useOpenAppLink();
+  const cta = open ? { ...open, short: 'Open app' } : brand.cta;
+  const signIn = open ? undefined : brand.signIn;
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
@@ -42,7 +48,7 @@ export function MarketingNav() {
 
   /* The mobile menu carries the middle links plus sign-in, which is the one
      nav item with no room of its own below sm. */
-  const menuLinks = brand.signIn ? [...brand.links, brand.signIn] : brand.links;
+  const menuLinks = signIn ? [...brand.links, signIn] : brand.links;
 
   return (
     <header
@@ -53,36 +59,36 @@ export function MarketingNav() {
       data-solid={solid}
     >
       <nav className="mx-auto flex h-[72px] w-full max-w-[1200px] items-center justify-between px-6 md:px-8 lg:px-12">
-        <Link
+        <MarketingLink
           to="/"
           className="flex items-center py-3 text-[1.375rem] tracking-[-0.01em]"
           style={{ fontFamily: 'var(--mk-font-display)', color: 'var(--mk-text-primary)' }}
         >
           {brand.wordmark}
-        </Link>
+        </MarketingLink>
 
         <div className="hidden items-center gap-8 md:flex">
           {brand.links.map(link => (
-            <Link
+            <MarketingLink
               key={link.to}
               to={link.to}
               className="flex items-center py-3 text-[0.9375rem] transition-colors"
               style={{ color: pathname === link.to ? 'var(--mk-accent-400)' : 'var(--mk-text-secondary)' }}
             >
               {link.label}
-            </Link>
+            </MarketingLink>
           ))}
         </div>
 
         <div className="flex items-center gap-3">
-          {brand.signIn && (
-            <Link
-              to={brand.signIn.to}
+          {signIn && (
+            <MarketingLink
+              to={signIn.to}
               className="hidden items-center py-3 text-[0.9375rem] transition-colors sm:flex"
               style={{ color: 'var(--mk-text-secondary)' }}
             >
-              {brand.signIn.label}
-            </Link>
+              {signIn.label}
+            </MarketingLink>
           )}
           {/*
             Two labels, one button. "Create free account" is 188px wide, which
@@ -92,9 +98,9 @@ export function MarketingNav() {
             button below sm would have been the other fix, and it's the wrong
             one: this is the page's whole conversion.
           */}
-          <CTAButton to={brand.cta.to} className="!px-5 !py-3">
-            <span className="sm:hidden">{brand.cta.short}</span>
-            <span className="hidden sm:inline">{brand.cta.label}</span>
+          <CTAButton to={cta.to} className="!px-5 !py-3">
+            <span className="sm:hidden">{cta.short}</span>
+            <span className="hidden sm:inline">{cta.label}</span>
           </CTAButton>
 
           {/*
@@ -130,14 +136,14 @@ export function MarketingNav() {
         >
           <div className="mx-auto flex w-full max-w-[1200px] flex-col px-6 py-2">
             {menuLinks.map(link => (
-              <Link
+              <MarketingLink
                 key={link.to + link.label}
                 to={link.to}
                 className="flex min-h-[48px] items-center text-[1.0625rem]"
                 style={{ color: pathname === link.to ? 'var(--mk-accent-400)' : 'var(--mk-text-secondary)' }}
               >
                 {link.label}
-              </Link>
+              </MarketingLink>
             ))}
           </div>
         </div>

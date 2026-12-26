@@ -51,15 +51,22 @@ export interface MarketingBrand {
 }
 
 const BrandContext = createContext<MarketingBrand | null>(null);
+const SignedInContext = createContext(false);
 
 export function BrandProvider({
   brand,
+  signedIn,
   children,
 }: {
   brand: MarketingBrand;
+  signedIn: boolean;
   children: React.ReactNode;
 }) {
-  return <BrandContext.Provider value={brand}>{children}</BrandContext.Provider>;
+  return (
+    <BrandContext.Provider value={brand}>
+      <SignedInContext.Provider value={signedIn}>{children}</SignedInContext.Provider>
+    </BrandContext.Provider>
+  );
 }
 
 /**
@@ -75,4 +82,20 @@ export function useBrand(): MarketingBrand {
     throw new Error('Marketing components must be rendered inside <MarketingLayout>.');
   }
   return brand;
+}
+
+/** The link into the app, or null for a visitor who isn't signed in. */
+export function useOpenAppLink(): BrandLink | null {
+  const brand = useBrand();
+  return useContext(SignedInContext) ? { to: '/app', label: `Open ${brand.wordmark}` } : null;
+}
+
+/**
+ * Swaps any link to /login for "Open <app>" when the visitor is signed in, so
+ * no button on the page asks for something they have already done. Every other
+ * link comes back untouched.
+ */
+export function useSignInSwap(): <T extends BrandLink>(link: T) => T {
+  const open = useOpenAppLink();
+  return link => (open && link.to === '/login' ? { ...link, ...open } : link);
 }

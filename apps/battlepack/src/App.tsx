@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Outlet, useParams, useSearchParams } from 'react-router-dom';
-import { adminRoutes, useGameArtCatalogue, ProfilePage, LocationNewsPage, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
+import { adminRoutes, useGameArtCatalogue, ProfilePage, LocationNewsPage, ProtectedRoute, RootRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
 import { BattlePackLogo } from './components/AppNavbar.tsx';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
@@ -76,12 +76,6 @@ export function appRoutes() {
   );
 }
 
-/**
- * Signed in goes to the app, signed out to the login. Decided by
- * useAuthDestination rather than one getSession() call, because getSession()
- * answers null for a stored session it cannot refresh — and that null used to
- * send signed-in people to the login form whenever the server was unreachable.
- */
 export default function App() {
   // Uploaded artwork for reviewed games, into the same maps the bundle fills.
   useGameArtCatalogue();
@@ -91,11 +85,8 @@ export default function App() {
         {/*
           ── Public routes ──
 
-          The root used to bounce straight to /app or /login. It now serves the
-          marketing page to everyone, signed in or not — the app itself lives at
-          /app, and a signed-in organiser landing on battlepack.app should be
-          able to read the page they'd send to their shop rather than being
-          redirected past it. Reverting means restoring RootRedirect here.
+          The root is the marketing page for anyone signed out, and goes
+          straight to /app for anyone signed in. See RootRoute.
 
           /stores is the second marketing page, and adding it PERMANENTLY
           RESERVED the word "stores" against pack slugs. Three other places had
@@ -103,7 +94,7 @@ export default function App() {
           the rewrite in vercel.json that must not send this path to the
           social-preview function, and CLAUDE.md where the rule is written down.
         */}
-        <Route path="/" element={<LandingPage />} />
+        <Route path="/" element={<RootRoute landing={<LandingPage />} />} />
         <Route path="/stores" element={<StoresPage />} />
         <Route path="/login" element={<Login />} />
         <Route path="/auth/callback" element={<AuthCallbackRoute />} />

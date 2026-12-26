@@ -7,13 +7,14 @@
 
 import { CTAButton, ArrowLink } from './Button';
 import { Reveal } from './Section';
+import { useSignInSwap } from '../brand';
 
 export function ClosingCTA({
   id,
   title,
   body,
-  primaryCta,
-  secondaryCta,
+  primaryCta: primary,
+  secondaryCta: secondary,
   children,
 }: {
   /**
@@ -29,6 +30,9 @@ export function ClosingCTA({
   secondaryCta?: { to: string; label: string };
   children?: React.ReactNode;
 }) {
+  const swap = useSignInSwap();
+  const primaryCta = primary && swap(primary);
+  const secondaryCta = secondary && swap(secondary);
   return (
     <section id={id} className="mk-surface-base relative overflow-hidden">
       {/*

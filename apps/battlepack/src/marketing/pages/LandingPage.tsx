@@ -36,6 +36,7 @@ import {
   Document, Users, Layers, Trophy, Clock, Repeat, Bell, Grid, Shield, Bolt,
   type Pillar, type Tile,
 } from '@battleplans/marketing';
+import { useSignedIn } from '@battleplans/ui';
 import { BATTLEPACK_BRAND } from '../brand';
 import { EditorDemo } from '../components/demos/EditorDemo';
 import { PackDemo } from '../components/demos/PackDemo';
@@ -79,9 +80,11 @@ const TILES: Tile[] = [
 ];
 
 export default function LandingPage() {
+  const signedIn = useSignedIn();
   return (
     <MarketingLayout
       brand={BATTLEPACK_BRAND}
+      signedIn={signedIn}
       title="BattlePack — Write the event. Take the sign-ups. Pair every round."
       description="Run your tournament, league or club night from one page: the pack players read, the sign-ups, the waitlist, the pairings and the scores."
     >
