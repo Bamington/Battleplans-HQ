@@ -28,6 +28,7 @@
 
 import React, { useState } from 'react';
 import { GallerySection, GalleryNote, type GalleryNavItem, type GalleryPage } from './GalleryShell';
+import WrappedSections from './WrappedSections';
 import { RAW_PALETTE, SEMANTIC_PALETTE, type ColorFamily } from './colors';
 import { setImpersonatedRole } from '../lib/impersonation';
 import { inRegionOf, regionFor, validatePostcode } from '../lib/regions';
@@ -1735,6 +1736,14 @@ export const SHARED_GALLERY_PAGES: GalleryPage[] = [
       { href: '#nav-location-profile',     label: 'Location Profile',     icon: <UsersGroupRounded className="w-5 h-5" /> },
       { href: '#nav-location-news',        label: 'Location News & Pages',        icon: <Notebook className="w-5 h-5" /> },
       { href: '#nav-location-profile-editor', label: 'Edit Location Profile', icon: <Notebook className="w-5 h-5" /> },
+    ],
+  },
+  {
+    slug: 'wrapped',
+    label: 'Wrapped',
+    nav: [
+      { href: '#nav-wrapped-slide',          label: 'Wrapped Slide',        icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-wrapped-finished-minis', label: 'Finished Minis Slide', icon: <Gallery className="w-5 h-5" /> },
     ],
   },
 ];
@@ -4739,6 +4748,8 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
           else. Every form inside it is written by the page.
         </GalleryNote>
       </GallerySection>
+
+      <WrappedSections />
 
     </>
   );
