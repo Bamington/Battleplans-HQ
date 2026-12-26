@@ -55,11 +55,13 @@ const WrappedSlide = ({ year, colors, label, children, ref }: WrappedSlideProps)
           '--u': `min(100cqw / ${SLIDE_WIDTH}, 100cqh / ${SLIDE_HEIGHT})`,
           fontSize: u(16),
           lineHeight: 1.35,
+          textWrap: 'balance',
         } as CSSProperties}
       >
         <div className="flex-1 min-h-0 flex flex-col">{children}</div>
         <div
-          className="shrink-0 flex justify-between font-medium"
+          // relative: stays above a slide's full-height background shapes.
+          className="relative shrink-0 flex justify-between font-medium"
           style={{ color: colors.footer, fontSize: u(12), padding: `${u(16)} ${u(28)} ${u(22)}` }}
         >
           <span>{WRAPPED_NAME} {year}</span>

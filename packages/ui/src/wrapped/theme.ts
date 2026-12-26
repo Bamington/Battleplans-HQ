@@ -23,8 +23,17 @@ export const MAX_RATIO = 2 / 3;
 /** A length in slide units: u(28) is 28px on a 360 × 640 slide. */
 export const u = (n: number) => `calc(var(--u) * ${n})`;
 
+/** The gap between a slide's words and its left and right edges. */
+export const EDGE = 28;
+/** What that leaves for them. */
+export const CONTENT_WIDTH = SLIDE_WIDTH - EDGE * 2;
+
 /** What users see this called. The code says "wrapped" either way. */
 export const WRAPPED_NAME = 'Battleplan Wrapped';
+
+/** Winning is always green and losing always red. Nothing else is either. */
+export const WIN = '#4ade80';
+export const LOSS = '#f87171';
 
 export interface SlideColors {
   background: string;
@@ -35,9 +44,20 @@ export interface SlideColors {
   footer: string;
 }
 
-export const BENCH_COLORS: SlideColors = {
-  background: '#431407',
-  text: '#ffffff',
-  accent: '#fcd34d',
-  footer: '#fde68a',
-};
+/** BattlePlan: violet, dark to light. */
+export const PLAN = {
+  deep:  { background: '#2e1065', text: '#ffffff', accent: '#c4b5fd', footer: '#ddd6fe' },
+  dark:  { background: '#4c1d95', text: '#ffffff', accent: '#a78bfa', footer: '#ddd6fe' },
+  light: { background: '#ddd6fe', text: '#2e1065', accent: '#5b21b6', footer: '#2e1065' },
+} satisfies Record<string, SlideColors>;
+
+/** BattleBench: amber, dark to light. */
+export const BENCH = {
+  deep:   { background: '#431407', text: '#ffffff', accent: '#fcd34d', footer: '#fde68a' },
+  brown:  { background: '#78350f', text: '#ffffff', accent: '#fde68a', footer: '#fde68a' },
+  amber:  { background: '#f59e0b', text: '#431407', accent: '#431407', footer: '#431407' },
+  yellow: { background: '#fbbf24', text: '#431407', accent: '#431407', footer: '#431407' },
+} satisfies Record<string, SlideColors>;
+
+/** The opening and ending, which belong to no one app. */
+export const NEUTRAL: SlideColors = { background: '#111113', text: '#ffffff', accent: '#ffffff', footer: '#d4d4d8' };

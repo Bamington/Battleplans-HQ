@@ -342,6 +342,13 @@ export type { ProfileSectionsData, ProfileStats, ProfileBattleRecord, ProfileRec
 export { BattleItem, BattleCardBody, formatBattleDate, RESULT_LABEL, RESULT_COLOR } from './battles/BattleItem'
 export type { BattleCardFields, BattleResult } from './battles/BattleItem'
 export { BattleGridItem } from './battles/BattleGridItem'
+// `gameGroups` is already BattleBench's (collectionStats), so battles' has its own name.
+export {
+  MIN_RANKED_BATTLES, toRecord, groupStats, gameGroups as battleGameGroups, locationGroups, opponentGroups,
+  rankBest, rankWorst, rankMostPlayed, bestOf, worstOf, gamesByPlayed, winStreak, filterByRange, battleYears,
+} from './battles/battleStats'
+export type { StatBattle, WinRecord, GroupStat, TimeRange } from './battles/battleStats'
+export { wrappedRoutes } from './wrapped/wrappedRoutes'
 export type { ProfilePageProps } from './components/ProfilePage'
 export { ProfileModalProvider, useProfileLauncher, HandleLink } from './components/ProfileModalProvider'
 export type { ProfileModalProviderProps, ProfileTarget, HandleLinkProps } from './components/ProfileModalProvider'

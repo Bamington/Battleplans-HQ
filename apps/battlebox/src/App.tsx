@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
-import { adminRoutes, RootRoute, useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
+import { adminRoutes, wrappedRoutes, RootRoute, useGameArtCatalogue, ProtectedRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
 import { GAME_ICONS } from './components/gameIcons';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
@@ -30,6 +30,8 @@ export function appRoutes() {
     }>
       <Route path="/app" element={<HomePage />} />
       <Route path="/app/stats" element={<CollectionStatsPage />} />
+      {/* Year in review. Admins only until launch. */}
+      {wrappedRoutes()}
       {/* The hub and every shared tool. */}
       {adminRoutes(<span className="font-heading text-white text-base tracking-wide">BattleBench</span>)}
       <Route path="/app/admin/paint-packs" element={<ManagePaintPacks />} />

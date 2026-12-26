@@ -1,7 +1,8 @@
 # Battleplan Wrapped: build plan
 
-Status: **phase 1 built on branch `wrapped`; not yet tried on a phone.** Written
-2026-12-26, updated 2026-12-27.
+Status: **phases 1 and 2 built on branch `wrapped`; the new export not yet
+confirmed on a phone.** Written 2026-12-26, updated 2026-12-27. Open it at
+`/app/wrapped/2026` (admins), or with sample years at `/gallery/wrapped`.
 Design: https://claude.ai/artifact/BQFzTpfMUMVpzrhasTMQr7
 
 ## 1. What it is
@@ -135,6 +136,14 @@ Each phase can ship by itself.
 2. **BattlePlan and BattleBench, end to end.** `buildWrapped` and its tests,
    the player, both chapters, type, summary, sharing. Opened by address only,
    admins first. Checked against Chris's real year and a painting-only account.
+   **Built** (2026-12-27). Settled while building:
+   - Rivals come from one-on-one battles only: in a three-player game your loss
+     isn't necessarily that person's win.
+   - Comparisons use the last year with any data, up to three years back.
+   - The share sheet makes the image as it opens, so one tap shares it.
+   - Types: Veteran (both apps); Loyalist, Conqueror, Adventurer, Regular
+     (battles only); Specialist, Production Line, Artisan (painting only).
+   - Not built: sharing every slide at once. One image at a time for now.
 3. **Launch.** A home screen card in BattlePlan and BattleBench for anyone with
    enough data, shown until 28 February. Minor version bump for each, and ask
    Chris about an update note. Not a welcome flow: nobody needs it to carry on.

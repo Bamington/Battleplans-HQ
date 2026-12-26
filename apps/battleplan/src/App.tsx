@@ -1,5 +1,5 @@
 import { Navigate, BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
-import { adminRoutes, useGameArtCatalogue, ProtectedRoute, RootRoute, AppAccessRoute, WelcomeModal, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
+import { adminRoutes, wrappedRoutes, useGameArtCatalogue, ProtectedRoute, RootRoute, AppAccessRoute, WelcomeModal, AuthCallback, ResetPassword, ProfilePage, LocationNewsPage } from '@battleplans/ui';
 import { GAME_ICONS } from './components/gameIcons';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
@@ -37,6 +37,8 @@ export function appRoutes() {
       <Route path="/app/stats" element={<BattleStatsPage />} />
       <Route path="/app/store-stats" element={<StoreStatsPage />} />
       <Route path="/app/manage-store" element={<ManageStore />} />
+      {/* Year in review. Admins only until launch. */}
+      {wrappedRoutes()}
       {/* The hub and every shared tool. */}
       {adminRoutes(<span className="font-heading text-white text-base tracking-wide">BattlePlan</span>)}
       {/* Where Bookable Games used to live. */}
