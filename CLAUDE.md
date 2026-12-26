@@ -150,6 +150,11 @@ readiness for card building — and say nothing about whether a game is real.
 
 ## Who can open an app
 
+**Opening BattlePack is not creating in it.** Everybody can open it, to see the
+events they are going to; `can_create_battlepacks()` says who may create one, and
+a Testing or `location_apps` row for BattlePack now means that. See
+`apps/battlepack/CLAUDE.md`.
+
 `my_platform_apps()` is the one gate, and it has four ways in: a platform
 admin opens everything; a profile role (`user` / `beta_tester`) opens what
 `platform_app_roles` grants it; a **named tester** opens the app named in

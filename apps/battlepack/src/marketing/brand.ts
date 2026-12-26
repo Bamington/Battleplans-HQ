@@ -10,9 +10,9 @@
  * means this string, not the stylesheet.
  *
  * THE CTA GOES TO /login AND NOT TO A SIGNUP. BattlePack is not self-serve:
- * access is platform admins plus store admins at venues it has been switched on
- * for (see the app's CLAUDE.md). "Create free account" would be a promise the
- * app can't keep — an organiser who made one would land on the access gate. So
+ * anybody can sign in, but only a venue it has been switched on for can create
+ * events (see the app's CLAUDE.md). "Create free account" would be a promise the
+ * app can't keep — an organiser who made one could not start an event. So
  * the button signs existing organisers in, and the page's actual ask for
  * everyone else is the form at the bottom of /stores.
  */

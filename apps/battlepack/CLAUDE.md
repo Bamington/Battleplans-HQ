@@ -180,21 +180,23 @@ The slug is wired through the platform: `battlepack` in `AppSlug`
 `com.bamington.battlepack` in [supabase.ts](../../packages/ui/src/lib/supabase.ts),
 and the route subtree in HQ's `APP_ROUTES` ([App.tsx](../hq/src/App.tsx)).
 
-Access is platform admins, plus store admins **at venues BattlePack has been
-switched on for**. Two tables have to agree, and confusing them is the easy
-mistake:
+**Everybody can OPEN BattlePack; only the people who run events can CREATE in
+it** (20261227100000). A player signs in to see the events they are going to,
+waiting for or have saved. These are two questions, and "has the app" must never
+stand in for "may create" again:
 
-- `platform_app_roles` — `20260728000000_battlepack_store_admins.sql` added
-  `store_admin` as a PSEUDO-ROLE: a grant `my_platform_apps()` resolves against
-  `locations.admins` rather than `user_profiles.role`. This says store admins
-  MAY have the app.
-- `location_apps` — `20260814010000_location_apps.sql` says AT WHICH venues.
-  One row per (venue, app), written by platform admins only, from
-  `/app/admin/locations`.
+- **Open** is `my_platform_apps()`, granted to every profile role.
+- **Create** is `can_create_battlepacks()`: the INSERT policy and
+  `battlepack_add_game` ask it, and `useCanCreatePacks` (`packages/ui`) hides
+  the buttons, here and in BattlePlan's Upcoming Events column.
 
-Both must say yes, so the app rolls out a shop at a time. `20260814000000`
-briefly revoked the grant entirely; `20260814010000` restored it behind the
-per-venue gate, which is why the grant alone changes nothing.
+Who may create: platform admins, anyone named for BattlePack under Testing in
+Manage Users, and the admins and organisers of a venue or club **BattlePack has
+been switched on for**. That last one is a row in `location_apps`, one per
+(venue, app), written by platform admins only, from `/app/admin/locations`, so
+creating rolls out a shop at a time. The `store_admin` pseudo-role in
+`platform_app_roles` is what makes the app appear as a switch on that screen;
+it is not the thing that lets anybody create.
 
 The same `location_apps` row also decides whether that venue sees BattlePlan's
 Upcoming Events column — deliberately one switch, so a shop can never have the

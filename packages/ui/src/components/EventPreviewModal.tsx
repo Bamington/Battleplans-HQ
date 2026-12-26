@@ -74,9 +74,10 @@ export interface EventPreviewModalProps {
 
 /**
  * BattlePack as this user can reach it: the app entry, or null when they have
- * no grant for it. An Edit or New Event action is only offered with it,
- * because the editor and the creator are behind BattlePack's own access check
- * and a button into a refusal is worse than no button.
+ * no grant for it. An Edit action is only offered with it, because the editor
+ * is behind BattlePack's own access check and a button into a refusal is worse
+ * than no button. A New Event action asks useCanCreatePacks as well: everybody
+ * can open BattlePack, and not everybody can create.
  */
 export function useBattlePackApp() {
   const { apps } = usePlatformApps();

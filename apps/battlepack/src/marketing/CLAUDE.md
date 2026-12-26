@@ -44,10 +44,11 @@ link is the one mistake here that can't be undone.
 
 ## The CTA is not a signup, and must never become one
 
-BattlePack is **not self-serve**. Access is platform admins plus store admins at
-venues it has been switched on for — two tables that both have to say yes (see
+Running events on BattlePack is **not self-serve**. Anybody can sign in, but
+only platform admins, people named by one, and the admins and organisers of a
+venue it has been switched on for can create an event (see
 [the app's CLAUDE.md](../../CLAUDE.md)). A "create your free account" button
-would send an organiser straight into the access gate.
+would give an organiser an app with no way to create anything.
 
 So the nav button, both hero primaries and the closing CTA all point at
 `/stores#get-battlepack`, and the actual conversion is `StoreSignupForm`. If a
