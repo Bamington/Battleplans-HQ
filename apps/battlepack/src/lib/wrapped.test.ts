@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  buildWrapped, showsSomeoneElse,
+  buildWrapped, publicName, showsSomeoneElse,
   type WrappedBattle, type WrappedInput, type WrappedModel, type WrappedSlideData,
 } from '../../../../packages/ui/src/wrapped/buildWrapped';
 import { isReportSeason, reportYear } from '../../../../packages/ui/src/wrapped/reportYear';
@@ -26,8 +26,8 @@ describe('when a report is offered', () => {
 });
 
 const GAMES = { a: { id: 'a', name: 'Alpha', slug: 'alpha', supported: true }, b: { id: 'b', name: 'Beta', slug: 'beta', supported: true } };
-const sam = { id: 's', name: 'Sam', avatarUrl: 'sam.jpg' };
-const kim = { id: 'k', name: 'Kim', avatarUrl: null };
+const sam = { id: 's', name: 'Sam Sample', handle: 'sam', avatarUrl: 'sam.jpg' };
+const kim = { id: 'k', name: 'Kim Example', handle: null, avatarUrl: null };
 
 let id = 0;
 const battle = (date: string, over: Partial<WrappedBattle> = {}): WrappedBattle => ({
@@ -35,7 +35,7 @@ const battle = (date: string, over: Partial<WrappedBattle> = {}): WrappedBattle 
   game: GAMES.a, opponents: [], photos: [], ...over,
 });
 const model = (paintedDate: string | null, over: Partial<WrappedModel> = {}): WrappedModel => ({
-  count: 1, painted: !!paintedDate, paintedDate, purchaseDate: null, paintedByMe: true,
+  name: 'Mini', count: 1, painted: !!paintedDate, paintedDate, purchaseDate: null, paintedByMe: true,
   paintedForSomeoneElse: false, favourite: false, game: GAMES.a, photo: null, ...over,
 });
 const build = (over: Partial<WrappedInput>) =>
@@ -61,7 +61,7 @@ describe('which slides appear', () => {
     const models = times(3, i => model('2026-04-01', { game: i ? GAMES.a : GAMES.b, photo: `m${i}.jpg`, purchaseDate: '2026-01-01' }));
     expect(kinds({ battles: [...battles, battle('2025-01-01')], models: [...models, model('2024-01-01')] })).toEqual([
       'cover', 'battles', 'top-games', 'home-ground', 'rival', 'record', 'battle-photos', 'compared',
-      'painted', 'painted-by-game', 'finished-minis', 'pile', 'compared', 'type', 'summary',
+      'painted', 'painted-by-game', 'finished-minis', 'pile', 'bought-by-game', 'compared', 'type', 'summary',
     ]);
   });
 });
@@ -89,7 +89,7 @@ describe('battles', () => {
     const team = three({ opponents: [sam, kim] });
     expect(slide({ battles: team }, 'rival')).toBeUndefined();
     const got = slide({ battles: [...team, ...three({ opponents: [kim], result: 'lost' })] }, 'rival')!;
-    expect(got).toMatchObject({ name: 'Kim', won: 0, lost: 3, results: ['lost', 'lost', 'lost'] });
+    expect(got).toMatchObject({ name: 'Kim E.', won: 0, lost: 3, results: ['lost', 'lost', 'lost'] });
   });
   it('puts the rival’s results in date order', () => {
     const got = slide({ battles: [
@@ -149,7 +149,32 @@ describe('painting', () => {
       model('2026-01-01', { photo: 'old' }), model('2026-03-01', { photo: 'new' }), model('2026-03-01', { photo: 'new' }),
       model('2026-02-01', { photo: 'fave', favourite: true }),
     ];
-    expect(slide({ models }, 'finished-minis')!.photos).toEqual(['fave', 'new', 'old']);
+    expect(slide({ models }, 'finished-minis')!.photos).toEqual([{ url: 'fave', date: '2026-02-01' }, { url: 'new', date: '2026-03-01' }, { url: 'old', date: '2026-01-01' }]);
+  });
+  it('gives every mini its set’s photo, with the ones that have none last', () => {
+    const models = [
+      model('2026-01-01', { count: 2 }), model('2026-01-01', { count: 2, photo: 'a' }),
+      model('2026-01-01', { game: GAMES.b, photo: 'b' }), model('2026-01-01', { game: null, photo: 'c' }),
+    ];
+    const got = slide({ models }, 'painted-by-game')!;
+    expect(got.games.map(g => g.photos)).toEqual([['a', 'a', null, null], ['b']]);
+    expect(got.otherPhotos).toEqual(['c']);
+  });
+  it('picks the first and last finished, preferring one with a photo on a shared day', () => {
+    const models = [
+      model('2026-05-01', { name: 'Middle' }), model('2026-02-01', { name: 'Plain' }), model('2026-02-01', { name: 'First', photo: 'f' }),
+      model('2026-09-01', { name: 'Last' }), model('2025-01-01', { name: 'Last year' }),
+    ];
+    const got = slide({ models }, 'first-last')!;
+    expect([got.first.name, got.last.name]).toEqual(['First', 'Last']);
+    expect(slide({ models: times(3, () => model('2026-02-01')) }, 'first-last')).toBeUndefined();
+  });
+  it('lists what you bought for yourself by game, biggest first', () => {
+    const models = [
+      model('2026-01-01', { count: 3 }), model(null, { count: 2, purchaseDate: '2026-01-01' }), model(null, { count: 5, purchaseDate: '2026-01-01', game: GAMES.b }),
+      model(null, { count: 9, purchaseDate: '2026-01-01', paintedForSomeoneElse: true }), model(null, { purchaseDate: '2026-01-01', game: null }),
+    ];
+    expect(slide({ models }, 'bought-by-game')).toMatchObject({ total: 8, other: 1, games: [{ name: 'Beta', count: 5 }, { name: 'Alpha', count: 2 }] });
   });
   it('leaves the pile out of the comparison without purchase dates in both years', () => {
     const models = [model('2026-01-01', { count: 3, purchaseDate: '2026-01-01' }), model('2025-01-01')];
@@ -165,6 +190,19 @@ describe('the ending', () => {
     expect(type({ battles, models })).toBe('The Veteran');
     expect(type({ battles })).toBe('The Loyalist');
     expect(type({ models })).toBe('The Specialist');
+  });
+  it('never puts a full name on a slide', () => {
+    expect(publicName({ name: 'Sam Sample', handle: 'sam' })).toBe('@sam');
+    expect(publicName({ name: ' Kim  van example ', handle: null })).toBe('Kim E.');
+    expect(publicName({ name: 'Kim', handle: null })).toBe('Kim');
+  });
+  it('sums up the rival with their results', () => {
+    const got = slide({ battles: times(3, () => battle('2026-01-01', { opponents: [sam] })) }, 'summary')!;
+    expect(got.plan!.find(s => s.rival)).toMatchObject({ value: '@sam', wide: true, rival: { won: 3, lost: 0, drew: 0 } });
+  });
+  it('names the month most was painted in, and how many', () => {
+    const models = [model('2026-01-01', { count: 3 }), model('2026-10-01', { count: 57 })];
+    expect(slide({ models }, 'summary')!.bench![1]).toEqual({ value: 'October', label: 'most painted (57)' });
   });
   it('leaves out stats that only repeat the total', () => {
     expect(slide({ models: [model('2026-01-01', { count: 3 })] }, 'type')!.bands.map(b => b.label)).toEqual(['minis painted']);

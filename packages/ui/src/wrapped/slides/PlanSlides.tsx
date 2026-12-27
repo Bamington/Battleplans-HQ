@@ -140,7 +140,8 @@ export const HomeGroundSlide = ({ data, year, ref }: SlideProps<'home-ground'>) 
 );
 
 const Logo = ({ url }: { url: string }) => (
-  <img src={url} alt="" crossOrigin="anonymous" draggable={false} className="block shrink-0 object-contain" style={{ width: u(44), height: u(28) }} />
+  // As wide as the logo is, so a square one sits as close to the name as a long one.
+  <img src={url} alt="" crossOrigin="anonymous" draggable={false} className="block shrink-0 object-contain" style={{ width: 'auto', maxWidth: u(56), height: u(28) }} />
 );
 
 const SMALL = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];

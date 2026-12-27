@@ -24,6 +24,9 @@ const MAX_DRAWS = 4;
 /** Longest edge a photo is embedded at: the exported slide's own height. */
 const MAX_PHOTO = SLIDE_HEIGHT * EXPORT_SCALE;
 
+/** How long to wait for a slide that isn't finished, in milliseconds. */
+const MAX_WAIT = 15_000;
+
 const PHOTO_FAILED = 'One of the photos didn’t load. Check your connection and try again.';
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -99,6 +102,9 @@ function photosDrawn(canvas: HTMLCanvasElement, slide: HTMLElement): boolean {
  * friendlyError().
  */
 export async function renderSlideImage(slide: HTMLElement): Promise<Blob> {
+  // A slide still putting its photos together says so. Past the limit it goes
+  // out with plain dots, which is what it shows when they can't be loaded.
+  for (let waited = 0; waited < MAX_WAIT && slide.querySelector('[data-pending]'); waited += 100) await wait(100);
   const { copy, remove } = await layOutForExport(slide);
   try { return await drawSlide(copy); }
   finally { remove(); }
@@ -113,6 +119,8 @@ async function layOutForExport(slide: HTMLElement) {
   holder.setAttribute('aria-hidden', 'true');
   holder.style.cssText = 'position:fixed;top:0;left:-10000px;pointer-events:none';
   const copy = slide.cloneNode(true) as HTMLElement;
+  // Animations would start over in the copy, from off the edge of the slide.
+  copy.dataset.still = '';
   copy.style.width = `${SLIDE_WIDTH}px`;
   copy.style.height = `${SLIDE_HEIGHT}px`;
   holder.append(copy);

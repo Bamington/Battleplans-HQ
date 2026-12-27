@@ -11,9 +11,11 @@
  *   - "Painted" is minis YOU painted, including ones painted for somebody else.
  *     Minis a friend painted for you are out. Undated minis can't be placed in
  *     a year, so they are out too, and `undated` says how many.
- *   - The pile of shame is only minis you own, whoever painted them.
+ *   - The pile, and what you bought, is only minis you own, whoever painted them.
  *   - Rivals come from one-on-one battles. With several opponents, your loss
  *     isn't necessarily a win for any one of them.
+ *   - Slides get posted, so nobody else's full name is ever on one: it is their
+ *     username, or "Nathan H." for somebody without an account (publicName).
  */
 
 import {
@@ -26,12 +28,14 @@ import {
 export interface WrappedBattle extends StatBattle {
   /** The location's logo, when it has one the user may see. */
   locationLogo: string | null;
-  opponents: { id: string; name: string; avatarUrl: string | null }[];
+  /** `handle` is their username, when they have an account we know of. */
+  opponents: { id: string; name: string; handle: string | null; avatarUrl: string | null }[];
   /** Photo URLs, the primary one first. */
   photos: string[];
 }
 
 export interface WrappedModel {
+  name: string;
   /** Minis in this row. */
   count: number;
   painted: boolean;
@@ -60,6 +64,10 @@ export interface WrappedInput {
 // ── What comes out ────────────────────────────────────────────────────────────
 
 export interface Tally { name: string; count: number; slug?: string }
+/** One for each mini in the group, null where there is no photo of it. */
+export type MiniPhotos = (string | null)[];
+export interface DatedPhoto { url: string; date: string }
+export interface PaintedMini { name: string; date: string; photo: string | null; game: { name: string; slug: string } | null }
 export type Chapter = 'Opening' | 'BattlePlan' | 'BattleBench' | 'Summary';
 export type ChapterApp = 'BattlePlan' | 'BattleBench';
 
@@ -69,8 +77,12 @@ export interface CompareRow {
   better?: boolean;
 }
 
-/** A stat on the summary card. `win` is shown in green. */
-export interface SummaryStat { value: string; label: string; icon?: string; win?: boolean; rival?: boolean; avatarUrl?: string | null }
+/** A stat on the summary card. `win` is shown in green; `wide` has a row to itself. */
+export interface SummaryStat {
+  value: string; label: string; icon?: string; win?: boolean; wide?: boolean;
+  /** Set on the rival, and only on them. */
+  rival?: { avatarUrl: string | null; won: number; lost: number; drew: number };
+}
 
 export interface TypeBand { value: number; label: string; tone: 'plan' | 'planDark' | 'win' | 'bench' | 'benchDark' | 'benchLight'; photo: string | null }
 
@@ -89,9 +101,12 @@ export type WrappedSlideData =
   | { kind: 'compared'; chapter: ChapterApp; against: number; diff: number;
       years: { year: number; count: number }[]; rows: CompareRow[] }
   | { kind: 'painted'; chapter: 'BattleBench'; total: number; byMonth: number[]; photo: string | null }
-  | { kind: 'painted-by-game'; chapter: 'BattleBench'; total: number; games: Tally[]; other: number; tied: boolean }
-  | { kind: 'finished-minis'; chapter: 'BattleBench'; photos: string[]; total: number }
+  | { kind: 'painted-by-game'; chapter: 'BattleBench'; total: number; games: (Tally & { photos: MiniPhotos })[];
+      other: number; otherPhotos: MiniPhotos; tied: boolean }
+  | { kind: 'first-last'; chapter: 'BattleBench'; first: PaintedMini; last: PaintedMini }
+  | { kind: 'finished-minis'; chapter: 'BattleBench'; photos: DatedPhoto[]; total: number }
   | { kind: 'pile'; chapter: 'BattleBench'; bought: number; painted: number }
+  | { kind: 'bought-by-game'; chapter: 'BattleBench'; total: number; games: Tally[]; other: number; tied: boolean }
   | { kind: 'type'; chapter: 'Summary'; person: WrappedPerson; name: string; line: string; bands: TypeBand[] }
   | { kind: 'summary'; chapter: 'Summary'; person: WrappedPerson; type: string;
       plan: SummaryStat[] | null; bench: SummaryStat[] | null; photos: string[] };
@@ -123,6 +138,7 @@ export const MIN = {
 
 const MAX_PHOTOS = 6;
 const RIVAL_RESULTS = 12;
+const MAX_BOUGHT_GAMES = 6;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -132,6 +148,13 @@ const monthOf = (date: string) => Number(date.slice(5, 7)) - 1;
 const minis = (models: WrappedModel[]) => models.reduce((n, m) => n + (m.count > 0 ? m.count : 1), 0);
 const signed = (n: number) => (n > 0 ? `+${n.toLocaleString()}` : n < 0 ? `−${Math.abs(n).toLocaleString()}` : '0');
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** What a slide calls somebody else: "@natehaig", or "Nathan H." without an account. */
+export function publicName({ name, handle }: { name: string; handle: string | null }): string {
+  if (handle) return `@${handle}`;
+  const words = name.trim().split(/\s+/);
+  return words.length > 1 ? `${words[0]} ${words[words.length - 1][0].toUpperCase()}.` : words[0];
+}
 
 function byMonth<T>(items: T[], date: (item: T) => string, size: (item: T) => number): number[] {
   const months = Array<number>(12).fill(0);
@@ -201,11 +224,13 @@ function planChapter(input: WrappedInput) {
   const duels = battles.filter(b => b.opponents.length === 1);
   const topRival = rankMostPlayed(opponentGroups(duels))[0];
   const rival = topRival?.played >= MIN.rival ? topRival : null;
-  const rivalAvatar = rival && duels.find(b => b.opponents[0].id === rival.key)!.opponents[0].avatarUrl;
-  if (rival) {
+  const rivalPerson = rival && duels.find(b => b.opponents[0].id === rival.key)!.opponents[0];
+  const rivalStat = rival && rivalPerson && {
+    name: publicName(rivalPerson), avatarUrl: rivalPerson.avatarUrl, won: rival.won, lost: rival.lost, drew: rival.drew,
+  };
+  if (rival && rivalStat) {
     slides.push({
-      kind: 'rival', chapter, name: rival.name, avatarUrl: rivalAvatar, me: input.person,
-      won: rival.won, lost: rival.lost, drew: rival.drew,
+      kind: 'rival', chapter, ...rivalStat, me: input.person,
       results: duels.filter(b => b.opponents[0].id === rival.key).map(b => b.result).slice(-RIVAL_RESULTS),
     });
   }
@@ -242,16 +267,33 @@ function planChapter(input: WrappedInput) {
     slides.push({ kind: 'compared', chapter, against: past.against, diff: battles.length - past.before, years: past.years, rows });
   }
 
-  return { slides, battles, record, streak, games, home, rival, rivalAvatar, photos, up: past ? battles.length - past.before : 0 };
+  return { slides, battles, record, streak, games, home, rival: rivalStat, photos, up: past ? battles.length - past.before : 0 };
 }
 
 // ── The BattleBench chapter ───────────────────────────────────────────────────
 
+/**
+ * The first and last things finished, or null when everything was finished on
+ * one day. Of several on the same day, one with a photo wins, then a favourite.
+ */
+function firstAndLast(painted: WrappedModel[]): { first: PaintedMini; last: PaintedMini } | null {
+  const dates = painted.map(m => m.paintedDate!).sort();
+  const [from, to] = [dates[0], dates[dates.length - 1]];
+  if (from === to) return null;
+  const pick = (date: string): PaintedMini => {
+    const [m] = painted.filter(p => p.paintedDate === date)
+      .sort((a, b) => Number(!!b.photo) - Number(!!a.photo) || Number(b.favourite) - Number(a.favourite));
+    return { name: m.name, date, photo: m.photo, game: m.game && { name: m.game.name, slug: m.game.slug } };
+  };
+  return { first: pick(from), last: pick(to) };
+}
+
 function benchChapter(input: WrappedInput) {
   const paintedIn = (y: number) => input.models.filter(m => m.painted && m.paintedDate && yearOf(m.paintedDate) === y);
   const mineIn = (y: number) => paintedIn(y).filter(m => m.paintedByMe);
+  const boughtIn = (y: number) => input.models.filter(m => !m.paintedForSomeoneElse && m.purchaseDate && yearOf(m.purchaseDate) === y);
   const pileIn = (y: number) => ({
-    bought: minis(input.models.filter(m => !m.paintedForSomeoneElse && m.purchaseDate && yearOf(m.purchaseDate) === y)),
+    bought: minis(boughtIn(y)),
     painted: minis(paintedIn(y).filter(m => !m.paintedForSomeoneElse)),
   });
   const gamesOf = (models: WrappedModel[]): Tally[] => {
@@ -274,26 +316,48 @@ function benchChapter(input: WrappedInput) {
   const chapter = 'BattleBench' as const;
   const months = monthsOf(painted);
   // Favourites first, then the most recently finished. A set stays one photo.
-  const photos = [...new Set([...painted]
-    .sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.paintedDate!.localeCompare(a.paintedDate!))
-    .flatMap(m => m.photo ?? []))].slice(0, MAX_PHOTOS);
+  const dated = new Map<string, DatedPhoto>();
+  for (const m of [...painted].sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.paintedDate!.localeCompare(a.paintedDate!))) {
+    if (m.photo && !dated.has(m.photo)) dated.set(m.photo, { url: m.photo, date: m.paintedDate! });
+  }
+  const best = [...dated.values()].slice(0, MAX_PHOTOS);
+  const photos = best.map(p => p.url);
 
   slides.push({ kind: 'painted', chapter, total, byMonth: months, photo: photos[0] ?? null });
 
   const games = gamesOf(painted);
   if (games.length >= MIN.games) {
     const shown = games.slice(0, 4);
+    // Every mini in a set gets the set's one photo. Ones without go last.
+    const photosOf = (models: WrappedModel[]): MiniPhotos =>
+      models.flatMap(m => Array<string | null>(minis([m])).fill(m.photo)).sort((a, b) => Number(!a) - Number(!b));
+    const isShown = (m: WrappedModel) => shown.some(g => g.name === m.game?.name);
     slides.push({
-      kind: 'painted-by-game', chapter, total, games: shown,
+      kind: 'painted-by-game', chapter, total,
+      games: shown.map(g => ({ ...g, photos: photosOf(painted.filter(m => m.game?.name === g.name)) })),
       other: total - shown.reduce((n, g) => n + g.count, 0),
+      otherPhotos: photosOf(painted.filter(m => !isShown(m))),
       tied: games[0].count === games[1].count,
     });
   }
 
-  if (photos.length >= MIN.miniPhotos) slides.push({ kind: 'finished-minis', chapter, photos, total });
+  const ends = firstAndLast(painted);
+  if (ends) slides.push({ kind: 'first-last', chapter, ...ends });
+
+  if (photos.length >= MIN.miniPhotos) slides.push({ kind: 'finished-minis', chapter, photos: best, total });
 
   const pile = pileIn(input.year);
   if (pile.bought && pile.painted) slides.push({ kind: 'pile', chapter, ...pile });
+
+  const boughtGames = gamesOf(boughtIn(input.year));
+  if (boughtGames.length >= MIN.games) {
+    const shown = boughtGames.slice(0, MAX_BOUGHT_GAMES);
+    slides.push({
+      kind: 'bought-by-game', chapter, total: pile.bought, games: shown,
+      other: pile.bought - shown.reduce((n, g) => n + g.count, 0),
+      tied: boughtGames[0].count === boughtGames[1].count,
+    });
+  }
 
   const past = comparison(input.year, y => minis(mineIn(y)));
   if (past) {
@@ -305,7 +369,7 @@ function benchChapter(input: WrappedInput) {
     ];
     // Without purchase dates in both years the change would only be "painted".
     if (pile.bought && pileBefore.bought) {
-      rows.push({ label: 'Pile of shame', before: signed(pileBefore.bought - pileBefore.painted), now: signed(pile.bought - pile.painted) });
+      rows.push({ label: 'Pile of opportunity', before: signed(pileBefore.bought - pileBefore.painted), now: signed(pile.bought - pile.painted) });
     }
     slides.push({ kind: 'compared', chapter, against: past.against, diff: total - past.before, years: past.years, rows });
   }
@@ -354,32 +418,32 @@ function typeBands(plan: Plan | null, bench: Bench | null): TypeBand[] {
 
 const upBy = (n: number) => (n > 0 ? `, up ${n.toLocaleString()}` : '');
 
-/** Four stats beside another chapter, six when it has the card to itself. */
-function planStats({ battles, record, streak, games, home, rival, rivalAvatar, up }: Plan, alone: boolean): SummaryStat[] {
+/** The first four beside another chapter, all of them when it has the card to itself. */
+function planStats({ battles, record, streak, games, home, rival, up }: Plan, alone: boolean): SummaryStat[] {
   const stats: (SummaryStat | false | null | undefined)[] = [
     { value: battles.length.toLocaleString(), label: `battles${upBy(up)}` },
     record.won > 0 && { value: `${record.won} ${plural(record.won, 'win', 'wins')}`, label: streak.longest >= MIN.run ? `${streak.longest} in a row` : `${Math.round(record.winRate * 100)}% win rate`, win: true },
-    games[0] && { value: games[0].name, label: 'most played', icon: games[0].slug },
-    rival && { value: rival.name, label: 'biggest rival', rival: true, avatarUrl: rivalAvatar },
+    games[0] && { value: games[0].name, label: 'most played', icon: games[0].slug, wide: true },
+    rival && { value: rival.name, label: 'biggest rival', rival, wide: true },
     home && { value: home.name, label: 'home ground' },
     games.length > 1 && { value: String(games.length), label: 'different games' },
   ];
-  return stats.filter((s): s is SummaryStat => !!s).slice(0, alone ? 6 : 4);
+  const shown = stats.filter((s): s is SummaryStat => !!s);
+  return alone ? shown : shown.slice(0, 4);
 }
 
-function benchStats({ total, months, games, pile, up }: Bench, alone: boolean): SummaryStat[] {
-  const change = pile.bought - pile.painted;
+function benchStats({ total, months, games, up }: Bench, alone: boolean): SummaryStat[] {
+  const most = Math.max(...months).toLocaleString();
   const bestMonth = singleBestMonth(months);
   const stats: (SummaryStat | false | null | undefined)[] = [
     { value: total.toLocaleString(), label: `minis${upBy(up)}` },
     bestMonth
-      ? { value: bestMonth, label: 'best month' }
-      : { value: String(Math.max(...months)), label: 'in my best months' },
-    games[0] && { value: games[0].name, label: 'most painted', icon: games[0].slug },
-    pile.bought > 0 && change !== 0 && { value: `${Math.abs(change).toLocaleString()} ${change < 0 ? 'fewer' : 'more'}`, label: 'on the pile' },
-    games.length > 1 && { value: String(games.length), label: 'games painted for' },
+      ? { value: bestMonth, label: `most painted (${most})` }
+      : { value: most, label: 'most painted in a month' },
+    games[0] && { value: games[0].name, label: 'most painted game', icon: games[0].slug, wide: true },
+    alone && games.length > 1 && { value: String(games.length), label: 'games painted for' },
   ];
-  return stats.filter((s): s is SummaryStat => !!s).slice(0, alone ? 6 : 4);
+  return stats.filter((s): s is SummaryStat => !!s);
 }
 
 // ── The story ─────────────────────────────────────────────────────────────────

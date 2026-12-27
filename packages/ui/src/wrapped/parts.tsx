@@ -17,9 +17,11 @@ const LETTER = 0.43;
  * fixed size.
  */
 export function fitSize(text: string, max: number, width = CONTENT_WIDTH, lines = 1): number {
-  const longestWord = Math.max(...text.split(/\s+/).map(w => w.length), 1);
+  // The two wide characters in a username take about twice the room.
+  const length = (s: string) => s.length + (s.match(/[@_]/g)?.length ?? 0);
+  const longestWord = Math.max(...text.split(/\s+/).map(length), 1);
   // Lines break at words, so more than one never fills right to the edge.
-  const whole = (width * lines * (lines > 1 ? 0.85 : 1)) / (Math.max(text.length, 1) * LETTER);
+  const whole = (width * lines * (lines > 1 ? 0.85 : 1)) / (Math.max(length(text), 1) * LETTER);
   return Math.max(12, Math.min(max, whole, width / (longestWord * LETTER)));
 }
 
@@ -74,21 +76,34 @@ const LAYOUTS: Record<number, { photos: number; share: number }[]> = {
   6: [{ photos: 2, share: 1.15 }, { photos: 2, share: 1 }, { photos: 2, share: 1 }],
 };
 
-/** Two to six photos filling all the height on offer. Any beyond six are ignored. */
-export const PhotoGrid = ({ photos, alt, background }: { photos: string[]; alt: string; background: string }) => {
-  const shown = photos.slice(0, 6);
+/** Two to six photos filling all the height on offer. Any beyond six are ignored. A `tag` is a pill in its corner. */
+export const PhotoGrid = ({ photos, alt, background }: { photos: (string | { url: string; tag: string })[]; alt: string; background: string }) => {
+  const shown = photos.slice(0, 6).map(p => (typeof p === 'string' ? { url: p, tag: null } : p));
   let next = 0;
-  const rows = (LAYOUTS[shown.length] ?? []).map(row => ({ share: row.share, urls: shown.slice(next, next += row.photos) }));
+  const rows = (LAYOUTS[shown.length] ?? []).map(row => ({ share: row.share, photos: shown.slice(next, next += row.photos) }));
   return (
     <div className="flex-1 min-h-0 flex flex-col" style={{ gap: u(4) }}>
       {rows.map(row => (
-        <div key={row.urls[0]} className="min-h-0 flex" style={{ flex: `${row.share} 1 0px`, gap: u(4) }}>
-          {row.urls.map(url => <Photo key={url} url={url} alt={alt} background={background} className="flex-1 min-w-0" />)}
+        <div key={row.photos[0].url} className="min-h-0 flex" style={{ flex: `${row.share} 1 0px`, gap: u(4) }}>
+          {row.photos.map(({ url, tag }) => (
+            <div key={url} className="relative flex-1 min-w-0">
+              <Photo url={url} alt={alt} background={background} className="w-full h-full" />
+              {tag && <Pill style={{ position: 'absolute', left: u(8), bottom: u(8) }}>{tag}</Pill>}
+            </div>
+          ))}
         </div>
       ))}
     </div>
   );
 };
+
+/** A small label that reads over a photo. */
+export const Pill = ({ children, style }: { children: ReactNode; style?: CSSProperties }) => (
+  <div style={{ background: '#111113', color: '#ffffff', borderRadius: u(20), padding: `${u(3)} ${u(9)}`, fontSize: u(13), fontWeight: 700, lineHeight: 1.3, ...style }}>{children}</div>
+);
+
+/** "2026-03-04" to "04/03". */
+export const shortDate = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
 /** A game's icon, or nothing when it has none. */
 export const GameIcon = ({ slug, size }: { slug?: string; size: number }) => {

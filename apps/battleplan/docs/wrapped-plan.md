@@ -64,7 +64,9 @@ starting points, kept in one file.
 | Minis by month | with the chapter |
 | Minis by game | 2+ games |
 | Finished miniatures | 2+ photos (grid adapts from 2 to 6) |
-| Pile of shame | bought and painted something |
+| First and last painted | finished on two or more different days |
+| Pile of Opportunity | bought and painted something |
+| Bought by game | bought minis for two games |
 | Compared with previous years | painted minis in an earlier year |
 | Your type, Summary card | always |
 
@@ -94,7 +96,7 @@ Decisions:
 - **`battleStats.ts` moves to `packages/ui`**, as `collectionStats.ts` already
   did, so the stats page and Wrapped cannot disagree.
 - **Painting counts what YOU painted.** `painted_by_me = false` is excluded;
-  minis painted for a friend are included. The pile of shame counts only your
+  minis painted for a friend are included. The Pile of Opportunity counts only your
   own minis. The stats page differs on both, so the slide says "you painted".
 - **Colours are fixed per chapter**, not `primary-*`: BattleBench's slides must
   be amber inside BattlePlan.
@@ -148,7 +150,7 @@ Each phase can ship by itself.
    enough data, shown until 28 February. Minor version bump for each, and ask
    Chris about an update note. Not a welcome flow: nobody needs it to carry on.
    **Built** (2026-12-27). A year's report comes out on 26 December; the card is
-   on both home screens until the end of February or until dismissed, and on
+   on both home screens until the end of February, and on
    both stats pages all year (`WrappedCard.tsx`, `reportYear.ts`).
 4. **BattlePack chapter.** Last, because so few people have data. `standings()`
    moves to `packages/ui`; best finish reads only events whose scores are

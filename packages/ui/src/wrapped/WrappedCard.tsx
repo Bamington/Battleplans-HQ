@@ -1,10 +1,10 @@
 /**
- * WrappedCard.tsx — the way in to the After Action Report: a slim card above a
+ * WrappedCard.tsx — the way in to the After Action Report: a banner above a
  * screen's columns.
  *
  *   <WrappedCard userId={userId} place="home" />    26 December to the end of
- *                                                   February, until dismissed
- *   <WrappedCard userId={userId} place="stats" />   all year, always there
+ *                                                   February
+ *   <WrappedCard userId={userId} place="stats" />   all year
  *
  * Renders nothing for anyone whose year is too thin for a report.
  * WrappedCardView is the card itself, for the gallery.
@@ -13,7 +13,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Button from '../components/Button';
-import CloseCircle from '../icons/CloseCircle';
 import { supabase } from '../lib/supabase';
 import { MIN } from './buildWrapped';
 import { REPORT_PATH, isReportSeason, reportYear } from './reportYear';
@@ -21,35 +20,29 @@ import { REPORT_PATH, isReportSeason, reportYear } from './reportYear';
 export interface WrappedCardViewProps {
   year: number;
   onOpen: () => void;
-  /** Shows a dismiss button. */
-  onDismiss?: () => void;
 }
 
-export const WrappedCardView = ({ year, onOpen, onDismiss }: WrappedCardViewProps) => (
+/** The report's three stripes, over and over. They repeat every 198.6px across, which is how far aar-drift moves them. */
+const STRIPES = 'repeating-linear-gradient(115deg, #7c3aed 0 40px, #22c55e 40px 80px, #f59e0b 80px 120px, #111113 120px 180px)';
+
+export const WrappedCardView = ({ year, onOpen }: WrappedCardViewProps) => (
   <section
     aria-label={`${year} After Action Report`}
-    className="w-full max-w-3xl mx-auto flex items-center gap-3 p-2 pr-3 bg-neutral-900 border border-neutral-700 rounded-lg shadow-md"
+    className="relative overflow-hidden w-full max-w-3xl mx-auto bg-[#111113] border border-white/20 rounded-xl shadow-lg"
   >
-    {/* The report's cover, in miniature. */}
-    <svg viewBox="0 0 48 48" aria-hidden="true" className="shrink-0 w-12 h-12 rounded max-[359px]:hidden">
-      <path d="M0 0H48V48H0Z" fill="#111111" />
-      <path d="M0 0H48V10L0 22Z" fill="#7c3aed" />
-      <path d="M0 22L48 10V21L0 33Z" fill="#22c55e" />
-      <path d="M0 33L48 21V32L0 44Z" fill="#f59e0b" />
-    </svg>
-    <div className="flex-1 min-w-0">
-      <h2 className="font-heading text-lg leading-5 text-white">Your {year} After Action Report</h2>
-      <p className="hidden sm:block font-body text-sm text-neutral-300">Your year in battles and minis, ready to share.</p>
+    <div aria-hidden="true" className="aar-drift absolute inset-y-0 -left-[200px] right-0" style={{ background: STRIPES }} />
+    {/* Keeps the words readable whatever is passing behind them. */}
+    <div aria-hidden="true" className="absolute -inset-px bg-linear-to-r from-[#111113] from-35% to-transparent to-85%" />
+    <div className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4 sm:px-6 sm:py-5">
+      <div className="min-w-0">
+        <h2 className="font-heading text-white leading-[0.95]">
+          <span className="block text-lg sm:text-2xl">Your {year}</span>
+          <span className="block text-[1.7rem] sm:text-4xl">After Action Report</span>
+        </h2>
+        <p className="hidden sm:block mt-1.5 font-body text-sm text-neutral-200">Your year in battles and minis, ready to share.</p>
+      </div>
+      <Button className="aar-glow shrink-0" onClick={onOpen}>View report</Button>
     </div>
-    <Button size="sm" className="shrink-0" onClick={onOpen}>View report</Button>
-    {onDismiss && (
-      <button
-        type="button" onClick={onDismiss} aria-label="Dismiss"
-        className="shrink-0 -mr-1 w-9 h-9 flex items-center justify-center rounded text-neutral-400 hover:text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
-      >
-        <CloseCircle className="w-5 h-5" />
-      </button>
-    )}
   </section>
 );
 
@@ -68,8 +61,6 @@ async function hasReport(userId: string, year: number): Promise<boolean> {
     || (models.data ?? []).reduce((sum, m) => sum + (m.count as number), 0) >= MIN.painted;
 }
 
-const dismissedKey = (year: number) => `after-action-report-dismissed:${year}`;
-
 export interface WrappedCardProps {
   userId: string | null;
   place: 'home' | 'stats';
@@ -80,9 +71,8 @@ const WrappedCard = ({ userId, place }: WrappedCardProps) => {
   const { pathname } = useLocation();
   const [today] = useState(() => new Date());
   const year = reportYear(today);
-  const [dismissed, setDismissed] = useState(() => localStorage.getItem(dismissedKey(year)) !== null);
   const [ready, setReady] = useState(false);
-  const wanted = place === 'stats' || (isReportSeason(today) && !dismissed);
+  const wanted = place === 'stats' || isReportSeason(today);
 
   useEffect(() => {
     if (!userId || !wanted) return;
@@ -97,7 +87,6 @@ const WrappedCard = ({ userId, place }: WrappedCardProps) => {
       <WrappedCardView
         year={year}
         onOpen={() => navigate(`${REPORT_PATH}/${year}`, { state: { from: pathname } })}
-        onDismiss={place === 'home' ? () => { localStorage.setItem(dismissedKey(year), '1'); setDismissed(true); } : undefined}
       />
     </div>
   );

@@ -5,7 +5,9 @@
 
 import WrappedSlide from '../WrappedSlide';
 import { MONTHS } from '../buildWrapped';
-import { Big, Compared, Drawing, GameIcon, Inset, Photo, PhotoGrid, boxPath, circlePath, fitSize } from '../parts';
+import type { PaintedMini } from '../buildWrapped';
+import MiniMosaic from '../MiniMosaic';
+import { Big, Compared, Drawing, GameIcon, Inset, Photo, PhotoGrid, boxPath, circlePath, fitSize, shortDate } from '../parts';
 import { BENCH, CONTENT_WIDTH, u } from '../theme';
 import { Year } from './PlanSlides';
 import type { SlideProps } from './types';
@@ -63,24 +65,14 @@ export const PaintedByGameSlide = ({ data, year, ref }: SlideProps<'painted-by-g
     : `${top.name} got the most paint`;
   const groups = [
     ...data.games.map((g, i) => ({ ...g, shade: SHADES[i] })),
-    ...(data.other ? [{ name: 'Everything else', count: data.other, slug: undefined, shade: OTHER_SHADE }] : []),
+    ...(data.other ? [{ name: 'Everything else', count: data.other, slug: undefined, photos: data.otherPhotos, shade: OTHER_SHADE }] : []),
   ];
-
-  const height = 226;
-  const across = Math.max(8, Math.ceil(Math.sqrt((data.total * CONTENT_WIDTH) / height)));
-  const pitch = CONTENT_WIDTH / across;
-  let i = 0;
-  const dots = groups.map(g => {
-    let path = '';
-    for (let n = 0; n < g.count; n++, i++) path += circlePath((i % across + 0.5) * pitch, (Math.floor(i / across) + 0.5) * pitch, pitch * 0.38);
-    return <path key={g.name} d={path} fill={g.shade} />;
-  });
 
   return (
     <WrappedSlide ref={ref} year={year} colors={BENCH.deep} label="Minis painted by game">
       <Inset top={48}><Big heading size={fitSize(headline, 42, CONTENT_WIDTH, 2)} color={BENCH.deep.accent}>{headline}</Big></Inset>
       <Inset top={16} className="flex-1 min-h-0 flex flex-col">
-        <Drawing width={CONTENT_WIDTH} height={Math.ceil(data.total / across) * pitch} align="xMidYMid" label={`${data.total} dots, one for each mini, coloured by game`}>{dots}</Drawing>
+        <MiniMosaic groups={groups} width={CONTENT_WIDTH} height={226} label={`${data.total} minis, ringed in a colour for each game`} />
       </Inset>
       <Inset top={16} className="shrink-0 flex flex-col" style={{ gap: u(7) }}>
         {groups.map(g => (
@@ -96,9 +88,32 @@ export const PaintedByGameSlide = ({ data, year, ref }: SlideProps<'painted-by-g
   );
 };
 
+const longDate = (date: string) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
+
+/** Half the slide: a photo, or the game's icon on a plain block, over its name. */
+const End = ({ mini, word }: { mini: PaintedMini; word: string }) => (
+  <div className="flex-1 min-h-0 flex flex-col">
+    {mini.photo
+      ? <Photo url={mini.photo} alt="" background="#b45309" className="flex-1 min-h-0" />
+      : <div className="flex-1 min-h-0 flex items-center justify-center" style={{ background: '#b45309' }}><GameIcon slug={mini.game?.slug} size={96} /></div>}
+    <Inset top={12} bottom={4}>
+      <div style={{ fontWeight: 500 }}>{word}, {longDate(mini.date)}</div>
+      <Big size={fitSize(mini.name, 34, CONTENT_WIDTH, 2)} style={{ marginTop: u(2) }}>{mini.name}</Big>
+    </Inset>
+  </div>
+);
+
+export const FirstLastSlide = ({ data, year, ref }: SlideProps<'first-last'>) => (
+  <WrappedSlide ref={ref} year={year} colors={BENCH.amber} label="First and last minis painted">
+    <End mini={data.first} word="First painted" />
+    <div className="shrink-0" style={{ height: u(10) }} />
+    <End mini={data.last} word="Last painted" />
+  </WrappedSlide>
+);
+
 export const FinishedMinisSlide = ({ data, year, ref }: SlideProps<'finished-minis'>) => (
   <WrappedSlide ref={ref} year={year} colors={BENCH.deep} label="Finished miniatures">
-    <PhotoGrid photos={data.photos} alt="A finished miniature" background="#7c2d12" />
+    <PhotoGrid photos={data.photos.map(p => ({ url: p.url, tag: shortDate(p.date) }))} alt="A finished miniature" background="#7c2d12" />
     <Inset top={24}>
       <Big heading size={44} color={BENCH.deep.accent}>Fresh off the desk</Big>
       <div style={{ marginTop: u(6), fontWeight: 500 }}>From the {data.total.toLocaleString()} minis you finished.</div>
@@ -127,9 +142,9 @@ export const PileSlide = ({ data, year, ref }: SlideProps<'pile'>) => {
   const [paintedA, paintedB] = stack(166, data.painted, most);
   const amount = `${Math.abs(change).toLocaleString()} ${Math.abs(change) === 1 ? 'mini' : 'minis'}`;
   return (
-    <WrappedSlide ref={ref} year={year} colors={BENCH.brown} label="Pile of shame">
+    <WrappedSlide ref={ref} year={year} colors={BENCH.brown} label="Pile of opportunity">
       <Inset top={52}>
-        <div>Your pile of shame {change < 0 ? 'shrank by' : change > 0 ? 'grew by' : 'ended the year'}</div>
+        <div>Your Pile of Opportunity {change < 0 ? 'shrank by' : change > 0 ? 'grew by' : 'ended the year'}</div>
         <Big heading size={change ? fitSize(amount, 84) : 62} color={BENCH.brown.accent} style={{ marginTop: u(4) }}>{change ? amount : 'exactly level'}</Big>
       </Inset>
       <Inset top={20} className="flex-1 min-h-0 flex flex-col">
@@ -146,6 +161,33 @@ export const PileSlide = ({ data, year, ref }: SlideProps<'pile'>) => {
         {change < 0 ? 'Nobody will believe you. Post this.'
           : change > 0 ? 'It’s not a pile. It’s a plan.'
           : 'One in, one out. That takes discipline.'}
+      </Inset>
+    </WrappedSlide>
+  );
+};
+
+export const BoughtByGameSlide = ({ data, year, ref }: SlideProps<'bought-by-game'>) => {
+  const [top] = data.games;
+  const headline = data.tied ? 'You spread it around' : `${top.name} got your money`;
+  const rows = [...data.games, ...(data.other ? [{ name: 'Everything else', count: data.other, slug: undefined }] : [])];
+  const most = Math.max(...rows.map(r => r.count));
+  return (
+    <WrappedSlide ref={ref} year={year} colors={BENCH.deep} label="Minis bought by game">
+      <Inset top={48}>
+        <Big heading size={fitSize(headline, 46, CONTENT_WIDTH, 2)} color={BENCH.deep.accent}>{headline}</Big>
+        <div style={{ marginTop: u(8), fontWeight: 500 }}>{data.total.toLocaleString()} minis bought this year</div>
+      </Inset>
+      <Inset top={14} className="flex-1 min-h-0 flex flex-col justify-around">
+        {rows.map(row => (
+          <div key={row.name} className="flex items-center" style={{ gap: u(12) }}>
+            <GameIcon slug={row.slug} size={38} />
+            <div className="flex-1 min-w-0">
+              <div style={{ fontWeight: 700, fontSize: u(15), lineHeight: 1.2 }}>{row.name}</div>
+              <div style={{ marginTop: u(5), height: u(10), borderRadius: u(5), width: `${Math.max(3, (row.count / most) * 100)}%`, background: row.slug ? '#f59e0b' : OTHER_SHADE }} />
+            </div>
+            <Big size={28}>{row.count.toLocaleString()}</Big>
+          </div>
+        ))}
       </Inset>
     </WrappedSlide>
   );

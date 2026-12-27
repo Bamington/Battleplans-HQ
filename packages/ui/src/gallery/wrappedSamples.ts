@@ -17,7 +17,7 @@ const GAMES = [
   game('Blood Bowl', 'blood-bowl'), game('Kill Team', 'kill-team'), game('Bolt Action', 'bolt-action'),
   game('Frostgrave', 'frostgrave'), game('Infinity', 'infinity'), game('Halo Flashpoint', 'halo-flashpoint'),
 ];
-const PEOPLE = ['Sam', 'Alex', 'Robin'].map(name => ({ id: name, name, avatarUrl: null }));
+const PEOPLE = ['Sam', 'Alex', 'Robin'].map((name, i) => ({ id: name, name: `${name} Example`, handle: i === 1 ? null : name.toLowerCase(), avatarUrl: null }));
 const PLACES = ['Dice & Dragons', 'The Back Room', 'Corner Hobbies', 'Town Hall'];
 
 const date = (year: number, i: number, of: number) => {
@@ -36,7 +36,7 @@ const battles = (year: number, n: number): WrappedBattle[] => Array.from({ lengt
 }));
 
 const models = (year: number, rows: number, extra: Partial<WrappedModel> = {}): WrappedModel[] => Array.from({ length: rows }, (_, i) => ({
-  count: 1 + ((i * 5) % 6), painted: true, paintedDate: date(year, i, rows), purchaseDate: i % 4 ? date(year, i, rows) : null,
+  name: ['Blitzer', 'Intercessor Squad', 'Tank Commander', 'Battle Sister'][i % 4], count: 1 + ((i * 5) % 6), painted: true, paintedDate: date(year, i, rows), purchaseDate: i % 4 ? date(year, i, rows) : null,
   paintedByMe: true, paintedForSomeoneElse: false, favourite: i % 5 === 0,
   game: GAMES[lean(i, GAMES.length)], photo: i % 2 ? null : photo(i + 3), ...extra,
 }));
@@ -64,12 +64,12 @@ export const WRAPPED_SAMPLES: Record<string, WrappedStory> = {
     battles: [
       ...battles(2024, 260),
       ...battles(YEAR, 214).map((b, i) => (i % 2 ? b : {
-        ...b, game: LONG_GAME, location_name: 'The Worshipful Company of Wargamers and Model Makers, Ballarat', opponents: [{ id: 'x', name: LONG, avatarUrl: null }],
+        ...b, game: LONG_GAME, location_name: 'The Worshipful Company of Wargamers and Model Makers, Ballarat', opponents: [{ id: 'x', name: LONG, handle: 'the_longest_username_24c', avatarUrl: null }],
       })),
     ],
     models: [
       ...models(2025, 90, { count: 13 }),
-      ...models(YEAR, 120, { count: 9 }).map((m, i) => (i % 2 ? m : { ...m, game: LONG_GAME })),
+      ...models(YEAR, 120, { count: 9 }).map((m, i) => (i % 2 ? m : { ...m, game: LONG_GAME, name: LONG })),
       ...models(YEAR, 100, { count: 14, painted: false, paintedDate: null, purchaseDate: `${YEAR}-02-01` }),
     ],
     undated: 1,

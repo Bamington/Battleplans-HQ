@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { modelCarouselImages, type ModelImageRow } from '../bench/types';
 import { avatarUrl } from '../lib/avatars';
 import { friendlyError } from '../lib/errors';
+import { listFriends } from '../lib/friends';
 import { supabase } from '../lib/supabase';
 import { COMPARE_YEARS, buildWrapped, type WrappedBattle, type WrappedModel, type WrappedStory } from './buildWrapped';
 
@@ -37,6 +38,7 @@ interface BattleRow {
 }
 
 interface ModelRow {
+  name: string;
   count: number; status: string; purchase_date: string | null; painted_date: string | null;
   painted_by_me: boolean; painted_for_id: string | null; is_favourite: boolean; image_path: string | null;
   game: GameRow | null;
@@ -55,13 +57,19 @@ async function loadBattles(userId: string, from: string, to: string): Promise<Wr
 
   const locationIds = unique(rows.map(r => r.location_id));
   const friendIds = unique(rows.flatMap(r => (r.battle_opponents ?? []).map(o => o.opponent?.linked_user_id)));
-  const [locations, friends] = await Promise.all([
+  const [locations, linked, friends] = await Promise.all([
     locationIds.length ? supabase.from('locations').select('id, icon').in('id', locationIds) : null,
-    friendIds.length ? supabase.from('public_profiles').select('id, avatar_path').in('id', friendIds) : null,
+    friendIds.length ? supabase.from('public_profiles').select('id, handle, avatar_path').in('id', friendIds) : null,
+    listFriends().catch(() => []),
   ]);
-  // Logos and faces are extras: without them the story still stands.
+  // Logos, usernames and faces are extras: without them the story still stands.
   const logos = new Map((locations?.data ?? []).map(l => [l.id as string, l.icon as string | null]));
-  const faces = new Map((friends?.data ?? []).map(f => [f.id as string, f.avatar_path as string | null]));
+  const accounts = new Map((linked?.data ?? []).map(p => [p.id as string, { handle: p.handle as string | null, avatarUrl: avatarUrl(p.avatar_path as string | null) }]));
+  // An opponent typed in by hand is a friend when the names match, which is
+  // also how one gets linked (resolveOpponentIds).
+  const named = new Map(friends.map(f => [f.username?.trim().toLowerCase(), f]));
+  const account = (o: { name: string; linked_user_id: string | null }) =>
+    (o.linked_user_id ? accounts.get(o.linked_user_id) : named.get(o.name.trim().toLowerCase())) ?? null;
 
   return rows.map(r => {
     const logo = r.location_id ? logos.get(r.location_id) : null;
@@ -70,7 +78,7 @@ async function loadBattles(userId: string, from: string, to: string): Promise<Wr
       // An icon can also be an emoji, which is no use at this size.
       locationLogo: logo?.startsWith('http') ? logo : null,
       opponents: (r.battle_opponents ?? []).flatMap(({ opponent: o }) =>
-        o ? [{ id: o.id, name: o.name, avatarUrl: avatarUrl(o.linked_user_id ? faces.get(o.linked_user_id) : null) }] : []),
+        o ? [{ id: o.id, name: o.name, handle: account(o)?.handle ?? null, avatarUrl: account(o)?.avatarUrl ?? null }] : []),
       photos: [...(r.battle_images ?? [])]
         .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || (a.display_order ?? 0) - (b.display_order ?? 0))
         .map(i => supabase.storage.from('battle-images').getPublicUrl(i.image_path).data.publicUrl),
@@ -81,13 +89,13 @@ async function loadBattles(userId: string, from: string, to: string): Promise<Wr
 async function loadModels(userId: string, from: string, to: string): Promise<WrappedModel[]> {
   const between = (column: string) => `and(${column}.gte.${from},${column}.lte.${to})`;
   const rows = await everyRow<ModelRow>((a, b) => supabase.from('models')
-    .select('count, status, purchase_date, painted_date, painted_by_me, painted_for_id, is_favourite, image_path, '
+    .select('name, count, status, purchase_date, painted_date, painted_by_me, painted_for_id, is_favourite, image_path, '
       + 'game:game_catalogue(id, name, slug, supported), model_images(image_path, is_primary, display_order, is_progress)')
     .eq('user_id', userId).or(`${between('painted_date')},${between('purchase_date')}`)
     .order('id').range(a, b));
 
   return rows.map(r => ({
-    count: r.count, painted: r.status === 'Painted', paintedDate: r.painted_date, purchaseDate: r.purchase_date,
+    name: r.name, count: r.count, painted: r.status === 'Painted', paintedDate: r.painted_date, purchaseDate: r.purchase_date,
     paintedByMe: r.painted_by_me, paintedForSomeoneElse: !!r.painted_for_id, favourite: r.is_favourite, game: r.game,
     // Finished photos only: a half-painted one isn't what this slide is for.
     photo: modelCarouselImages((r.model_images ?? []).filter(i => !i.is_progress), r.image_path)[0] ?? null,
