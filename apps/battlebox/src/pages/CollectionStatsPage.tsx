@@ -13,7 +13,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  supabase, AppFooter, Select, ColumnShell, ColumnHeader, COLUMN_ROW,
+  supabase, AppFooter, Select, ColumnShell, ColumnHeader, COLUMN_ROW, WrappedCard,
   StatCard, PaintingProgressCard, TotalsCard, RankedListCard, pct,
 } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
@@ -216,6 +216,8 @@ export default function CollectionStatsPage() {
   return (
     <div className="h-dvh overflow-hidden flex flex-col bg-neutral-950">
       <AppNavbar fixed={false} logo={<BattleBenchLogo />} breadcrumbs={[{ label: 'Home', href: '/app' }, { label: 'Stats' }]} />
+
+      <WrappedCard userId={userId} place="stats" />
 
       <main className="flex flex-1 min-h-0 items-stretch pt-3 md:pt-9 w-full">
         <div className={`${COLUMN_ROW} py-2 lg:py-0`}>

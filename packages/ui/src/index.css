@@ -298,6 +298,31 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
+/* ── After Action Report: its cover slide and its home screen card ─────────
+   Every one ends, and sits without it, in the element's own place. [data-still]
+   is the copy a shared image is drawn from. ─────────────────────────────── */
+@keyframes aar-from-left  { from { transform: translateX(-380px); } }
+@keyframes aar-from-right { from { transform: translateX(380px); } }
+@keyframes aar-pop  { from { opacity: 0; transform: scale(0.7); } 60% { opacity: 1; transform: scale(1.06); } }
+@keyframes aar-rise { from { opacity: 0; transform: translateY(28px); } }
+@keyframes aar-shine { 0% { transform: translateX(-80px); opacity: 0.3; } 45%, 100% { transform: translateX(520px); opacity: 0.3; } }
+@keyframes aar-drift { to { transform: translateX(198.6px); } }
+@keyframes aar-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(255 255 255 / 0.55), 0 0 14px 2px rgb(255 255 255 / 0.35); }
+  50%      { box-shadow: 0 0 0 5px rgb(255 255 255 / 0.12), 0 0 30px 8px rgb(255 255 255 / 0.6); }
+}
+.aar-from-left  { animation: aar-from-left 0.7s cubic-bezier(.2,.8,.2,1) backwards; }
+.aar-from-right { animation: aar-from-right 0.7s cubic-bezier(.2,.8,.2,1) backwards; }
+.aar-pop   { transform-origin: left center; animation: aar-pop 0.55s ease-out backwards; }
+.aar-rise  { animation: aar-rise 0.5s ease-out backwards; }
+.aar-shine { animation: aar-shine 4s ease-in-out 1.4s infinite; }
+.aar-drift { animation: aar-drift 7s linear infinite; }
+.aar-glow  { box-shadow: 0 0 18px 3px rgb(255 255 255 / 0.4); animation: aar-glow 2.4s ease-in-out infinite; }
+[data-still] * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .aar-from-left, .aar-from-right, .aar-pop, .aar-rise, .aar-shine, .aar-drift, .aar-glow { animation: none; }
+}
+
 @theme {
   /* ── Fonts ────────────────────────────────────────────────────────────── */
   --font-heading:  'Tanker', serif;
