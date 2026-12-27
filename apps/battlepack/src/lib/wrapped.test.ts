@@ -4,9 +4,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  buildWrapped, publicName, showsSomeoneElse,
-  type WrappedBattle, type WrappedInput, type WrappedModel, type WrappedSlideData,
+  buildWrapped, ordinal, publicName, showsSomeoneElse,
+  type WrappedBattle, type WrappedEvent, type WrappedInput, type WrappedModel, type WrappedSlideData,
 } from '../../../../packages/ui/src/wrapped/buildWrapped';
+import { losingKeys, placeOf, standings, type Scheme } from '../../../../packages/ui/src/packs/standings';
 import { isReportSeason, reportYear } from '../../../../packages/ui/src/wrapped/reportYear';
 
 describe('when a report is offered', () => {
@@ -38,8 +39,11 @@ const model = (paintedDate: string | null, over: Partial<WrappedModel> = {}): Wr
   name: 'Mini', count: 1, painted: !!paintedDate, paintedDate, purchaseDate: null, paintedByMe: true,
   paintedForSomeoneElse: false, favourite: false, game: GAMES.a, photo: null, ...over,
 });
+const event = (date: string, over: Partial<WrappedEvent> = {}): WrappedEvent => ({
+  id: `e${++id}`, name: 'Cup', date, game: GAMES.a, banner: null, entered: true, hosted: false, players: [], finish: null, ...over,
+});
 const build = (over: Partial<WrappedInput>) =>
-  buildWrapped({ year: 2026, person: { handle: 'me', avatarUrl: null }, battles: [], models: [], undated: 0, ...over });
+  buildWrapped({ year: 2026, person: { handle: 'me', avatarUrl: null }, battles: [], events: [], models: [], undated: 0, ...over });
 const kinds = (over: Partial<WrappedInput>) => build(over)?.slides.map(s => s.kind);
 function slide<K extends WrappedSlideData['kind']>(over: Partial<WrappedInput>, kind: K) {
   return build(over)?.slides.find(s => s.kind === kind) as Extract<WrappedSlideData, { kind: K }> | undefined;
@@ -223,5 +227,68 @@ describe('the ending', () => {
     const shown = (over: Partial<WrappedInput>) => build(over)!.slides.filter(showsSomeoneElse).map(s => s.kind);
     expect(shown({ battles: times(3, () => battle('2026-01-01', { opponents: [sam] })) })).toEqual(['rival', 'summary']);
     expect(shown({ battles: times(3, () => battle('2026-01-01')) })).toEqual([]);
+  });
+});
+
+describe('events', () => {
+  const finish = (place: number, field: number) => ({ place, field, record: null });
+
+  it('takes two events to make a report, and one beside another chapter', () => {
+    expect(build({ events: [event('2026-01-01')] })).toBeNull();
+    expect(kinds({ events: times(2, () => event('2026-01-01')) })).toEqual(['cover', 'events', 'type', 'summary']);
+    expect(kinds({ events: [event('2026-01-01')], models: [model('2026-01-01', { count: 3 })] })).toEqual(['cover', 'events', 'painted', 'type', 'summary']);
+  });
+  it('goes between the other two chapters', () => {
+    const story = build({ battles: times(3, () => battle('2026-01-01')), events: [event('2026-01-01')], models: [model('2026-01-01', { count: 3 })] })!;
+    expect([...new Set(story.slides.map(s => s.chapter))]).toEqual(['Opening', 'BattlePlan', 'BattlePack', 'BattleBench', 'Summary']);
+  });
+  it('picks the highest place, then the bigger field, and ignores a tiny one', () => {
+    const at = (name: string, place: number, field: number) => event('2026-01-01', { name, finish: finish(place, field) });
+    expect(slide({ events: [at('small', 2, 8), at('big', 2, 30), at('tiny', 1, 3), at('fourth', 4, 90)] }, 'best-finish')).toMatchObject({ name: 'big', place: 2, field: 30 });
+    expect(slide({ events: [at('tiny', 1, 3), at('tiny', 1, 3)] }, 'best-finish')).toBeUndefined();
+  });
+  it('counts every seat, and each person once', () => {
+    const events = [event('2026-01-01', { entered: false, hosted: true, players: ['a', 'b'] }), event('2026-02-01', { entered: false, hosted: true, players: ['b', 'c', 'd'] })];
+    expect(slide({ events }, 'hosted')).toMatchObject({ total: 2, seats: 5, people: 4, fullest: [{ players: 3 }, { players: 2 }] });
+    expect(slide({ events }, 'events')).toBeUndefined();
+  });
+  it('makes one poster for events that share a banner', () => {
+    const events = ['x', 'x', 'y', 'z'].map((banner, i) => event(`2026-0${i + 1}-01`, { hosted: true, banner }));
+    expect(slide({ events }, 'posters')!.photos).toEqual(['x', 'y', 'z']);
+    expect(slide({ events: events.slice(0, 3) }, 'posters')).toBeUndefined();
+  });
+  it('names a type for people who run events, and for people who only enter them', () => {
+    const run = event('2026-01-01', { hosted: true });
+    const battles = times(3, () => battle('2026-01-01')), models = [model('2026-01-01', { count: 3 })];
+    expect(slide({ events: [run], battles, models }, 'type')!.name).toBe('The Warlord');
+    expect(slide({ events: [run], battles }, 'type')!.name).toBe('The Organiser');
+    expect(slide({ events: [event('2026-01-01')], battles, models }, 'type')!.name).toBe('The Veteran');
+    expect(slide({ events: times(2, () => event('2026-01-01')) }, 'type')!.name).toBe('The Contender');
+  });
+  it('starts the summary with a number whether they entered or ran', () => {
+    const lead = (over: Partial<WrappedEvent>) => slide({ events: times(2, () => event('2026-01-01', over)) }, 'summary')!.pack![0];
+    expect(lead({})).toEqual({ value: '2', label: 'events entered' });
+    expect(lead({ entered: false, hosted: true })).toEqual({ value: '2', label: 'events run' });
+  });
+  it('writes places the way people say them', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 102, 111, 113].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '102nd', '111th', '113th']);
+  });
+});
+
+describe('a place in the standings', () => {
+  const scores = (points: Record<string, number>) => Object.entries(points).map(([handle, p]) => ({ handle, team_id: null, round_id: 'r', points: p, status: 'confirmed' as const }));
+  it('is shared by players who are level, whatever their names', () => {
+    const table = standings(scores({ zed: 5, amy: 5, top: 9, low: 1 }));
+    expect(['top', 'amy', 'zed', 'low', 'nobody'].map(h => placeOf(table, h))).toEqual([1, 2, 2, 4, null]);
+  });
+  it('knows which results are losses, in a scheme with tiers', () => {
+    const scheme: Scheme = {
+      outcomes: [
+        { key: 'major', label: 'Major win', points: 3, opposite: 'loss' }, { key: 'draw', label: 'Draw', points: 1, opposite: 'draw' },
+        { key: 'loss', label: 'Loss', points: 0, opposite: 'major' },
+      ],
+      bye: { outcome: null, game_points: null }, game_points: 'none',
+    };
+    expect(losingKeys(scheme)).toEqual(['loss']);
   });
 });

@@ -348,6 +348,10 @@ export {
   rankBest, rankWorst, rankMostPlayed, bestOf, worstOf, gamesByPlayed, winStreak, filterByRange, battleYears,
 } from './battles/battleStats'
 export type { StatBattle, WinRecord, GroupStat, TimeRange } from './battles/battleStats'
+export {
+  DEFAULT_TIEBREAKERS, TIEBREAKERS, schemeOutcome, schemeTiebreakers, standings, tiebreakValue, winningKeys,
+} from './packs/standings'
+export type { MatchLike, Scheme, SchemeOutcome, ScoreStatus, Standing, Tiebreaker } from './packs/standings'
 export { wrappedRoutes } from './wrapped/wrappedRoutes'
 export { default as WrappedCard } from './wrapped/WrappedCard'
 export type { ProfilePageProps } from './components/ProfilePage'

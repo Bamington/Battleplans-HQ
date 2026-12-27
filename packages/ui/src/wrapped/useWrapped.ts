@@ -1,5 +1,5 @@
 /**
- * useWrapped.ts — load the signed-in user's battles and minis, and build their
+ * useWrapped.ts — load the signed-in user's battles, events and minis, and build their
  * story. Everything read here is already theirs to read, so no database change
  * was needed. Computed on every visit and never stored: a battle logged late is
  * in the story next time it opens.
@@ -11,21 +11,9 @@ import { avatarUrl } from '../lib/avatars';
 import { friendlyError } from '../lib/errors';
 import { listFriends } from '../lib/friends';
 import { supabase } from '../lib/supabase';
+import { everyRow } from './everyRow';
+import { loadEvents } from './loadEvents';
 import { COMPARE_YEARS, buildWrapped, type WrappedBattle, type WrappedModel, type WrappedStory } from './buildWrapped';
-
-/** Supabase never returns more than this many rows at once, whatever is asked. */
-const PAGE = 1000;
-
-async function everyRow<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
-  const all: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
-    if (error) throw error;
-    const rows = data as T[];
-    all.push(...rows);
-    if (rows.length < PAGE) return all;
-  }
-}
 
 interface GameRow { id: string; name: string; slug: string; supported: boolean }
 
@@ -108,17 +96,20 @@ export async function loadWrapped(year: number): Promise<WrappedStory | null> {
   const userId = session.user.id;
   const from = `${year - COMPARE_YEARS}-01-01`, to = `${year}-12-31`;
 
-  const [profile, battles, models, undated] = await Promise.all([
-    supabase.from('user_profiles').select('handle, avatar_path').eq('id', userId).maybeSingle(),
+  const profile = supabase.from('user_profiles').select('handle, avatar_path').eq('id', userId).maybeSingle().then(r => r.data);
+  const [me, battles, events, models, undated] = await Promise.all([
+    profile,
     loadBattles(userId, from, to),
+    // By username, which is how a public results table lists its players.
+    profile.then(p => loadEvents(userId, p?.handle ?? null, year)),
     loadModels(userId, from, to),
     supabase.from('models').select('id', { count: 'exact', head: true })
       .eq('user_id', userId).eq('status', 'Painted').eq('painted_by_me', true).is('painted_date', null),
   ]);
 
   return buildWrapped({
-    year, battles, models, undated: undated.count ?? 0,
-    person: { handle: profile.data?.handle ?? null, avatarUrl: avatarUrl(profile.data?.avatar_path) },
+    year, battles, events, models, undated: undated.count ?? 0,
+    person: { handle: me?.handle ?? null, avatarUrl: avatarUrl(me?.avatar_path) },
   });
 }
 

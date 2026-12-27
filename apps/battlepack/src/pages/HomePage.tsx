@@ -29,7 +29,7 @@ import {
   AppFooter, Button, ButtonPair, Dropdown, DropdownItem, Input, Modal, NewsColumn, ScrollColumn,
   Select, StoreSelector, useCanCreatePacks, useViewingLocation,
   supabase, AddCircle, Bookmark, GAME_ICONS, Magnifer, MenuDots, Pen2, Shield, TrashBinMinimalistic,
-  COLUMN_ROW, ColumnTabBar, EventPreviewModal,
+  COLUMN_ROW, WrappedCard, ColumnTabBar, EventPreviewModal,
 } from '@battleplans/ui';
 import type { EventPreview } from '@battleplans/ui';
 import type { BadgeColor } from '@battleplans/ui';
@@ -275,6 +275,9 @@ export default function HomePage() {
           />
         )}
       </AppNavbar>
+
+      {/* Personal, so not while a store or club is selected. */}
+      {!storesLoading && !viewingStore && <WrappedCard userId={userId} place="home" />}
 
       <main className="flex flex-1 min-h-0 items-stretch pt-3 md:pt-9 w-full">
         {/* Below lg the columns scroll horizontally and snap, so a second column

@@ -7,6 +7,7 @@ import type { Ref } from 'react';
 import type { WrappedSlideData } from './buildWrapped';
 import { BattlePhotosSlide, BattlesComparedSlide, BattlesSlide, HomeGroundSlide, RecordSlide, RivalSlide, TopGamesSlide } from './slides/PlanSlides';
 import { BoughtByGameSlide, FinishedMinisSlide, FirstLastSlide, PaintedByGameSlide, PaintedComparedSlide, PaintedSlide, PileSlide } from './slides/BenchSlides';
+import { BestFinishSlide, EventsSlide, HostedSlide, PostersSlide } from './slides/PackSlides';
 import { CoverSlide, SummarySlide, TypeSlide } from './slides/BookendSlides';
 
 export interface WrappedSlideViewProps {
@@ -30,6 +31,10 @@ const WrappedSlideView = ({ slide, ...rest }: WrappedSlideViewProps) => {
     case 'compared':        return slide.chapter === 'BattlePlan'
       ? <BattlesComparedSlide data={slide} {...rest} />
       : <PaintedComparedSlide data={slide} {...rest} />;
+    case 'events':          return <EventsSlide data={slide} {...rest} />;
+    case 'best-finish':     return <BestFinishSlide data={slide} {...rest} />;
+    case 'hosted':          return <HostedSlide data={slide} {...rest} />;
+    case 'posters':         return <PostersSlide data={slide} {...rest} />;
     case 'painted':         return <PaintedSlide data={slide} {...rest} />;
     case 'painted-by-game': return <PaintedByGameSlide data={slide} {...rest} />;
     case 'first-last':      return <FirstLastSlide data={slide} {...rest} />;
