@@ -74,11 +74,16 @@ const LAYOUTS: Record<number, { photos: number; share: number }[]> = {
   4: [{ photos: 2, share: 1 }, { photos: 2, share: 1 }],
   5: [{ photos: 1, share: 1.3 }, { photos: 2, share: 1 }, { photos: 2, share: 1 }],
   6: [{ photos: 2, share: 1.15 }, { photos: 2, share: 1 }, { photos: 2, share: 1 }],
+  7: [{ photos: 1, share: 1.6 }, ...Array(3).fill({ photos: 2, share: 1 })],
+  // Five rows are about the shape of a banner. The odd one out gets a row to itself.
+  8: Array(4).fill({ photos: 2, share: 1 }),
+  9: [{ photos: 1, share: 1.6 }, ...Array(4).fill({ photos: 2, share: 1 })],
+  10: Array(5).fill({ photos: 2, share: 1 }),
 };
 
-/** Two to six photos filling all the height on offer. Any beyond six are ignored. A `tag` is a pill in its corner, black unless `tagStyle` says otherwise. */
+/** Two to ten photos filling all the height on offer. Any beyond ten are ignored. A `tag` is a pill in its corner, black unless `tagStyle` says otherwise. */
 export const PhotoGrid = ({ photos, alt, background }: { photos: (string | { url: string; tag: string; tagStyle?: CSSProperties })[]; alt: string; background: string }) => {
-  const shown = photos.slice(0, 6).map(p => (typeof p === 'string' ? { url: p, tag: null, tagStyle: undefined } : p));
+  const shown = photos.slice(0, 10).map(p => (typeof p === 'string' ? { url: p, tag: null, tagStyle: undefined } : p));
   let next = 0;
   const rows = (LAYOUTS[shown.length] ?? []).map(row => ({ share: row.share, photos: shown.slice(next, next += row.photos) }));
   return (

@@ -23,7 +23,7 @@ export interface WrappedPlayerProps {
   keyboard?: boolean;
 }
 
-const CHAPTER_COLOR: Record<Chapter, string> = { Opening: '#ffffff', BattlePlan: '#a78bfa', BattleBench: '#fbbf24', Summary: '#ffffff' };
+const CHAPTER_COLOR: Record<Chapter, string> = { Opening: '#ffffff', BattlePlan: '#a78bfa', BattlePack: '#34d399', BattleBench: '#fbbf24', Summary: '#ffffff' };
 const SWIPE = 40;
 
 const WrappedPlayer = ({ story, onClose, keyboard = true }: WrappedPlayerProps) => {
@@ -91,7 +91,7 @@ const WrappedPlayer = ({ story, onClose, keyboard = true }: WrappedPlayerProps) 
               <button
                 key={chapter} type="button" aria-current={on ? 'step' : undefined}
                 onClick={() => go(slides.findIndex(s => s.chapter === chapter))}
-                className="flex-1 h-full px-1 text-sm font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-white rounded"
+                className={`flex-auto h-full px-1 ${chapters.length > 3 ? 'text-xs sm:text-sm' : 'text-sm'} font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-white rounded`}
                 style={{ color: on ? CHAPTER_COLOR[chapter] : '#a1a1aa' }}
               >
                 {chapter}

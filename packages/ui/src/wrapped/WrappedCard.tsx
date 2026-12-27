@@ -15,6 +15,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Button from '../components/Button';
 import { supabase } from '../lib/supabase';
 import { MIN } from './buildWrapped';
+import { countEvents } from './loadEvents';
 import { REPORT_PATH, isReportSeason, reportYear } from './reportYear';
 
 export interface WrappedCardViewProps {
@@ -39,7 +40,7 @@ export const WrappedCardView = ({ year, onOpen }: WrappedCardViewProps) => (
           <span className="block text-lg sm:text-2xl">Your {year}</span>
           <span className="block text-[1.7rem] sm:text-4xl">After Action Report</span>
         </h2>
-        <p className="hidden sm:block mt-1.5 font-body text-sm text-neutral-200">Your year in battles and minis, ready to share.</p>
+        <p className="hidden sm:block mt-1.5 font-body text-sm text-neutral-200">Your year in battles, events and minis, ready to share.</p>
       </div>
       <Button className="aar-glow shrink-0" onClick={onOpen}>View report</Button>
     </div>
@@ -57,8 +58,9 @@ async function hasReport(userId: string, year: number): Promise<boolean> {
       .gte('painted_date', from).lte('painted_date', to).order('count', { ascending: false }).limit(MIN.painted),
   ]);
   // An invitation, not the report: if it can't be checked, it isn't offered.
-  return (battles.data?.length ?? 0) >= MIN.battles
-    || (models.data ?? []).reduce((sum, m) => sum + (m.count as number), 0) >= MIN.painted;
+  if ((battles.data?.length ?? 0) >= MIN.battles) return true;
+  if ((models.data ?? []).reduce((sum, m) => sum + (m.count as number), 0) >= MIN.painted) return true;
+  return (await countEvents(userId, year)) >= MIN.eventsAlone;
 }
 
 export interface WrappedCardProps {

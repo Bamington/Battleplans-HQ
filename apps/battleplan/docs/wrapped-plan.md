@@ -1,7 +1,8 @@
 # Battleplan After Action Report ("Wrapped" in the code): build plan
 
-Status: **phases 1 to 3 built on branch `wrapped`; the new export not yet
-confirmed on a phone.** Written 2026-12-26, updated 2026-12-27. Open it at
+Status: **phases 1 to 3 shipped 2026-12-27; phase 4 built on branch
+`wrapped-battlepack`. The export is not yet confirmed on a phone.** Written
+2026-12-26, updated 2026-12-28. Open it at
 `/app/after-action-report/2026`, or with sample years at `/gallery/wrapped`.
 Design: https://claude.ai/artifact/BQFzTpfMUMVpzrhasTMQr7
 
@@ -58,8 +59,11 @@ starting points, kept in one file.
 | Win record and streak | with the chapter |
 | Battle photos | 3+ photos |
 | Compared with previous years | battles in an earlier year |
-| **BattlePack chapter** | 1+ published event in 2026 |
-| Events by game / Best finish / Events you ran | entered one / finished with public scores / organised one |
+| **BattlePack chapter** | 1+ published event that has started; 2+ when it is the only chapter |
+| Events entered | entered one |
+| Best finish | 4+ players, over, results public, no knockout |
+| Events you ran | organised one (seats when anyone signed up, otherwise a calendar) |
+| Posters | 3+ banners from events you ran |
 | **BattleBench chapter** | 3+ minis painted |
 | Minis by month | with the chapter |
 | Minis by game | 2+ games |
@@ -152,9 +156,17 @@ Each phase can ship by itself.
    **Built** (2026-12-27). A year's report comes out on 26 December; the card is
    on both home screens until the end of February, and on
    both stats pages all year (`WrappedCard.tsx`, `reportYear.ts`).
-4. **BattlePack chapter.** Last, because so few people have data. `standings()`
-   moves to `packages/ui`; best finish reads only events whose scores are
-   public. May need one small read function, additive.
+4. **BattlePack chapter.** Last, because so few people have data.
+   **Built** (2026-12-28), with no database change: `loadEvents.ts` reads
+   `my_battlepacks()`, the player lists and the public event page. Settled:
+   - `standings()` moved to `packages/ui/src/packs/standings.ts`. `placeOf()`
+     gives players who are level the same place.
+   - Knockout events have no finish: their table doesn't say who won.
+   - Test venues, drafts and events still to come are left out, and so is
+     anything before 2026 (an archive added afterwards). No comparison.
+   - Types: Warlord (runs events, plays and paints), Organiser (runs events),
+     Contender (only enters them). Everyone else keeps the type they had.
+   - The report opens in BattlePack too, with the card on Your Profile.
 5. **Later.** Android sharing, count-up animation, longest on the desk, paint of
    the year, a venue version from Store Stats.
 

@@ -569,7 +569,7 @@ a standings table and a team total are both made of.
   (`battlepack_set_score`) is confirmed on the spot; confirming a report is
   that function called with the reported number. A player cannot touch a
   confirmed score. Withdrawing is a DELETE; there is no third state.
-- **`standings()` in packs.ts is the ONE computation.** The editor hands it
+- **`standings()` is the ONE computation** (`packages/ui/src/packs/standings.ts`, re-exported by packs.ts; the After Action Report reads it too)**.** The editor hands it
   every row on the pack joined to the roster; the public page hands it the
   confirmed rows `battlepack_by_slug` chose to send. Only confirmed points
   are summed; a reported one is carried as `reported` so the editor's table
