@@ -143,11 +143,11 @@ const Counter = ({
             onChange={e => setEditVal(e.target.value)}
             onBlur={commitEdit}
             onKeyDown={onKeyDown}
-            className="w-12 text-center text-sm font-medium font-body text-gray-900 dark:text-white bg-transparent border-b border-gray-400 dark:border-gray-500 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            className="w-12 text-center text-sm tabular-nums font-medium font-body text-gray-900 dark:text-white bg-transparent border-b border-gray-400 dark:border-gray-500 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           />
         ) : (
           <span
-            className="min-w-[1.5rem] text-center text-sm font-medium font-body text-gray-900 dark:text-white cursor-text select-none"
+            className="min-w-[1.5rem] text-center text-sm tabular-nums font-medium font-body text-gray-900 dark:text-white cursor-text select-none"
             aria-live="polite"
             onDoubleClick={startEdit}
             title="Double-click to edit"

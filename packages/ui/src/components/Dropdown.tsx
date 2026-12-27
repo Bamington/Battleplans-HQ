@@ -216,6 +216,9 @@ const Dropdown = ({
           ref={menuRef}
           className={[
             'fixed z-50 rounded-lg shadow-lg',
+            // Grows out of the corner nearest the trigger.
+            'motion-safe:animate-pop-in',
+            align === 'right' ? 'origin-top-right' : 'origin-top-left',
             'bg-white dark:bg-gray-700',
             'border border-gray-100 dark:border-gray-600',
             menuClassName,

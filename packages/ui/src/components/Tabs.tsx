@@ -22,6 +22,7 @@
 
 import React, { useState } from 'react';
 import Select from './Select';
+import { useGlidingHighlight } from '../hooks/useGlidingHighlight';
 
 // ── Type definitions ──────────────────────────────────────────────────────────
 
@@ -104,11 +105,24 @@ const listClasses: Record<TabsVariant, string> = {
 
 /** Active tab button classes per variant */
 const activeTabClasses: Record<TabsVariant, string> = {
-  default:   'inline-flex items-center gap-2 p-4 rounded-t-lg text-blue-600 bg-gray-100 dark:bg-gray-800 dark:text-blue-500',
-  underline: 'inline-flex items-center gap-2 p-4 border-b-2 border-blue-600 text-blue-600 dark:text-blue-500 dark:border-blue-500',
-  pills:     'inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-white bg-blue-600',
-  fullWidth: 'inline-flex flex-1 items-center justify-center gap-2 p-4 text-blue-600 bg-gray-100 dark:bg-gray-800 dark:text-blue-500',
-  segmented: 'inline-flex flex-1 items-center justify-center gap-2 px-3 py-2 bg-primary-600 text-white',
+  default:   'inline-flex items-center gap-2 p-4 rounded-t-lg text-blue-600 dark:text-blue-500',
+  underline: 'inline-flex items-center gap-2 p-4 border-b-2 border-transparent text-blue-600 dark:text-blue-500',
+  pills:     'inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-white',
+  fullWidth: 'inline-flex flex-1 items-center justify-center gap-2 p-4 text-blue-600 dark:text-blue-500',
+  segmented: 'inline-flex flex-1 items-center justify-center gap-2 px-3 py-2 text-white',
+};
+
+/**
+ * The active tab's highlight, per variant. A separate element inside the active
+ * button rather than the button's own background, so it can glide to the next
+ * tab — see useGlidingHighlight.
+ */
+const highlightClasses: Record<TabsVariant, string> = {
+  default:   'inset-0 rounded-t-lg bg-gray-100 dark:bg-gray-800',
+  underline: 'inset-x-0 -bottom-0.5 h-0.5 bg-blue-600 dark:bg-blue-500',
+  pills:     'inset-0 rounded-full bg-blue-600',
+  fullWidth: 'inset-0 bg-gray-100 dark:bg-gray-800',
+  segmented: 'inset-0 rounded-[inherit] bg-primary-600',
 };
 
 /** Inactive tab button classes per variant */
@@ -177,6 +191,8 @@ const Tabs = ({
   const isControlled = controlledTab !== undefined;
   const activeTab    = isControlled ? controlledTab : uncontrolledTab;
 
+  const { itemRef, highlightRef } = useGlidingHighlight(activeTab);
+
   const selectTab = (tabId: string) => {
     if (!isControlled) setUncontrolledTab(tabId);
     onTabChange?.(tabId);
@@ -206,7 +222,7 @@ const Tabs = ({
           beside it resolves by stylesheet order rather than by the order the
           classes are written — so the bar would keep showing. */}
       <div className={mobileDropdown ? 'hidden md:block' : ''}>
-      <div role="tablist" className={listClasses[variant]}>
+      <div role="tablist" className={`isolate ${listClasses[variant]}`}>
         {tabs.map((tab, index) => {
           const isActive   = tab.id === activeTab;
           const isDisabled = tab.disabled ?? false;
@@ -224,6 +240,7 @@ const Tabs = ({
           return (
             <button
               key={tab.id}
+              ref={itemRef(tab.id)}
               role="tab"
               type="button"
               aria-selected={isActive}
@@ -231,8 +248,15 @@ const Tabs = ({
               id={`tab-${tab.id}`}
               disabled={isDisabled}
               onClick={() => !isDisabled && selectTab(tab.id)}
-              className={`font-body ${buttonClasses}`}
+              className={`relative font-body ${buttonClasses}`}
             >
+              {isActive && !isDisabled && (
+                <span
+                  ref={highlightRef}
+                  aria-hidden="true"
+                  className={`absolute -z-10 ${highlightClasses[variant]}`}
+                />
+              )}
               {tab.icon && (
                 <span className="shrink-0" aria-hidden="true">
                   {tab.icon}
