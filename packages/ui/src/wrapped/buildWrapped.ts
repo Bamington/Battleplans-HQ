@@ -67,6 +67,8 @@ export interface Tally { name: string; count: number; slug?: string }
 /** One for each mini in the group, null where there is no photo of it. */
 export type MiniPhotos = (string | null)[];
 export interface DatedPhoto { url: string; date: string }
+/** `opponents` are public names, and empty when nobody was recorded. */
+export interface BattlePhoto { url: string; result: BattleResult; opponents: string[] }
 export interface PaintedMini { name: string; date: string; photo: string | null; game: { name: string; slug: string } | null }
 export type Chapter = 'Opening' | 'BattlePlan' | 'BattleBench' | 'Summary';
 export type ChapterApp = 'BattlePlan' | 'BattleBench';
@@ -97,7 +99,7 @@ export type WrappedSlideData =
       won: number; lost: number; drew: number; /** Oldest first, the latest RIVAL_RESULTS. */ results: BattleResult[] }
   | { kind: 'record'; chapter: 'BattlePlan'; won: number; lost: number; drew: number;
       run: { length: number; fromMonth: number; toMonth: number } | null }
-  | { kind: 'battle-photos'; chapter: 'BattlePlan'; photos: string[]; total: number; battles: number }
+  | { kind: 'battle-photos'; chapter: 'BattlePlan'; photos: BattlePhoto[]; total: number; battles: number }
   | { kind: 'compared'; chapter: ChapterApp; against: number; diff: number;
       years: { year: number; count: number }[]; rows: CompareRow[] }
   | { kind: 'painted'; chapter: 'BattleBench'; total: number; byMonth: number[]; photo: string | null }
@@ -183,9 +185,10 @@ function comparison(year: number, countIn: (y: number) => number) {
 // ── The BattlePlan chapter ────────────────────────────────────────────────────
 
 /** Up to six photos: one from each battle, newest first, then their others. */
-function pickBattlePhotos(battles: WrappedBattle[]): string[] {
+function pickBattlePhotos(battles: WrappedBattle[]): BattlePhoto[] {
   const withPhotos = [...battles].sort(oldestFirst).reverse().filter(b => b.photos.length);
-  return [...withPhotos.map(b => b.photos[0]), ...withPhotos.flatMap(b => b.photos.slice(1))].slice(0, MAX_PHOTOS);
+  const of = (b: WrappedBattle, urls: string[]) => urls.map(url => ({ url, result: b.result, opponents: b.opponents.map(publicName) }));
+  return [...withPhotos.flatMap(b => of(b, b.photos.slice(0, 1))), ...withPhotos.flatMap(b => of(b, b.photos.slice(1)))].slice(0, MAX_PHOTOS);
 }
 
 function planChapter(input: WrappedInput) {
@@ -205,7 +208,7 @@ function planChapter(input: WrappedInput) {
     slides.push({
       kind: 'top-games', chapter, games: games.slice(0, 5).map(tally), different: games.length,
       tied: games[0].played === games[1].played,
-      photo: pickBattlePhotos(ofTopGame)[0] ?? null,
+      photo: pickBattlePhotos(ofTopGame)[0]?.url ?? null,
     });
   }
 
@@ -267,7 +270,7 @@ function planChapter(input: WrappedInput) {
     slides.push({ kind: 'compared', chapter, against: past.against, diff: battles.length - past.before, years: past.years, rows });
   }
 
-  return { slides, battles, record, streak, games, home, rival: rivalStat, photos, up: past ? battles.length - past.before : 0 };
+  return { slides, battles, record, streak, games, home, rival: rivalStat, photos: photos.map(p => p.url), up: past ? battles.length - past.before : 0 };
 }
 
 // ── The BattleBench chapter ───────────────────────────────────────────────────
@@ -478,4 +481,5 @@ export function buildWrapped(input: WrappedInput): WrappedStory | null {
 
 /** Whether a slide names or pictures somebody other than its owner. */
 export const showsSomeoneElse = (slide: WrappedSlideData) =>
-  slide.kind === 'rival' || (slide.kind === 'summary' && !!slide.plan?.some(s => s.rival));
+  slide.kind === 'rival' || (slide.kind === 'battle-photos' && slide.photos.some(p => p.opponents.length > 0))
+  || (slide.kind === 'summary' && !!slide.plan?.some(s => s.rival));

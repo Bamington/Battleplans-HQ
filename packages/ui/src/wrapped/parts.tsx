@@ -76,19 +76,19 @@ const LAYOUTS: Record<number, { photos: number; share: number }[]> = {
   6: [{ photos: 2, share: 1.15 }, { photos: 2, share: 1 }, { photos: 2, share: 1 }],
 };
 
-/** Two to six photos filling all the height on offer. Any beyond six are ignored. A `tag` is a pill in its corner. */
-export const PhotoGrid = ({ photos, alt, background }: { photos: (string | { url: string; tag: string })[]; alt: string; background: string }) => {
-  const shown = photos.slice(0, 6).map(p => (typeof p === 'string' ? { url: p, tag: null } : p));
+/** Two to six photos filling all the height on offer. Any beyond six are ignored. A `tag` is a pill in its corner, black unless `tagStyle` says otherwise. */
+export const PhotoGrid = ({ photos, alt, background }: { photos: (string | { url: string; tag: string; tagStyle?: CSSProperties })[]; alt: string; background: string }) => {
+  const shown = photos.slice(0, 6).map(p => (typeof p === 'string' ? { url: p, tag: null, tagStyle: undefined } : p));
   let next = 0;
   const rows = (LAYOUTS[shown.length] ?? []).map(row => ({ share: row.share, photos: shown.slice(next, next += row.photos) }));
   return (
     <div className="flex-1 min-h-0 flex flex-col" style={{ gap: u(4) }}>
       {rows.map(row => (
         <div key={row.photos[0].url} className="min-h-0 flex" style={{ flex: `${row.share} 1 0px`, gap: u(4) }}>
-          {row.photos.map(({ url, tag }) => (
+          {row.photos.map(({ url, tag, tagStyle }) => (
             <div key={url} className="relative flex-1 min-w-0">
               <Photo url={url} alt={alt} background={background} className="w-full h-full" />
-              {tag && <Pill style={{ position: 'absolute', left: u(8), bottom: u(8) }}>{tag}</Pill>}
+              {tag && <Pill style={{ position: 'absolute', left: u(8), bottom: u(8), maxWidth: `calc(100% - ${u(16)})`, overflowWrap: 'anywhere', ...tagStyle }}>{tag}</Pill>}
             </div>
           ))}
         </div>

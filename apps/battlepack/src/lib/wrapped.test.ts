@@ -111,7 +111,19 @@ describe('battles', () => {
   });
   it('uses one photo per battle, newest first, before a second from any', () => {
     const got = slide({ battles: [battle('2026-01-01', { photos: ['old1', 'old2'] }), battle('2026-02-01', { photos: ['new1'] }), battle('2026-03-01')] }, 'battle-photos')!;
-    expect(got).toMatchObject({ photos: ['new1', 'old1', 'old2'], total: 3, battles: 2 });
+    expect(got).toMatchObject({ total: 3, battles: 2 });
+    expect(got.photos.map(p => p.url)).toEqual(['new1', 'old1', 'old2']);
+  });
+  it('says who each photographed battle was against and how it went', () => {
+    const battles = [
+      battle('2026-03-01', { photos: ['a'], result: 'lost', opponents: [{ id: 's', name: 'Sam Example', handle: null, avatarUrl: null }] }),
+      battle('2026-02-01', { photos: ['b'], result: 'won' }), battle('2026-01-01', { photos: ['c'], result: 'drew' }),
+    ];
+    const got = slide({ battles }, 'battle-photos')!;
+    expect(got.photos).toEqual([
+      { url: 'a', result: 'lost', opponents: ['Sam E.'] }, { url: 'b', result: 'won', opponents: [] }, { url: 'c', result: 'drew', opponents: [] },
+    ]);
+    expect(showsSomeoneElse(got)).toBe(true);
   });
   it('compares with the last year that had battles, and greens only a better win rate', () => {
     const battles = [...three({}), battle('2024-01-01', { result: 'lost' }), battle('2024-02-01')];

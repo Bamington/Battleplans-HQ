@@ -84,7 +84,7 @@ const Contents = ({ onClose, story, index }: Omit<WrappedShareSheetProps, 'open'
       )}
       {hasOthers && (
         <div className="self-stretch">
-          <Checkbox label="Hide other people’s names and photos" checked={hideNames} onChange={e => setHideNames(e.target.checked)} />
+          <Checkbox label="Hide other people’s names and profile pictures" checked={hideNames} onChange={e => setHideNames(e.target.checked)} />
         </div>
       )}
       <div className="self-stretch flex flex-col gap-2">

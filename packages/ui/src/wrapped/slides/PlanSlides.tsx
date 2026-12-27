@@ -5,7 +5,7 @@
 
 import type { ReactNode } from 'react';
 import WrappedSlide from '../WrappedSlide';
-import { MONTHS } from '../buildWrapped';
+import { MONTHS, type BattlePhoto } from '../buildWrapped';
 import { Big, Compared, Drawing, Face, GameIcon, Inset, Photo, PhotoGrid, boxPath, circlePath, fitSize, personName } from '../parts';
 import { CONTENT_WIDTH, EDGE, LOSS, PLAN, WIN, u } from '../theme';
 import { GAME_BANNERS } from '../../lib/gameArt';
@@ -235,9 +235,23 @@ export const RecordSlide = ({ data, year, ref }: SlideProps<'record'>) => {
   );
 };
 
-export const BattlePhotosSlide = ({ data, year, ref }: SlideProps<'battle-photos'>) => (
+const OUTCOME = { won: 'Won', lost: 'Lost', drew: 'Drew' } as const;
+
+/** "Won vs @natehaig", "Lost vs Nathan H. +2", or just "Won". */
+const outcome = ({ result, opponents: [first, ...rest] }: BattlePhoto, hideNames?: boolean) =>
+  !first || hideNames ? OUTCOME[result] : `${OUTCOME[result]} vs ${first}${rest.length ? ` +${rest.length}` : ''}`;
+
+export const BattlePhotosSlide = ({ data, year, hideNames, ref }: SlideProps<'battle-photos'>) => (
   <WrappedSlide ref={ref} year={year} colors={PLAN.deep} label="Battle photos">
-    <PhotoGrid photos={data.photos} alt="One of your battles" background="#5b21b6" />
+    <PhotoGrid
+      alt="One of your battles" background="#5b21b6"
+      photos={data.photos.map(p => {
+        const tag = outcome(p, hideNames);
+        // Small enough that the longest username isn't split across lines.
+        const longest = Math.max(...tag.split(' ').map(word => word.length));
+        return { url: p.url, tag, tagStyle: { background: RESULT[p.result][1], color: '#111113', fontSize: u(Math.min(13, 215 / longest)) } };
+      })}
+    />
     <Inset top={20}>
       <Big heading size={60}>{data.total.toLocaleString()} photos</Big>
       <div style={{ marginTop: u(4), fontWeight: 500, color: PLAN.deep.footer }}>from {data.battles} of your battles</div>
