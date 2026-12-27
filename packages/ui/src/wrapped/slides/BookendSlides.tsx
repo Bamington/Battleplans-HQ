@@ -50,6 +50,9 @@ const TONES: Record<TypeBand['tone'], [background: string, color: string]> = {
   plan:       ['#7c3aed', '#ffffff'],
   planDark:   ['#4c1d95', '#ffffff'],
   win:        ['#4ade80', '#052e16'],
+  pack:       ['#34d399', '#022c22'],
+  packDark:   ['#065f46', '#ffffff'],
+  packLight:  ['#a7f3d0', '#022c22'],
   bench:      ['#f59e0b', '#431407'],
   benchLight: ['#fcd34d', '#431407'],
   benchDark:  ['#92400e', '#ffffff'],
@@ -93,19 +96,19 @@ const Results = ({ won, lost, drew }: { won: number; lost: number; drew: number 
   </span>
 );
 
-/** One stat on the card. The first is bigger, and is always a number. */
-const Stat = ({ stat, lead, hideNames, tint }: { stat: SummaryStat; lead: boolean; hideNames?: boolean; tint: string }) => {
+/** One stat on the card. The first is bigger, and is always a number. `dense` is for a card with all three apps on it. */
+const Stat = ({ stat, lead, dense, hideNames, tint }: { stat: SummaryStat; lead: boolean; dense: boolean; hideNames?: boolean; tint: string }) => {
   const hidden = stat.rival && hideNames;
   const value = hidden ? 'Top secret' : stat.value;
-  const pictureSize = stat.wide ? 44 : 34;
+  const pictureSize = stat.wide && !dense ? 44 : 34;
   const width = stat.wide ? 248 : 144;
   return (
     <div className={`min-w-0 flex items-center ${stat.wide ? 'col-span-2' : ''}`} style={{ gap: u(stat.wide ? 12 : 8) }}>
       {stat.icon && <GameIcon slug={stat.icon} size={pictureSize} />}
       {stat.rival && <Face url={hidden ? null : stat.rival.avatarUrl} name={hidden ? '?' : stat.value} size={pictureSize} background={tint} />}
       <div className="min-w-0">
-        <Big size={fitSize(value, lead ? 44 : stat.wide ? 28 : 24, width, lead || stat.wide ? 1 : 2)} color={stat.win ? '#86efac' : undefined}>{value}</Big>
-        <div className="flex items-center" style={{ gap: u(10), marginTop: u(3), fontSize: u(13), fontWeight: 500, lineHeight: 1.2 }}>
+        <Big size={fitSize(value, lead ? (dense ? 34 : 44) : stat.wide && !dense ? 28 : 24, width, lead || stat.wide ? 1 : 2)} color={stat.win ? '#86efac' : undefined}>{value}</Big>
+        <div className="flex items-center" style={{ gap: u(10), marginTop: u(dense ? 1 : 3), fontSize: u(13), fontWeight: 500, lineHeight: 1.2 }}>
           {stat.label}
           {stat.rival && <Results {...stat.rival} />}
         </div>
@@ -119,35 +122,39 @@ const rowsOf = (stats: SummaryStat[]) => {
   return wide + Math.ceil((stats.length - wide) / 2);
 };
 
-const StatBlock = ({ stats, background, color, tint, hideNames }: { stats: SummaryStat[]; background: string; color: string; tint: string; hideNames?: boolean }) => (
+const StatBlock = ({ stats, dense, background, color, tint, hideNames }: { stats: SummaryStat[]; dense: boolean; background: string; color: string; tint: string; hideNames?: boolean }) => (
   <div className="min-h-0 grid grid-cols-2" style={{
     // Taller with more in it, so rows stay the same height in either block.
     flex: `${rowsOf(stats)} 1 0px`, background, color, padding: `${u(10)} ${u(EDGE)}`, columnGap: u(12), alignContent: 'space-evenly',
   }}>
-    {stats.map((stat, i) => <Stat key={stat.label} stat={stat} lead={i === 0} hideNames={hideNames} tint={tint} />)}
+    {stats.map((stat, i) => <Stat key={stat.label} stat={stat} lead={i === 0} dense={dense} hideNames={hideNames} tint={tint} />)}
   </div>
 );
 
-export const SummarySlide = ({ data, year, hideNames, ref }: SlideProps<'summary'>) => (
-  <WrappedSlide ref={ref} year={year} colors={NEUTRAL} label="Your year in one card">
-    <Inset top={36} bottom={18}>
-      <div className="flex items-center" style={{ gap: u(14) }}>
-        <Face url={data.person.avatarUrl} name={personName(data.person)} size={68} />
-        <div className="min-w-0">
-          <Big heading size={50}>My {year}</Big>
-          {data.person.handle && <div className="truncate" style={{ marginTop: u(4), fontWeight: 500, lineHeight: 1.2 }}>{personName(data.person)}</div>}
-          <div style={{ fontWeight: 500, lineHeight: 1.2, color: NEUTRAL.footer }}>{data.type}</div>
+export const SummarySlide = ({ data, year, hideNames, ref }: SlideProps<'summary'>) => {
+  const dense = !!(data.plan && data.pack && data.bench);
+  return (
+    <WrappedSlide ref={ref} year={year} colors={NEUTRAL} label="Your year in one card">
+      <Inset top={36} bottom={18}>
+        <div className="flex items-center" style={{ gap: u(14) }}>
+          <Face url={data.person.avatarUrl} name={personName(data.person)} size={68} />
+          <div className="min-w-0">
+            <Big heading size={50}>My {year}</Big>
+            {data.person.handle && <div className="truncate" style={{ marginTop: u(4), fontWeight: 500, lineHeight: 1.2 }}>{personName(data.person)}</div>}
+            <div style={{ fontWeight: 500, lineHeight: 1.2, color: NEUTRAL.footer }}>{data.type}</div>
+          </div>
         </div>
+      </Inset>
+      <div className="flex-1 min-h-0 flex flex-col">
+        {data.plan && <StatBlock stats={data.plan} dense={dense} background="#6d28d9" color="#ffffff" tint="#4c1d95" hideNames={hideNames} />}
+        {data.pack && <StatBlock stats={data.pack} dense={dense} background="#34d399" color="#022c22" tint="#065f46" />}
+        {data.photos.length > 0 && (
+          <div className="min-h-0 flex" style={{ flex: '1.6 1 0px' }}>
+            {data.photos.map(url => <Photo key={url} url={url} alt="" background="#27272a" className="flex-1 min-w-0" />)}
+          </div>
+        )}
+        {data.bench && <StatBlock stats={data.bench} dense={dense} background="#f59e0b" color="#431407" tint="#b45309" />}
       </div>
-    </Inset>
-    <div className="flex-1 min-h-0 flex flex-col">
-      {data.plan && <StatBlock stats={data.plan} background="#6d28d9" color="#ffffff" tint="#4c1d95" hideNames={hideNames} />}
-      {data.photos.length > 0 && (
-        <div className="min-h-0 flex" style={{ flex: '1.6 1 0px' }}>
-          {data.photos.map(url => <Photo key={url} url={url} alt="" background="#27272a" className="flex-1 min-w-0" />)}
-        </div>
-      )}
-      {data.bench && <StatBlock stats={data.bench} background="#f59e0b" color="#431407" tint="#b45309" />}
-    </div>
-  </WrappedSlide>
-);
+    </WrappedSlide>
+  );
+};

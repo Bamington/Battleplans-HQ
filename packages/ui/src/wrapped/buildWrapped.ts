@@ -1,10 +1,10 @@
 /**
- * buildWrapped.ts — one person's battles and minis in, their Wrapped story out:
+ * buildWrapped.ts — one person's battles, events and minis in, their Wrapped story out:
  * the list of slides, each with the numbers it shows. No React, no Supabase.
  * Tests: apps/battlepack/src/lib/wrapped.test.ts.
  *
  * A slide is left out when there isn't enough data for it, and a chapter when
- * there isn't enough for the chapter. Somebody with neither chapter gets null.
+ * there isn't enough for the chapter. Somebody with no chapter gets null.
  *
  * What is counted:
  *   - Battles use the same functions as BattlePlan's stats page.
@@ -14,6 +14,8 @@
  *   - The pile, and what you bought, is only minis you own, whoever painted them.
  *   - Rivals come from one-on-one battles. With several opponents, your loss
  *     isn't necessarily a win for any one of them.
+ *   - Events count in the year they start. Every sign-up is a seat, except
+ *     the waitlist. There is no comparison: BattlePack opened in 2026.
  *   - Slides get posted, so nobody else's full name is ever on one: it is their
  *     username, or "Nathan H." for somebody without an account (publicName).
  */
@@ -49,6 +51,23 @@ export interface WrappedModel {
   photo: string | null;
 }
 
+/** A BattlePack event they entered, ran, or both. */
+export interface WrappedEvent {
+  id: string;
+  name: string;
+  /** The day it started. */
+  date: string;
+  game: { id: string; name: string; slug: string } | null;
+  /** Its own banner, never a game's artwork. */
+  banner: string | null;
+  entered: boolean;
+  hosted: boolean;
+  /** Who signed up, by id. Only filled in for events they ran. */
+  players: string[];
+  /** Null unless it is over and its results are public. */
+  finish: { place: number; field: number; record: { won: number; lost: number; drew: number } | null } | null;
+}
+
 export interface WrappedPerson { handle: string | null; avatarUrl: string | null }
 
 export interface WrappedInput {
@@ -56,6 +75,8 @@ export interface WrappedInput {
   person: WrappedPerson;
   /** This year's and the COMPARE_YEARS before it. Others are ignored. */
   battles: WrappedBattle[];
+  /** This year's only. */
+  events: WrappedEvent[];
   models: WrappedModel[];
   /** Painted minis with no painted date. */
   undated: number;
@@ -70,7 +91,7 @@ export interface DatedPhoto { url: string; date: string }
 /** `opponents` are public names, and empty when nobody was recorded. */
 export interface BattlePhoto { url: string; result: BattleResult; opponents: string[] }
 export interface PaintedMini { name: string; date: string; photo: string | null; game: { name: string; slug: string } | null }
-export type Chapter = 'Opening' | 'BattlePlan' | 'BattleBench' | 'Summary';
+export type Chapter = 'Opening' | 'BattlePlan' | 'BattlePack' | 'BattleBench' | 'Summary';
 export type ChapterApp = 'BattlePlan' | 'BattleBench';
 
 export interface CompareRow {
@@ -86,7 +107,7 @@ export interface SummaryStat {
   rival?: { avatarUrl: string | null; won: number; lost: number; drew: number };
 }
 
-export interface TypeBand { value: number; label: string; tone: 'plan' | 'planDark' | 'win' | 'bench' | 'benchDark' | 'benchLight'; photo: string | null }
+export interface TypeBand { value: number; label: string; tone: 'plan' | 'planDark' | 'win' | 'pack' | 'packDark' | 'packLight' | 'bench' | 'benchDark' | 'benchLight'; photo: string | null }
 
 export type WrappedSlideData =
   | { kind: 'cover'; chapter: 'Opening'; person: WrappedPerson; painterOnly: boolean }
@@ -102,6 +123,13 @@ export type WrappedSlideData =
   | { kind: 'battle-photos'; chapter: 'BattlePlan'; photos: BattlePhoto[]; total: number; battles: number }
   | { kind: 'compared'; chapter: ChapterApp; against: number; diff: number;
       years: { year: number; count: number }[]; rows: CompareRow[] }
+  | { kind: 'events'; chapter: 'BattlePack'; total: number; games: Tally[]; other: number; photo: string | null }
+  | { kind: 'best-finish'; chapter: 'BattlePack'; name: string; game: { name: string; slug: string } | null; photo: string | null;
+      person: WrappedPerson } & NonNullable<WrappedEvent['finish']>
+  | { kind: 'hosted'; chapter: 'BattlePack'; total: number; seats: number; people: number; byMonth: number[];
+      /** The fullest first. Empty when nobody signed up here. */
+      fullest: { name: string; players: number; photo: string | null; slug?: string }[] }
+  | { kind: 'posters'; chapter: 'BattlePack'; photos: string[]; total: number }
   | { kind: 'painted'; chapter: 'BattleBench'; total: number; byMonth: number[]; photo: string | null }
   | { kind: 'painted-by-game'; chapter: 'BattleBench'; total: number; games: (Tally & { photos: MiniPhotos })[];
       other: number; otherPhotos: MiniPhotos; tied: boolean }
@@ -111,7 +139,7 @@ export type WrappedSlideData =
   | { kind: 'bought-by-game'; chapter: 'BattleBench'; total: number; games: Tally[]; other: number; tied: boolean }
   | { kind: 'type'; chapter: 'Summary'; person: WrappedPerson; name: string; line: string; bands: TypeBand[] }
   | { kind: 'summary'; chapter: 'Summary'; person: WrappedPerson; type: string;
-      plan: SummaryStat[] | null; bench: SummaryStat[] | null; photos: string[] };
+      plan: SummaryStat[] | null; pack: SummaryStat[] | null; bench: SummaryStat[] | null; photos: string[] };
 
 export interface WrappedStory {
   year: number;
@@ -128,6 +156,12 @@ export const COMPARE_YEARS = 3;
 /** What a year needs before a slide, or a whole chapter, is worth showing. */
 export const MIN = {
   battles: 3,
+  /** One event is worth a chapter beside another app's, but isn't a report by itself. */
+  events: 1,
+  eventsAlone: 2,
+  /** Third of three isn't a finish to post. */
+  field: 4,
+  posters: 3,
   painted: 3,
   games: 2,
   homeGround: 3,
@@ -150,6 +184,12 @@ const monthOf = (date: string) => Number(date.slice(5, 7)) - 1;
 const minis = (models: WrappedModel[]) => models.reduce((n, m) => n + (m.count > 0 ? m.count : 1), 0);
 const signed = (n: number) => (n > 0 ? `+${n.toLocaleString()}` : n < 0 ? `−${Math.abs(n).toLocaleString()}` : '0');
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "1st", "22nd", "113th". */
+export function ordinal(n: number): string {
+  const teen = n % 100 > 10 && n % 100 < 14;
+  return `${n.toLocaleString()}${(!teen && ['th', 'st', 'nd', 'rd'][n % 10]) || 'th'}`;
+}
 
 /** What a slide calls somebody else: "@natehaig", or "Nathan H." without an account. */
 export function publicName({ name, handle }: { name: string; handle: string | null }): string {
@@ -273,6 +313,68 @@ function planChapter(input: WrappedInput) {
   return { slides, battles, record, streak, games, home, rival: rivalStat, photos: photos.map(p => p.url), up: past ? battles.length - past.before : 0 };
 }
 
+// ── The BattlePack chapter ────────────────────────────────────────────────────
+
+const MAX_EVENT_GAMES = 4;
+const MAX_POSTERS = 10;
+
+function packChapter(input: WrappedInput) {
+  const events = input.events.filter(e => yearOf(e.date) === input.year).sort((a, b) => a.date.localeCompare(b.date));
+  const entered = events.filter(e => e.entered), hosted = events.filter(e => e.hosted);
+  if (events.length < MIN.events) return null;
+
+  const slides: WrappedSlideData[] = [];
+  const chapter = 'BattlePack' as const;
+  const gamesOf = (list: WrappedEvent[]): Tally[] => {
+    const games = new Map<string, Tally>();
+    for (const { game } of list) {
+      if (!game) continue;
+      const tally = games.get(game.id) ?? { name: game.name, slug: game.slug, count: 0 };
+      tally.count += 1;
+      games.set(game.id, tally);
+    }
+    return [...games.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  };
+  const latestBanner = (list: WrappedEvent[]) => [...list].reverse().find(e => e.banner)?.banner ?? null;
+
+  if (entered.length) {
+    const games = gamesOf(entered).slice(0, MAX_EVENT_GAMES);
+    slides.push({
+      kind: 'events', chapter, total: entered.length, games,
+      other: entered.length - games.reduce((n, g) => n + g.count, 0), photo: latestBanner(entered),
+    });
+  }
+
+  // The highest place; between two of those, the one with more people to beat.
+  const [best] = entered.filter(e => e.finish && e.finish.field >= MIN.field)
+    .sort((a, b) => a.finish!.place - b.finish!.place || b.finish!.field - a.finish!.field);
+  if (best) {
+    slides.push({
+      kind: 'best-finish', chapter, name: best.name, game: best.game && { name: best.game.name, slug: best.game.slug },
+      photo: best.banner, person: input.person, ...best.finish!,
+    });
+  }
+
+  const seats = hosted.reduce((n, e) => n + e.players.length, 0);
+  if (hosted.length) {
+    slides.push({
+      kind: 'hosted', chapter, total: hosted.length, seats, people: new Set(hosted.flatMap(e => e.players)).size,
+      byMonth: byMonth(hosted, e => e.date, () => 1),
+      fullest: [...hosted].filter(e => e.players.length).sort((a, b) => b.players.length - a.players.length).slice(0, 4)
+        .map(e => ({ name: e.name, players: e.players.length, photo: e.banner, slug: e.game?.slug })),
+    });
+  }
+
+  // Events that share a banner get one poster between them.
+  const posters = [...new Set(hosted.flatMap(e => e.banner ?? []))];
+  if (posters.length >= MIN.posters) {
+    slides.push({ kind: 'posters', chapter, photos: posters.slice(-MAX_POSTERS), total: hosted.length });
+  }
+
+  const photos = [...new Set([...events].reverse().flatMap(e => e.banner ?? []))].slice(0, MAX_PHOTOS);
+  return { slides, events, entered: entered.length, hosted: hosted.length, seats, best: best?.finish ?? null, hostedGames: gamesOf(hosted), photos };
+}
+
 // ── The BattleBench chapter ───────────────────────────────────────────────────
 
 /**
@@ -383,10 +485,15 @@ function benchChapter(input: WrappedInput) {
 // ── The ending ────────────────────────────────────────────────────────────────
 
 type Plan = NonNullable<ReturnType<typeof planChapter>>;
+type Pack = NonNullable<ReturnType<typeof packChapter>>;
 type Bench = NonNullable<ReturnType<typeof benchChapter>>;
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-function playerType(plan: Plan | null, bench: Bench | null): { name: string; line: string } {
+function playerType(plan: Plan | null, pack: Pack | null, bench: Bench | null): { name: string; line: string } {
+  // Running events outranks the rest: it is the rarest thing anyone does here.
+  if (pack?.hosted) return plan && bench
+    ? { name: 'The Warlord', line: 'You play it, you paint it, and when there’s nothing on, you run it yourself.' }
+    : { name: 'The Organiser', line: 'Everyone else waits for something to be on. You put it on.' };
   if (plan && bench) return { name: 'The Veteran', line: 'You paint it, then you put it on the table. The way it’s meant to be done.' };
   if (plan) {
     const { battles, games, record } = plan;
@@ -395,18 +502,29 @@ function playerType(plan: Plan | null, bench: Bench | null): { name: string; lin
     if (games.length >= 5) return { name: 'The Adventurer', line: `${games.length} different games in one year. If it has dice, you’re in.` };
     return { name: 'The Regular', line: 'You turned up, set up and rolled. That’s what keeps the tables full.' };
   }
-  const { total, games } = bench!;
+  if (!bench) return { name: 'The Contender', line: `${pack!.entered} events in one year. If there’s a sign-up sheet, you’re on it.` };
+  const { total, games } = bench;
   if (games.length === 1) return { name: 'The Specialist', line: `Every mini you finished was for ${games[0].name}. That’s focus.` };
   if (total >= 50) return { name: 'The Production Line', line: `${total.toLocaleString()} minis in one year. Your brushes deserve a holiday.` };
   return { name: 'The Artisan', line: 'One mini at a time, until the shelf is full.' };
 }
 
 /** Leaves out any that would only repeat the one above: one game, one month. */
-function typeBands(plan: Plan | null, bench: Bench | null): TypeBand[] {
-  if (plan && bench) return [
-    { value: plan.battles.length, label: 'battles played', tone: 'plan', photo: plan.photos[0] ?? null },
-    { value: bench.total, label: 'minis painted', tone: 'bench', photo: bench.photos[0] ?? null },
-  ];
+function typeBands(plan: Plan | null, pack: Pack | null, bench: Bench | null): TypeBand[] {
+  // With two apps or more, one band for each.
+  if ([plan, pack, bench].filter(Boolean).length > 1) return ([
+    plan && { value: plan.battles.length, label: 'battles played', tone: 'plan', photo: plan.photos[0] ?? null },
+    pack && (pack.hosted
+      ? { value: pack.hosted, label: plural(pack.hosted, 'event run', 'events run'), tone: 'pack', photo: pack.photos[0] ?? null }
+      : { value: pack.entered, label: plural(pack.entered, 'event entered', 'events entered'), tone: 'pack', photo: pack.photos[0] ?? null }),
+    bench && { value: bench.total, label: 'minis painted', tone: 'bench', photo: bench.photos[0] ?? null },
+  ] as (TypeBand | null)[]).filter((b): b is TypeBand => !!b);
+  if (pack) return ([
+    { value: pack.entered, label: plural(pack.entered, 'event entered', 'events entered'), tone: 'pack', photo: pack.photos[0] ?? null },
+    { value: pack.hosted, label: plural(pack.hosted, 'event run', 'events run'), tone: 'packDark', photo: pack.photos[1] ?? null },
+    { value: pack.seats, label: plural(pack.seats, 'seat filled', 'seats filled'), tone: 'packLight', photo: pack.photos[2] ?? null },
+    { value: !pack.seats && pack.hostedGames.length > 1 ? pack.hostedGames.length : 0, label: 'games on the bill', tone: 'packLight', photo: pack.photos[2] ?? null },
+  ] satisfies TypeBand[]).filter(b => b.value > 0);
   if (plan) return [
     { value: plan.battles.length, label: 'battles played', tone: 'plan', photo: plan.photos[0] ?? null },
     { value: plan.record.won, label: plural(plan.record.won, 'battle won', 'battles won'), tone: 'win', photo: plan.photos[1] ?? null },
@@ -435,6 +553,21 @@ function planStats({ battles, record, streak, games, home, rival, up }: Plan, al
   return alone ? shown : shown.slice(0, 4);
 }
 
+/** The first is always a count, because the card shows it largest. */
+function packStats({ entered, hosted, seats, best, hostedGames }: Pack): SummaryStat[] {
+  const stats: (SummaryStat | false | null | undefined)[] = [
+    entered > 0 && { value: String(entered), label: plural(entered, 'event entered', 'events entered') },
+    hosted > 0 && (entered
+      ? { value: `${hosted} ${plural(hosted, 'event', 'events')}`, label: 'run by me' }
+      : { value: String(hosted), label: plural(hosted, 'event run', 'events run') }),
+    best && { value: `${ordinal(best.place)} of ${best.field.toLocaleString()}`, label: 'best finish' },
+    seats > 0 && { value: `${seats.toLocaleString()} ${plural(seats, 'seat', 'seats')}`, label: 'filled' },
+    // Said another way for somebody whose events had no sign-ups here.
+    !seats && hostedGames.length > 1 && { value: `${hostedGames.length} games`, label: 'on the bill' },
+  ];
+  return stats.filter((s): s is SummaryStat => !!s);
+}
+
 function benchStats({ total, months, games, up }: Bench, alone: boolean): SummaryStat[] {
   const most = Math.max(...months).toLocaleString();
   const bestMonth = singleBestMonth(months);
@@ -454,26 +587,31 @@ function benchStats({ total, months, games, up }: Bench, alone: boolean): Summar
 export function buildWrapped(input: WrappedInput): WrappedStory | null {
   const plan = planChapter(input);
   const bench = benchChapter(input);
-  if (!plan && !bench) return null;
+  const events = packChapter(input);
+  const pack = plan || bench || (events && events.events.length >= MIN.eventsAlone) ? events : null;
+  if (!plan && !pack && !bench) return null;
 
   const { person, year, undated } = input;
-  const type = playerType(plan, bench);
-  // Finished minis lead; battle photos fill any gaps.
-  const photos = [...(bench?.photos ?? []), ...(plan?.photos ?? [])].slice(0, 3);
+  const type = playerType(plan, pack, bench);
+  // Finished minis lead, then battle photos, then event banners. All three
+  // chapters fill the card by themselves.
+  const photos = [...(bench?.photos ?? []), ...(plan?.photos ?? []), ...(pack?.photos ?? [])].slice(0, 3);
 
   return {
     year,
     undated,
     slides: [
-      { kind: 'cover', chapter: 'Opening', person, painterOnly: !plan },
+      { kind: 'cover', chapter: 'Opening', person, painterOnly: !plan && !pack },
       ...(plan?.slides ?? []),
+      ...(pack?.slides ?? []),
       ...(bench?.slides ?? []),
-      { kind: 'type', chapter: 'Summary', person, ...type, bands: typeBands(plan, bench) },
+      { kind: 'type', chapter: 'Summary', person, ...type, bands: typeBands(plan, pack, bench) },
       {
         kind: 'summary', chapter: 'Summary', person, type: type.name,
-        plan: plan && planStats(plan, !bench),
-        bench: bench && benchStats(bench, !plan),
-        photos: photos.length === 3 ? photos : [],
+        plan: plan && planStats(plan, !bench && !pack),
+        pack: pack && packStats(pack),
+        bench: bench && benchStats(bench, !plan && !pack),
+        photos: photos.length === 3 && !(plan && pack && bench) ? photos : [],
       },
     ],
   };

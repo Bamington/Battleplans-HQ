@@ -51,6 +51,13 @@ export const PLAN = {
   light: { background: '#ddd6fe', text: '#2e1065', accent: '#5b21b6', footer: '#2e1065' },
 } satisfies Record<string, SlideColors>;
 
+/** BattlePack: emerald, dark to light. */
+export const PACK = {
+  deep:   { background: '#064e3b', text: '#ffffff', accent: '#6ee7b7', footer: '#a7f3d0' },
+  bright: { background: '#34d399', text: '#022c22', accent: '#022c22', footer: '#022c22' },
+  light:  { background: '#a7f3d0', text: '#022c22', accent: '#065f46', footer: '#022c22' },
+} satisfies Record<string, SlideColors>;
+
 /** BattleBench: amber, dark to light. */
 export const BENCH = {
   deep:   { background: '#431407', text: '#ffffff', accent: '#fcd34d', footer: '#fde68a' },

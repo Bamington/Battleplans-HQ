@@ -33,7 +33,7 @@ const Story = ({ year }: { year: number }) => {
     </Message>
   );
   if (!story) return (
-    <Message title={`${year} is still a blank page`} body="Log at least three battles, or finish painting three minis, and your year will appear here.">
+    <Message title={`${year} is still a blank page`} body="Log three battles, finish painting three minis, or go to two BattlePack events, and your year will appear here.">
       <Button onClick={home}>Go back</Button>
     </Message>
   );

@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Outlet, useParams, useSearchParams } from 'react-router-dom';
-import { adminRoutes, useGameArtCatalogue, ProfilePage, LocationNewsPage, ProtectedRoute, RootRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
+import { adminRoutes, wrappedRoutes, useGameArtCatalogue, ProfilePage, LocationNewsPage, ProtectedRoute, RootRoute, AppAccessRoute, WelcomeModal, PROFILE_ONBOARDING_FLOW, AuthCallback, ResetPassword } from '@battleplans/ui';
 import { BattlePackLogo } from './components/AppNavbar.tsx';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
@@ -70,6 +70,7 @@ export function appRoutes() {
       <Route path="/app/:packId/edit" element={<PackEditor />} />
       {/* BattlePack's own admin tool: built on the event page's parts. */}
       <Route path="/app/admin/themes" element={<ThemeEditorPage />} />
+      {wrappedRoutes()}
       {/* The hub and every shared tool. */}
       {adminRoutes(<BattlePackLogo />)}
     </Route>
