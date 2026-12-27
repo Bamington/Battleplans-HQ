@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { supabase, AppFooter, Select, Pagination, ColumnShell, ColumnHeader, Widget2, COLUMN_ROW } from '@battleplans/ui';
+import { supabase, AppFooter, Select, Pagination, ColumnShell, ColumnHeader, Widget2, COLUMN_ROW, WrappedCard } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
 import { GAME_ICONS } from '../components/gameIcons';
 import { useBattleStats } from '../hooks/useBattleStats';
@@ -372,6 +372,8 @@ export default function BattleStatsPage() {
     <div className="h-dvh overflow-hidden flex flex-col bg-neutral-950">
 
       <AppNavbar fixed={false} logo={<BattlePlanLogo />} />
+
+      <WrappedCard userId={userId} place="stats" />
 
       <main className="flex flex-1 min-h-0 items-stretch pt-3 md:pt-9 w-full">
         <div className={`${COLUMN_ROW} py-2 lg:py-0`}>
