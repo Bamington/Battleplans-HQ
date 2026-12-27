@@ -15,6 +15,7 @@
 
 import Pen2 from '../icons/Pen2';
 import Play from '../icons/Play';
+import { useGlidingHighlight } from '../hooks/useGlidingHighlight';
 
 export type Mode = 'edit' | 'play';
 
@@ -28,10 +29,12 @@ interface ModeToggleProps {
 }
 
 const ModeToggle = ({ mode, onModeChange, disabledModes = [] }: ModeToggleProps) => {
-  const base =
-    'flex items-center justify-center gap-2 px-3 py-2 text-sm font-body font-medium transition-colors w-[132px]';
+  const { itemRef, highlightRef } = useGlidingHighlight(mode);
 
-  const activeClasses   = 'bg-blue-600 hover:bg-blue-700 cursor-pointer text-white';
+  const base =
+    'group relative flex items-center justify-center gap-2 px-3 py-2 text-sm font-body font-medium transition-colors w-[132px]';
+
+  const activeClasses   = 'cursor-pointer text-white';
   const inactiveClasses = 'border border-blue-500 hover:bg-blue-950 cursor-pointer text-white';
   const disabledClasses = 'border border-gray-700 text-gray-600 cursor-not-allowed';
 
@@ -40,26 +43,39 @@ const ModeToggle = ({ mode, onModeChange, disabledModes = [] }: ModeToggleProps)
     return [base, m === 'edit' ? 'rounded-l-lg' : 'rounded-r-lg', mode === m ? activeClasses : inactiveClasses].join(' ');
   };
 
+  // The filled side, drawn inside the active button so it can glide across.
+  const highlight = (m: Mode) => mode === m && !disabledModes.includes(m) && (
+    <span
+      ref={highlightRef}
+      aria-hidden="true"
+      className="absolute inset-0 -z-10 rounded-[inherit] bg-blue-600 group-hover:bg-blue-700 transition-colors"
+    />
+  );
+
   return (
-    <div className="flex h-8 shrink-0">
+    <div className="isolate flex h-8 shrink-0">
       {/* ── Edit button (left) ──────────────────────────────── */}
       <button
+        ref={itemRef('edit')}
         type="button"
         onClick={() => !disabledModes.includes('edit') && onModeChange('edit')}
         className={btnClass('edit')}
         disabled={disabledModes.includes('edit')}
       >
+        {highlight('edit')}
         <Pen2 className="w-4 h-4" />
         <span>Edit</span>
       </button>
 
       {/* ── Play button (right) ─────────────────────────────── */}
       <button
+        ref={itemRef('play')}
         type="button"
         onClick={() => !disabledModes.includes('play') && onModeChange('play')}
         className={btnClass('play')}
         disabled={disabledModes.includes('play')}
       >
+        {highlight('play')}
         <Play className="w-4 h-4" />
         <span>Play</span>
       </button>

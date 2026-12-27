@@ -198,12 +198,12 @@ const Button = ({
   const isDisabled = disabled || loading;
 
   const classes = [
-    'inline-flex items-center justify-center gap-2 font-body font-medium transition-colors focus:outline-none',
+    'inline-flex items-center justify-center gap-2 font-body font-medium transition-[color,background-color,border-color,scale] focus:outline-none',
     sizeClasses[size],
     shapeClasses[shape],
     colorClasses[variant][color],
     active && variant === 'ghost' ? ghostActiveClasses[color] : '',
-    isDisabled ? 'opacity-50 cursor-not-allowed' : '',
+    isDisabled ? 'opacity-50 cursor-not-allowed' : 'press-shrink',
     className,
   ].filter(Boolean).join(' ');
 

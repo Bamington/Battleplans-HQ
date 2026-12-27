@@ -99,7 +99,7 @@ const Modal = ({ open, onClose, children, className = '' }: ModalProps) => {
     >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/60"
+        className="absolute inset-0 bg-black/60 backdrop-blur-xs motion-safe:animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -108,7 +108,7 @@ const Modal = ({ open, onClose, children, className = '' }: ModalProps) => {
       <div
         ref={panelRef}
         className={[
-          'relative z-10 w-full max-w-[90vw]',
+          'relative z-10 w-full max-w-[90vw] motion-safe:animate-pop-in',
           lgMaxW,
           // Never taller than the viewport — long modals (e.g. paginated skill
           // pickers) would otherwise run off the top and bottom of a phone

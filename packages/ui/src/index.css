@@ -298,6 +298,17 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
+/* ── Overlay entrances ──────────────────────────────────────────────────────
+   Used as `motion-safe:animate-pop-in` / `motion-safe:animate-fade-in`. Both
+   start fast and settle. `scale` rather than `transform`, and no fill mode, so
+   nothing is left on the element afterwards to trap `position: fixed` children. */
+@keyframes popIn {
+  from { opacity: 0; scale: 0.95; }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+}
+
 /* ── After Action Report: its cover slide and its home screen card ─────────
    Every one ends, and sits without it, in the element's own place. [data-still]
    is the copy a shared image is drawn from. ─────────────────────────────── */
@@ -324,6 +335,9 @@
 }
 
 @theme {
+  --animate-pop-in:  popIn 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-fade-in: fadeIn 160ms ease-out;
+
   /* ── Fonts ────────────────────────────────────────────────────────────── */
   --font-heading:  'Tanker', serif;
   --font-body:     'Space Grotesk', sans-serif;
@@ -444,6 +458,27 @@
  */
 
 /*
+ * press-shrink — a button gives a little while it is held down.
+ *
+ * The ::after keeps the hit area at full size while the button is small.
+ * Without it, a press on the very edge ends outside the shrunken button and the
+ * browser never fires the click. (`scale` makes the button the ::after's
+ * containing block, so the button needs no `position` of its own.)
+ */
+@utility press-shrink {
+  @media (prefers-reduced-motion: no-preference) {
+    &:active {
+      scale: 0.97;
+    }
+    &:active::after {
+      content: '';
+      position: absolute;
+      inset: -3%;
+    }
+  }
+}
+
+/*
  * Base styles
  * Applied globally to every element. Sets Space Grotesk as the default
  * font so all text falls back to it unless explicitly overridden.
@@ -451,6 +486,15 @@
 @layer base {
   html {
     font-family: var(--font-body);
+  }
+
+  /* Split a wrapping heading evenly, so no word is left alone on the last line.
+     Not while it is being typed: the lines would reshuffle on every key. */
+  h1, h2, h3, h4, h5, h6 {
+    text-wrap: balance;
+  }
+  [contenteditable="true"] :is(h1, h2, h3, h4, h5, h6) {
+    text-wrap: wrap;
   }
 
   button, [role="button"] {

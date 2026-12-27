@@ -42,7 +42,7 @@
 import { useState, useEffect, useRef } from 'react';
 import AppNavbar from '../components/AppNavbar';
 import { AppFooter } from '@battleplans/ui';
-import { useIsAdmin, StoreSelector, useViewingLocation } from '@battleplans/ui';
+import { friendlyError, useIsAdmin, StoreSelector, useViewingLocation } from '@battleplans/ui';
 import { NewsColumn, Pagination, useAutoPageSize, ColumnHeader, ColumnShell, COLUMN_ROW, ColumnTabBar } from '@battleplans/ui';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@battleplans/ui';
@@ -261,6 +261,7 @@ export default function AppHome() {
   // ── Delete confirmation state ──────────────────────────────────────────────
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleting,        setDeleting]        = useState(false);
+  const [deleteError,     setDeleteError]     = useState<string | null>(null);
 
   // ── Duplicate state ────────────────────────────────────────────────────────
   // ID of the deck currently being duplicated (guards against concurrent
@@ -599,15 +600,24 @@ export default function AppHome() {
 
   // ── Delete deck ───────────────────────────────────────────────────────────
 
-  const confirmDelete = (deckId: string) => setConfirmDeleteId(deckId);
+  const confirmDelete = (deckId: string) => {
+    setDeleteError(null);
+    setConfirmDeleteId(deckId);
+  };
 
   const handleDelete = async () => {
     if (!confirmDeleteId) return;
     setDeleting(true);
-    // Optimistic: remove from UI immediately
-    setDecks(prev => prev.filter(d => d.id !== confirmDeleteId));
-    await supabase.from('decks').delete().eq('id', confirmDeleteId);
+    setDeleteError(null);
+    const { error } = await supabase.from('decks').delete().eq('id', confirmDeleteId);
     setDeleting(false);
+    // The deck leaves the list only once it is really gone. On a failure the
+    // dialog stays open with the reason, so Continue is also the retry.
+    if (error) {
+      setDeleteError(friendlyError(error, 'Couldn’t delete this deck. Please try again.'));
+      return;
+    }
+    setDecks(prev => prev.filter(d => d.id !== confirmDeleteId));
     setConfirmDeleteId(null);
   };
 
@@ -1045,6 +1055,10 @@ export default function AppHome() {
           <p className="font-body text-base text-gray-300">
             This will delete any cards in this deck, and cannot be undone.
           </p>
+
+          {deleteError && (
+            <p role="alert" className="font-body text-sm text-red-400">{deleteError}</p>
+          )}
 
           <div className="flex items-center gap-3 pt-1">
             <Button
