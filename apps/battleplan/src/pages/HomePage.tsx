@@ -1925,8 +1925,9 @@ export default function HomePage() {
         )}
       </AppNavbar>
 
-      {/* Personal, so not while a venue is selected. */}
+      {/* Their own year, or the venue's while one they administer is selected. */}
       {!viewingStore && <WrappedCard userId={userId} place="home" />}
+      {selectedVenue && venueRoles[selectedVenue.id] === 'admin' && <WrappedCard userId={userId} store={selectedVenue} place="home" />}
 
       <main className="flex flex-1 min-h-0 items-stretch pt-3 md:pt-9 w-full">
         <div className={`${COLUMN_ROW} py-2 lg:py-0`}>

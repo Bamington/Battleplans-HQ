@@ -276,8 +276,9 @@ export default function HomePage() {
         )}
       </AppNavbar>
 
-      {/* Personal, so not while a store or club is selected. */}
+      {/* Their own year, or the store's or club's while one is selected. */}
       {!storesLoading && !viewingStore && <WrappedCard userId={userId} place="home" />}
+      {store && <WrappedCard userId={userId} store={store} place="home" />}
 
       <main className="flex flex-1 min-h-0 items-stretch pt-3 md:pt-9 w-full">
         {/* Below lg the columns scroll horizontally and snap, so a second column

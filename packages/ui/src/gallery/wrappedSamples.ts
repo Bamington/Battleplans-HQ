@@ -5,6 +5,7 @@
  */
 
 import { GAME_BANNERS } from '../lib/gameArt';
+import { buildStoreWrapped, type StoreBooking, type StoreWrappedInput } from '../wrapped/buildStoreWrapped';
 import { buildWrapped, type WrappedBattle, type WrappedEvent, type WrappedInput, type WrappedModel, type WrappedStory } from '../wrapped/buildWrapped';
 
 const YEAR = 2026;
@@ -60,6 +61,22 @@ const LONG_GAME = { id: 'long', name: 'Conquest: The Last Argument of Kings', sl
 const story = (input: Partial<WrappedInput>): WrappedStory =>
   buildWrapped({ year: YEAR, person, battles: [], events: [], models: [], undated: 0, ...input })!;
 
+/** Thursdays and weekends are busiest, and a few people do most of the booking. */
+const bookings = (year: number, n: number, players: number, over: Partial<StoreBooking> = {}): StoreBooking[] => Array.from({ length: n }, (_, i) => {
+  const day = [3, 3, 5, 6, 3, 2, 5, 6, 4][i % 9];
+  const start = Date.UTC(year, 0, 1 + Math.floor((i / n) * 51) * 7);
+  const date = new Date(start + ((day - ((new Date(start).getUTCDay() + 6) % 7) + 7) % 7) * 864e5).toISOString().slice(0, 10);
+  return {
+    date, userId: `player-${i % 3 ? Math.min((i * 7) % players, (i * 11) % players) : i % 6}`, name: 'Sam Example',
+    game: i % 9 === 8 ? null : GAMES[lean(i, GAMES.length)], timeslot: ['Evening', 'Afternoon', 'Evening', 'Morning'][i % 4], ...over,
+  };
+});
+const REGULARS = ['sam', 'alex', 'robin', 'jo', 'casey', 'morgan', 'riley', 'drew'];
+const store = (input: Partial<StoreWrappedInput>): WrappedStory => buildStoreWrapped({
+  year: YEAR, store: { name: 'Dice & Dragons', logo: null, kind: 'venue' }, bookings: [], events: [], staff: new Set(),
+  accounts: new Map(REGULARS.map((handle, i) => [`player-${i}`, { handle, avatarUrl: null }])), artOf: slug => GAME_BANNERS[slug] ?? null, ...input,
+})!;
+
 export const WRAPPED_SAMPLES: Record<string, WrappedStory> = {
   'Battles, events and painting': story({
     battles: [...battles(2023, 18), ...battles(2024, 31), ...battles(2025, 39), ...battles(YEAR, 47)],
@@ -96,4 +113,13 @@ export const WRAPPED_SAMPLES: Record<string, WrappedStory> = {
     ],
     undated: 1,
   }),
+  'Store: a busy one': store({ bookings: [...bookings(YEAR - 1, 410, 48), ...bookings(YEAR, 533, 61)], events: events(9, { runs: 9, enters: false }) }),
+  'Store: its first months': store({ bookings: bookings(YEAR, 67, 32).filter(b => b.date > `${YEAR}-08-20`), events: [] }),
+  'Store: long names, big numbers': store({
+    store: { name: 'The Worshipful Company of Wargamers and Model Makers, Ballarat', logo: null, kind: 'venue' },
+    bookings: [...bookings(YEAR - 1, 2900, 300).filter(b => b.date > `${YEAR - 1}-08-15`), ...bookings(YEAR, 4120, 412).map((b, i) => (i % 2 ? b : { ...b, game: LONG_GAME, timeslot: 'Extra Long Weekday Evening Session' }))],
+    events: events(30, { runs: 30, enters: false }),
+    accounts: new Map(Array.from({ length: 412 }, (_, i) => [`player-${i}`, { handle: 'the_longest_username_24c', avatarUrl: null }])),
+  }),
+  'Club: events only': store({ store: { name: 'The Back Room Wargamers', logo: null, kind: 'club' }, events: events(17, { runs: 17, signUps: false, enters: false }) }),
 };

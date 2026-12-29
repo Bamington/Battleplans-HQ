@@ -138,16 +138,17 @@ const Crowd = ({ count }: { count: number }) => {
 };
 
 export const HostedSlide = ({ data, year, ref }: SlideProps<'hosted'>) => {
-  const { total, seats, people, byMonth, fullest } = data;
+  const { total, seats, people, byMonth, fullest, atVenue } = data;
+  const ran = atVenue ? 'hosted' : 'ran';
   const best = Math.max(...byMonth);
   const busiest = MONTHS.filter((_, i) => byMonth[i] === best);
   const number = (seats || total).toLocaleString();
   // Names that wrap need the fourth row's space.
   const rows = fullest.some(e => e.name.length > 26) ? fullest.slice(0, 3) : fullest;
   return (
-    <WrappedSlide ref={ref} year={year} colors={PACK.light} label="Events you ran">
+    <WrappedSlide ref={ref} year={year} colors={PACK.light} label={`Events you ${ran}`}>
       <Inset top={50}>
-        <div>{seats ? `You ran ${total} ${plural(total, 'event', 'events')} and filled` : 'This year you ran'}</div>
+        <div>{seats ? `You ${ran} ${total} ${plural(total, 'event', 'events')} and filled` : `This year you ${ran}`}</div>
         <div role="heading" aria-level={2} className="flex items-end" style={{ gap: u(14), marginTop: u(4) }}>
           <Big size={fitSize(number, 130, 180)} style={{ lineHeight: 0.92 }}>{number}</Big>
           <Big size={42} style={{ paddingBottom: u(8) }}>{seats ? plural(seats, 'seat', 'seats') : plural(total, 'event', 'events')}</Big>
@@ -173,7 +174,7 @@ export const HostedSlide = ({ data, year, ref }: SlideProps<'hosted'>) => {
         </Inset>
       ) : <Inset top={18} className="flex-1 min-h-0 flex flex-col"><Calendar byMonth={byMonth} /></Inset>}
       <Inset top={14} style={{ fontWeight: 500 }}>
-        {seats ? `${people.toLocaleString()} different ${plural(people, 'person', 'people')} signed up because you organised something.`
+        {seats ? `${people.toLocaleString()} different ${plural(people, 'person', 'people')} ${atVenue ? 'signed up to play at yours' : 'signed up because you organised something'}.`
           : busiest.length === 1 && best > 1 ? `Busiest month: ${busiest[0]}, with ${best}.`
           : 'Somebody has to book the tables. It was you.'}
       </Inset>
@@ -187,7 +188,7 @@ export const PostersSlide = ({ data, year, ref }: SlideProps<'posters'>) => (
     <Inset top={22}>
       <Big heading size={44} color={PACK.deep.accent}>Now showing</Big>
       <div style={{ marginTop: u(6), fontWeight: 500 }}>
-        {data.photos.length === data.total ? 'Every event you put on this year.' : `From the ${data.total} events you put on this year.`}
+        {data.photos.length === data.total ? `Every event you ${data.atVenue ? 'hosted' : 'put on'} this year.` : `From the ${data.total} events you ${data.atVenue ? 'hosted' : 'put on'} this year.`}
       </div>
     </Inset>
   </WrappedSlide>

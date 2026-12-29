@@ -3,9 +3,9 @@
  * a person gets, and every number in them, is decided in buildWrapped.ts.
  */
 
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import WrappedSlide from '../WrappedSlide';
-import { MONTHS, type BattlePhoto } from '../buildWrapped';
+import { MONTHS, type BattlePhoto, type Tally } from '../buildWrapped';
 import { Big, Compared, Drawing, Face, GameIcon, Inset, Photo, PhotoGrid, boxPath, circlePath, fitSize, personName } from '../parts';
 import { CONTENT_WIDTH, EDGE, LOSS, PLAN, WIN, u } from '../theme';
 import { GAME_BANNERS } from '../../lib/gameArt';
@@ -77,11 +77,25 @@ export const BattlesSlide = ({ data, year, ref }: SlideProps<'battles'>) => {
 };
 
 export const TopGamesSlide = ({ data, year, ref }: SlideProps<'top-games'>) => {
-  const [top, ...rest] = data.games;
-  const picture = data.photo ?? (top.slug ? GAME_BANNERS[top.slug] : null) ?? null;
-  const headline = data.tied ? 'Too close to call' : `${top.name} ran your year`;
+  const [top] = data.games;
   return (
-    <WrappedSlide ref={ref} year={year} colors={PLAN.light} label="Most played games">
+    <GamesBoard
+      ref={ref} year={year} label="Most played games" games={data.games}
+      picture={data.photo ?? (top.slug ? GAME_BANNERS[top.slug] : null) ?? null}
+      headline={data.tied ? 'Too close to call' : `${top.name} ran your year`}
+      note={data.tied
+        ? `${data.games.filter(g => g.count === top.count).length} games tied at the top.`
+        : `${data.different} different games hit the table.`}
+    />
+  );
+};
+
+/** Up to five games under a picture, the first one biggest. */
+export const GamesBoard = ({ games: [top, ...rest], picture, headline, note, label, year, ref }: {
+  games: Tally[]; picture: string | null; headline: string; note: string; label: string; year: number; ref?: Ref<HTMLDivElement>;
+}) => {
+  return (
+    <WrappedSlide ref={ref} year={year} colors={PLAN.light} label={label}>
       {picture
         ? <Photo url={picture} alt="" background="#c4b5fd" className="flex-1 min-h-0" />
         : <div className="shrink-0" style={{ height: u(36) }} />}
@@ -99,11 +113,7 @@ export const TopGamesSlide = ({ data, year, ref }: SlideProps<'top-games'>) => {
       </Inset>
       {/* Without a picture this is what stretches. */}
       {!picture && <div className="flex-1" />}
-      <Inset top={12} style={{ fontWeight: 500 }}>
-        {data.tied
-          ? `${data.games.filter(g => g.count === top.count).length} games tied at the top.`
-          : `${data.different} different games hit the table.`}
-      </Inset>
+      <Inset top={12} style={{ fontWeight: 500 }}>{note}</Inset>
     </WrappedSlide>
   );
 };
@@ -280,7 +290,7 @@ export const BattlesComparedSlide = ({ data, year, ref }: SlideProps<'compared'>
   );
 };
 
-/** One year's column, with its bar standing on the label. */
+/** One column of a comparison, with its bar standing on the label. */
 export const Year = ({ year, current, children }: { year: number; current: boolean; children: ReactNode }) => (
   <div className="flex-1 min-w-0 min-h-0 flex flex-col text-center" style={{ maxWidth: u(110) }}>
     <div className="flex-1 min-h-0 flex flex-col justify-end">{children}</div>

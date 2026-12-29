@@ -17,7 +17,7 @@ import type { WrappedEvent } from './buildWrapped';
 import { everyRow } from './everyRow';
 
 /** BattlePack opened in 2026. Earlier events were added afterwards, as an archive. */
-const FIRST_YEAR = 2026;
+export const FIRST_YEAR = 2026;
 
 interface PackRow {
   id: string; name: string; slug: string | null; status: string; game_id: string | null;
@@ -29,7 +29,7 @@ interface PackRow {
 interface MyPackRow { pack: PackRow; game_name: string | null; game_slug: string | null; relation: string }
 
 /** "2026-12-28" where the user is. */
-const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 async function listEvents(userId: string, year: number) {
   if (year < FIRST_YEAR) return [];

@@ -1,6 +1,7 @@
 /**
  * WrappedPage.tsx — /app/after-action-report/:year, the signed-in user's own story. There
- * is no way to open anybody else's.
+ * is no way to open anybody else's. With /:locationId on the end it is a
+ * store's or club's, for its admins.
  */
 
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -18,14 +19,14 @@ const Message = ({ title, body, children }: { title?: string; body: string; chil
   </div>
 );
 
-const Story = ({ year }: { year: number }) => {
+const Story = ({ year, locationId }: { year: number; locationId?: string }) => {
   const navigate = useNavigate();
-  const { story, loading, error, retry } = useWrapped(year);
+  const { story, loading, error, retry } = useWrapped(year, locationId);
   // Back to wherever it was opened from: the home screen or the stats page.
   const from = (useLocation().state as { from?: string } | null)?.from ?? '/app';
   const home = () => navigate(from);
 
-  if (loading) return <Message body="Adding up your year…" />;
+  if (loading) return <Message body={locationId ? 'Adding up the year…' : 'Adding up your year…'} />;
   if (error) return (
     <Message body={error}>
       <Button onClick={retry}>Try again</Button>
@@ -33,7 +34,7 @@ const Story = ({ year }: { year: number }) => {
     </Message>
   );
   if (!story) return (
-    <Message title={`${year} is still a blank page`} body="Log three battles, finish painting three minis, or go to two BattlePack events, and your year will appear here.">
+    <Message title={`${year} is still a blank page`} body={locationId ? 'Once there are ten bookings or two BattlePack events, the year will appear here.' : 'Log three battles, finish painting three minis, or go to two BattlePack events, and your year will appear here.'}>
       <Button onClick={home}>Go back</Button>
     </Message>
   );
@@ -41,10 +42,10 @@ const Story = ({ year }: { year: number }) => {
 };
 
 const WrappedPage = () => {
-  const { year: param = '' } = useParams();
+  const { year: param = '', locationId } = useParams();
   const year = /^\d{4}$/.test(param) ? Number(param) : 0;
   if (year < FIRST_YEAR || year > new Date().getFullYear()) return <Navigate to="/app" replace />;
-  return <div className="fixed inset-0 z-40 h-dvh bg-black pt-safe"><Story key={year} year={year} /></div>;
+  return <div className="fixed inset-0 z-40 h-dvh bg-black pt-safe"><Story key={`${year} ${locationId}`} year={year} locationId={locationId} /></div>;
 };
 
 export default WrappedPage;

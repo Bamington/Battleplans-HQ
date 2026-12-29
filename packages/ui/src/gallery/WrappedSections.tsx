@@ -67,8 +67,10 @@ const Demo = () => {
 
 const WrappedSections = () => (
   <>
-    <GallerySection id="nav-wrapped-card" title="Wrapped Card / Home screen, Stats page">
+    <GallerySection id="nav-wrapped-card" title="Wrapped Card / Your own, A store’s, A club’s">
       <WrappedCardView year={2026} onOpen={() => {}} />
+      <WrappedCardView year={2026} kind="venue" onOpen={() => {}} />
+      <WrappedCardView year={2026} kind="club" onOpen={() => {}} />
     </GallerySection>
     <Demo />
     <GallerySection id="nav-wrapped-slide" title="Wrapped Slide / Empty frame">

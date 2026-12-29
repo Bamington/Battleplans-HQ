@@ -23,6 +23,9 @@ export type UpdateApp = 'battlecards' | 'battleplan' | 'battlepack' | 'battlebox
  *
  * `visible` is the admin's show/hide switch, separate from the draft/published
  * state, so an article can be pulled from the column without being unpublished.
+ *
+ * An update for stores and clubs only (`audience`) needs no filter here: the
+ * table's read policy never returns it to anyone else.
  */
 export function useUpdates(app: UpdateApp) {
   const [updates, setUpdates] = useState<AppUpdate[]>([]);
