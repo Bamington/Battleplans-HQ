@@ -104,6 +104,10 @@ note** — a News & Updates entry, published through Manage Updates and shown vi
 If the change is one users must understand before carrying on, ask whether it
 warrants a welcome flow instead of (or as well as) an update note.
 
+**A note that only concerns stores and clubs goes only to them.** Tick "Only for
+stores and clubs" in Manage Updates (`updates.audience = 'location_admins'`):
+the read policy then shows it to admins of a location and nobody else.
+
 ## The games catalogue
 
 One `games` table serves every app, and `supported` is the platform-wide

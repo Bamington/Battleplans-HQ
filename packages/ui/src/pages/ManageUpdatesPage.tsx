@@ -40,6 +40,8 @@ interface UpdateRow {
   published:         boolean;
   /** Show/hide switch, independent of the draft/published state. */
   visible:           boolean;
+  /** Who can read it. The database enforces this, not the client. */
+  audience:          'everyone' | 'location_admins';
   published_by:      string | null;
   published_by_name: string | null;
   published_at:      string | null;
@@ -58,7 +60,7 @@ const APP_LABEL = Object.fromEntries(ALL_APPS.map(a => [a.value, a.label]));
 /** `date` is the note's date as yyyy-mm-dd (local) — '' means "the day it's
  *  published". It's stored in `published_at`, which News & Updates shows and
  *  sorts by. */
-const EMPTY_FORM = { title: '', body: '', version: '', date: '', apps: [] as string[], published: false, visible: true };
+const EMPTY_FORM = { title: '', body: '', version: '', date: '', apps: [] as string[], published: false, visible: true, locationAdmins: false };
 
 /** An ISO timestamp → its local calendar date, yyyy-mm-dd ('' for none). */
 function toDateInput(iso: string | null): string {
@@ -121,7 +123,7 @@ export default function ManageUpdatesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }
     setLoading(true);
     const { data, error } = await supabase
       .from('updates')
-      .select('id, title, body, version, apps, published, visible, published_by, published_by_name, published_at, created_at')
+      .select('id, title, body, version, apps, published, visible, audience, published_by, published_by_name, published_at, created_at')
       // Same order as News & Updates, so a changed date moves the note here
       // too. Undated drafts sit at the top, newest first.
       .order('published_at', { ascending: false, nullsFirst: true })
@@ -164,6 +166,7 @@ export default function ManageUpdatesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }
       apps:      u.apps ?? [],
       published: u.published,
       visible:   u.visible ?? true,
+      locationAdmins: u.audience === 'location_admins',
     });
     setFormError(null);
     setFormOpen(true);
@@ -189,6 +192,7 @@ export default function ManageUpdatesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }
       apps:      form.apps,
       published: form.published,
       visible:   form.visible,
+      audience:  form.locationAdmins ? 'location_admins' : 'everyone',
     };
 
     // Stamp the byline only on the transition into "published" — never overwrite
@@ -269,6 +273,9 @@ export default function ManageUpdatesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }
                     <Badge color={u.published ? 'success' : 'warning'} size="sm">
                       {u.published ? 'Published' : 'Draft'}
                     </Badge>
+                    {u.audience === 'location_admins' && (
+                      <Badge color="primary" size="sm">Stores &amp; clubs only</Badge>
+                    )}
                     {/* Only worth flagging on published posts — a draft is
                         already hidden regardless. */}
                     {u.published && !u.visible && (
@@ -385,6 +392,13 @@ export default function ManageUpdatesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }
               ))}
             </div>
           </div>
+
+          <Checkbox
+            label="Only for stores and clubs"
+            helperText="Shows it only to people who are an admin of a store or club. Everyone else never sees it."
+            checked={form.locationAdmins}
+            onChange={e => setForm(f => ({ ...f, locationAdmins: e.target.checked }))}
+          />
 
           <Checkbox
             label="Published"
