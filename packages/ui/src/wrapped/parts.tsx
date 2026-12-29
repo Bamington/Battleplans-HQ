@@ -118,14 +118,14 @@ export const GameIcon = ({ slug, size }: { slug?: string; size: number }) => {
     : null;
 };
 
-/** A round profile picture, or an initial on a coloured disc. */
-export const Face = ({ url, name, size, background = '#7c3aed', color = '#ffffff' }: {
-  url: string | null; name: string; size: number; background?: string; color?: string;
+/** A round profile picture, or an initial on a coloured disc. A `logo` is shown whole, not cropped to the circle. */
+export const Face = ({ url, name, size, background = '#7c3aed', color = '#ffffff', logo }: {
+  url: string | null; name: string; size: number; background?: string; color?: string; logo?: boolean;
 }) => {
   const [failed, setFailed] = useState<string | null>(null);
   const box = { width: u(size), height: u(size), borderRadius: '50%' };
   return url && failed !== url ? (
-    <img src={url} alt="" crossOrigin="anonymous" draggable={false} onError={() => setFailed(url)} className="block shrink-0 object-cover" style={box} />
+    <img src={url} alt="" crossOrigin="anonymous" draggable={false} onError={() => setFailed(url)} className={`block shrink-0 ${logo ? 'object-contain' : 'object-cover'}`} style={logo ? { ...box, borderRadius: u(size / 8) } : box} />
   ) : (
     <div aria-hidden="true" className="font-heading shrink-0 flex items-center justify-center" style={{ ...box, background, color, fontSize: u(size * 0.52), lineHeight: 1 }}>
       {(name.replace(/^@/, '')[0] ?? '?').toUpperCase()}
@@ -133,24 +133,24 @@ export const Face = ({ url, name, size, background = '#7c3aed', color = '#ffffff
   );
 };
 
-export const personName = (person: WrappedPerson) => (person.handle ? `@${person.handle}` : 'Me');
+export const personName = (person: WrappedPerson) => person.name ?? (person.handle ? `@${person.handle}` : 'Me');
 
 /** The headline change and the bars or dots under "Compared with 2025". */
-export const Compared = ({ against, diff, unit, children, rows, line }: {
-  against: number; diff: number; unit: [one: string, many: string]; children: ReactNode; rows: CompareRow[]; line: string;
+export const Compared = ({ against, months, diff, unit, children, rows, line }: {
+  against: number; /** Which months, when it isn't the whole year. */ months?: string | null; diff: number; unit: [one: string, many: string]; children: ReactNode; rows: CompareRow[]; line: string;
 }) => {
   const amount = Math.abs(diff).toLocaleString();
   const number = `${diff > 0 ? '+' : '−'}${amount}`;
   return (
     <>
       <Inset top={52}>
-        <div>Compared with {against}</div>
+        <div>{months ? `${months}, compared with ${against}` : `Compared with ${against}`}</div>
         {diff === 0 ? (
           <Big heading size={64} style={{ marginTop: u(10) }}>Dead level</Big>
         ) : (
           <div role="heading" aria-level={2} aria-label={`${amount} ${diff > 0 ? 'more' : 'fewer'} ${unit[1]}`} className="flex items-end" style={{ gap: u(14), marginTop: u(6) }}>
-            <Big size={fitSize(number, 124, 190)}>{number}</Big>
-            <Big size={40} style={{ paddingBottom: u(8) }}>{unit[Math.abs(diff) === 1 ? 0 : 1]}</Big>
+            <Big size={fitSize(number, 124, 175)} style={{ flexShrink: 0 }}>{number}</Big>
+            <Big size={fitSize(unit[1], 40, 112)} style={{ paddingBottom: u(8) }}>{unit[Math.abs(diff) === 1 ? 0 : 1]}</Big>
           </div>
         )}
       </Inset>

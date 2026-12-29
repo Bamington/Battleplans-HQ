@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { supabase, AppFooter, Select, Pagination, ColumnShell, ColumnHeader, COLUMN_ROW } from '@battleplans/ui';
+import { supabase, AppFooter, Select, Pagination, ColumnShell, ColumnHeader, COLUMN_ROW, WrappedCard } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
 import { StoreSelector } from '../components/StoreSelector';
 import { useSelectedVenue, resolveVenue } from '../hooks/useSelectedVenue';
@@ -329,6 +329,8 @@ export default function StoreStatsPage() {
           />
         )}
       </AppNavbar>
+
+      {selectedVenue && <WrappedCard userId={userId} store={selectedVenue} place="stats" />}
 
       <main className="flex flex-1 min-h-0 items-stretch pt-3 md:pt-9 w-full">
         <div className={`${COLUMN_ROW} py-2 lg:py-0`}>

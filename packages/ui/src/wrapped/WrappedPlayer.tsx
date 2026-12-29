@@ -23,7 +23,7 @@ export interface WrappedPlayerProps {
   keyboard?: boolean;
 }
 
-const CHAPTER_COLOR: Record<Chapter, string> = { Opening: '#ffffff', BattlePlan: '#a78bfa', BattlePack: '#34d399', BattleBench: '#fbbf24', Summary: '#ffffff' };
+const CHAPTER_COLOR: Record<Chapter, string> = { Opening: '#ffffff', BattlePlan: '#a78bfa', BattlePack: '#34d399', BattleBench: '#fbbf24', Tables: '#a78bfa', Players: '#a78bfa', Events: '#34d399', Summary: '#ffffff' };
 const SWIPE = 40;
 
 const WrappedPlayer = ({ story, onClose, keyboard = true }: WrappedPlayerProps) => {

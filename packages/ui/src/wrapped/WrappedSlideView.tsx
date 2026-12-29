@@ -8,6 +8,7 @@ import type { WrappedSlideData } from './buildWrapped';
 import { BattlePhotosSlide, BattlesComparedSlide, BattlesSlide, HomeGroundSlide, RecordSlide, RivalSlide, TopGamesSlide } from './slides/PlanSlides';
 import { BoughtByGameSlide, FinishedMinisSlide, FirstLastSlide, PaintedByGameSlide, PaintedComparedSlide, PaintedSlide, PileSlide } from './slides/BenchSlides';
 import { BestFinishSlide, EventsSlide, HostedSlide, PostersSlide } from './slides/PackSlides';
+import { StoreBiggestDaySlide, StoreBookingsSlide, StoreComparedSlide, StoreGamesSlide, StoreMonthsSlide, StorePlayersSlide, StoreRegularsSlide, StoreWeekdaysSlide } from './slides/StoreSlides';
 import { CoverSlide, SummarySlide, TypeSlide } from './slides/BookendSlides';
 
 export interface WrappedSlideViewProps {
@@ -41,6 +42,14 @@ const WrappedSlideView = ({ slide, ...rest }: WrappedSlideViewProps) => {
     case 'finished-minis':  return <FinishedMinisSlide data={slide} {...rest} />;
     case 'pile':            return <PileSlide data={slide} {...rest} />;
     case 'bought-by-game':  return <BoughtByGameSlide data={slide} {...rest} />;
+    case 'store-bookings':    return <StoreBookingsSlide data={slide} {...rest} />;
+    case 'store-months':      return <StoreMonthsSlide data={slide} {...rest} />;
+    case 'store-weekdays':    return <StoreWeekdaysSlide data={slide} {...rest} />;
+    case 'store-biggest-day': return <StoreBiggestDaySlide data={slide} {...rest} />;
+    case 'store-games':       return <StoreGamesSlide data={slide} {...rest} />;
+    case 'store-compared':    return <StoreComparedSlide data={slide} {...rest} />;
+    case 'store-players':     return <StorePlayersSlide data={slide} {...rest} />;
+    case 'store-regulars':    return <StoreRegularsSlide data={slide} {...rest} />;
     case 'type':            return <TypeSlide data={slide} {...rest} />;
     case 'summary':         return <SummarySlide data={slide} {...rest} />;
   }

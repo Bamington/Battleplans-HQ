@@ -1,8 +1,8 @@
 # Battleplan After Action Report ("Wrapped" in the code): build plan
 
-Status: **phases 1 to 3 shipped 2026-12-27; phase 4 built on branch
-`wrapped-battlepack`. The export is not yet confirmed on a phone.** Written
-2026-12-26, updated 2026-12-28. Open it at
+Status: **phases 1 to 3 shipped 2026-12-27 and phase 4 on 2026-12-28; the store
+report (phase 5) built on branch `wrapped-stores`. The export is not yet
+confirmed on a phone.** Written 2026-12-26, updated 2026-12-29. Open it at
 `/app/after-action-report/2026`, or with sample years at `/gallery/wrapped`.
 Design: https://claude.ai/artifact/BQFzTpfMUMVpzrhasTMQr7
 
@@ -167,8 +167,26 @@ Each phase can ship by itself.
    - Types: Warlord (runs events, plays and paints), Organiser (runs events),
      Contender (only enters them). Everyone else keeps the type they had.
    - The report opens in BattlePack too, with the card on Your Profile.
-5. **Later.** Android sharing, count-up animation, longest on the desk, paint of
-   the year, a venue version from Store Stats.
+5. **Stores and clubs.** Their own report, at
+   `/app/after-action-report/:year/:locationId`, for that place's admins only.
+   **Built** (2026-12-29), with no database change. `loadStore.ts` reads,
+   `buildStoreWrapped.ts` decides, `slides/StoreSlides.tsx` draws; events reuse
+   the BattlePack slides. Settled:
+   - It counts tables BOOKED, like Store Stats. Ten bookings, or two events, make
+     a report, so a club with no tables of its own gets one from its events.
+   - The store's admins and counter staff are never "players" or "regulars":
+     they book for walk-ins, and a shop's own login would top the list.
+   - Regulars are ranked by days booked, not tables.
+   - "Other" is not a game. It and bookings with no game count as tables only.
+   - A part first year is compared month for month from its first full month.
+   - The regulars slide names customers by username, hidden by default in the
+     shared image. The summary card names nobody.
+   - The card is on the home screens of BattlePlan and BattlePack while the place
+     is selected (in season), and on Store Stats all year.
+   - Types: Headquarters (300+ tables), Arena (12+ events), Stronghold (one game
+     is 60%), Open Table (8+ games), Local; Ringleader for events only.
+6. **Later.** Android sharing, count-up animation, longest on the desk, paint of
+   the year.
 
 ## 7. Checks before launch
 

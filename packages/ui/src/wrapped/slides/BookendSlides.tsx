@@ -36,10 +36,10 @@ export const CoverSlide = ({ data, year, ref }: SlideProps<'cover'>) => (
       <div className="flex-1" />
       <Inset>
         <div className="aar-rise" style={delay(0.7)}><Big heading size={54}>After Action<br />Report</Big></div>
-        <div className="aar-rise" style={{ marginTop: u(10), ...delay(0.85) }}>{data.painterOnly ? 'Your year in paint' : 'Your year on the tabletop'}</div>
+        <div className="aar-rise" style={{ marginTop: u(10), ...delay(0.85) }}>{data.line ?? (data.painterOnly ? 'Your year in paint' : 'Your year on the tabletop')}</div>
         <div className="aar-rise flex items-center" style={{ gap: u(10), marginTop: u(10), fontWeight: 500, ...delay(1) }}>
-          <Face url={data.person.avatarUrl} name={personName(data.person)} size={30} />
-          {data.person.handle && <span className="min-w-0 truncate">{personName(data.person)}</span>}
+          <Face url={data.person.avatarUrl} name={personName(data.person)} size={30} logo={!!data.person.name} />
+          {(data.person.handle || data.person.name) && <span className="min-w-0 truncate">{personName(data.person)}</span>}
         </div>
       </Inset>
     </div>
@@ -49,6 +49,7 @@ export const CoverSlide = ({ data, year, ref }: SlideProps<'cover'>) => (
 const TONES: Record<TypeBand['tone'], [background: string, color: string]> = {
   plan:       ['#7c3aed', '#ffffff'],
   planDark:   ['#4c1d95', '#ffffff'],
+  planLight:  ['#ddd6fe', '#2e1065'],
   win:        ['#4ade80', '#052e16'],
   pack:       ['#34d399', '#022c22'],
   packDark:   ['#065f46', '#ffffff'],
@@ -65,7 +66,7 @@ export const TypeSlide = ({ data, year, ref }: SlideProps<'type'>) => {
     <WrappedSlide ref={ref} year={year} colors={NEUTRAL} label={`You’re ${data.name}`}>
       <Inset top={48}>
         <div className="flex items-center" style={{ gap: u(12) }}>
-          <Face url={data.person.avatarUrl} name={personName(data.person)} size={48} />
+          <Face url={data.person.avatarUrl} name={personName(data.person)} size={48} logo={!!data.person.name} />
           <span>You’re</span>
         </div>
         <Big heading size={fitSize(data.name, 62)} style={{ marginTop: u(12) }}>{data.name}</Big>
@@ -137,10 +138,10 @@ export const SummarySlide = ({ data, year, hideNames, ref }: SlideProps<'summary
     <WrappedSlide ref={ref} year={year} colors={NEUTRAL} label="Your year in one card">
       <Inset top={36} bottom={18}>
         <div className="flex items-center" style={{ gap: u(14) }}>
-          <Face url={data.person.avatarUrl} name={personName(data.person)} size={68} />
+          <Face url={data.person.avatarUrl} name={personName(data.person)} size={68} logo={!!data.person.name} />
           <div className="min-w-0">
-            <Big heading size={50}>My {year}</Big>
-            {data.person.handle && <div className="truncate" style={{ marginTop: u(4), fontWeight: 500, lineHeight: 1.2 }}>{personName(data.person)}</div>}
+            <Big heading size={50}>{data.person.name ? 'Our' : 'My'} {year}</Big>
+            {(data.person.handle || data.person.name) && <div className="truncate" style={{ marginTop: u(4), fontWeight: 500, lineHeight: 1.2 }}>{personName(data.person)}</div>}
             <div style={{ fontWeight: 500, lineHeight: 1.2, color: NEUTRAL.footer }}>{data.type}</div>
           </div>
         </div>

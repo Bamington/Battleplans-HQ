@@ -13,6 +13,7 @@ import { listFriends } from '../lib/friends';
 import { supabase } from '../lib/supabase';
 import { everyRow } from './everyRow';
 import { loadEvents } from './loadEvents';
+import { loadStoreWrapped } from './loadStore';
 import { COMPARE_YEARS, buildWrapped, type WrappedBattle, type WrappedModel, type WrappedStory } from './buildWrapped';
 
 interface GameRow { id: string; name: string; slug: string; supported: boolean }
@@ -113,20 +114,20 @@ export async function loadWrapped(year: number): Promise<WrappedStory | null> {
   });
 }
 
-/** `story` is null once loaded when there isn't enough in the year for one. */
-export function useWrapped(year: number) {
+/** `story` is null once loaded when there isn't enough in the year for one. With a `locationId` it is that store's or club's. */
+export function useWrapped(year: number, locationId?: string) {
   const [state, setState] = useState<{ story: WrappedStory | null; loading: boolean; error: string | null }>({ story: null, loading: true, error: null });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setState({ story: null, loading: true, error: null });
-    loadWrapped(year).then(
+    (locationId ? loadStoreWrapped(locationId, year) : loadWrapped(year)).then(
       story => { if (!cancelled) setState({ story, loading: false, error: null }); },
-      e => { if (!cancelled) setState({ story: null, loading: false, error: friendlyError(e, 'Couldn’t load your year.') }); },
+      e => { if (!cancelled) setState({ story: null, loading: false, error: friendlyError(e, locationId ? 'Couldn’t load this report.' : 'Couldn’t load your year.') }); },
     );
     return () => { cancelled = true; };
-  }, [year, attempt]);
+  }, [year, locationId, attempt]);
 
   return { ...state, retry: useCallback(() => setAttempt(n => n + 1), []) };
 }

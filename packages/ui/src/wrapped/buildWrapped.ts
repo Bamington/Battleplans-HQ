@@ -24,6 +24,7 @@ import {
   gameGroups, locationGroups, opponentGroups, rankMostPlayed, toRecord, winStreak,
   type BattleResult, type StatBattle,
 } from '../battles/battleStats';
+import type { StoreSlideData } from './buildStoreWrapped';
 
 // ── What goes in ──────────────────────────────────────────────────────────────
 
@@ -68,7 +69,8 @@ export interface WrappedEvent {
   finish: { place: number; field: number; record: { won: number; lost: number; drew: number } | null } | null;
 }
 
-export interface WrappedPerson { handle: string | null; avatarUrl: string | null }
+/** Whose report it is. `name` is only set for a store or club, whose `avatarUrl` is its logo. */
+export interface WrappedPerson { handle: string | null; avatarUrl: string | null; name?: string }
 
 export interface WrappedInput {
   year: number;
@@ -91,7 +93,8 @@ export interface DatedPhoto { url: string; date: string }
 /** `opponents` are public names, and empty when nobody was recorded. */
 export interface BattlePhoto { url: string; result: BattleResult; opponents: string[] }
 export interface PaintedMini { name: string; date: string; photo: string | null; game: { name: string; slug: string } | null }
-export type Chapter = 'Opening' | 'BattlePlan' | 'BattlePack' | 'BattleBench' | 'Summary';
+/** The last three before Summary are a store's. */
+export type Chapter = 'Opening' | 'BattlePlan' | 'BattlePack' | 'BattleBench' | 'Tables' | 'Players' | 'Events' | 'Summary';
 export type ChapterApp = 'BattlePlan' | 'BattleBench';
 
 export interface CompareRow {
@@ -107,10 +110,11 @@ export interface SummaryStat {
   rival?: { avatarUrl: string | null; won: number; lost: number; drew: number };
 }
 
-export interface TypeBand { value: number; label: string; tone: 'plan' | 'planDark' | 'win' | 'pack' | 'packDark' | 'packLight' | 'bench' | 'benchDark' | 'benchLight'; photo: string | null }
+export interface TypeBand { value: number; label: string; tone: 'plan' | 'planDark' | 'planLight' | 'win' | 'pack' | 'packDark' | 'packLight' | 'bench' | 'benchDark' | 'benchLight'; photo: string | null }
 
 export type WrappedSlideData =
-  | { kind: 'cover'; chapter: 'Opening'; person: WrappedPerson; painterOnly: boolean }
+  | StoreSlideData
+  | { kind: 'cover'; chapter: 'Opening'; person: WrappedPerson; painterOnly: boolean; /** Under the title, instead of the usual. */ line?: string }
   | { kind: 'battles'; chapter: 'BattlePlan'; total: number; byMonth: number[] }
   | { kind: 'top-games'; chapter: 'BattlePlan'; games: Tally[]; different: number; tied: boolean; photo: string | null }
   | { kind: 'home-ground'; chapter: 'BattlePlan'; name: string; logo: string | null; count: number;
@@ -126,10 +130,10 @@ export type WrappedSlideData =
   | { kind: 'events'; chapter: 'BattlePack'; total: number; games: Tally[]; other: number; photo: string | null }
   | { kind: 'best-finish'; chapter: 'BattlePack'; name: string; game: { name: string; slug: string } | null; photo: string | null;
       person: WrappedPerson } & NonNullable<WrappedEvent['finish']>
-  | { kind: 'hosted'; chapter: 'BattlePack'; total: number; seats: number; people: number; byMonth: number[];
+  | { kind: 'hosted'; chapter: 'BattlePack' | 'Events'; /** For the store it was held at, which needn't have run it. */ atVenue?: boolean; total: number; seats: number; people: number; byMonth: number[];
       /** The fullest first. Empty when nobody signed up here. */
       fullest: { name: string; players: number; photo: string | null; slug?: string }[] }
-  | { kind: 'posters'; chapter: 'BattlePack'; photos: string[]; total: number }
+  | { kind: 'posters'; chapter: 'BattlePack' | 'Events'; atVenue?: boolean; photos: string[]; total: number }
   | { kind: 'painted'; chapter: 'BattleBench'; total: number; byMonth: number[]; photo: string | null }
   | { kind: 'painted-by-game'; chapter: 'BattleBench'; total: number; games: (Tally & { photos: MiniPhotos })[];
       other: number; otherPhotos: MiniPhotos; tied: boolean }
@@ -178,9 +182,9 @@ const MAX_BOUGHT_GAMES = 6;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const yearOf = (date: string) => Number(date.slice(0, 4));
+export const yearOf = (date: string) => Number(date.slice(0, 4));
 /** 0 for January. Read from the text, so no time zone can move it. */
-const monthOf = (date: string) => Number(date.slice(5, 7)) - 1;
+export const monthOf = (date: string) => Number(date.slice(5, 7)) - 1;
 const minis = (models: WrappedModel[]) => models.reduce((n, m) => n + (m.count > 0 ? m.count : 1), 0);
 const signed = (n: number) => (n > 0 ? `+${n.toLocaleString()}` : n < 0 ? `−${Math.abs(n).toLocaleString()}` : '0');
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -198,7 +202,7 @@ export function publicName({ name, handle }: { name: string; handle: string | nu
   return words.length > 1 ? `${words[0]} ${words[words.length - 1][0].toUpperCase()}.` : words[0];
 }
 
-function byMonth<T>(items: T[], date: (item: T) => string, size: (item: T) => number): number[] {
+export function byMonth<T>(items: T[], date: (item: T) => string, size: (item: T) => number): number[] {
   const months = Array<number>(12).fill(0);
   for (const item of items) months[monthOf(date(item))] += size(item);
   return months;
@@ -318,7 +322,7 @@ function planChapter(input: WrappedInput) {
 const MAX_EVENT_GAMES = 4;
 const MAX_POSTERS = 10;
 
-function packChapter(input: WrappedInput) {
+export function packChapter(input: WrappedInput) {
   const events = input.events.filter(e => yearOf(e.date) === input.year).sort((a, b) => a.date.localeCompare(b.date));
   const entered = events.filter(e => e.entered), hosted = events.filter(e => e.hosted);
   if (events.length < MIN.events) return null;
@@ -487,7 +491,7 @@ function benchChapter(input: WrappedInput) {
 type Plan = NonNullable<ReturnType<typeof planChapter>>;
 type Pack = NonNullable<ReturnType<typeof packChapter>>;
 type Bench = NonNullable<ReturnType<typeof benchChapter>>;
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+export const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 function playerType(plan: Plan | null, pack: Pack | null, bench: Bench | null): { name: string; line: string } {
   // Running events outranks the rest: it is the rarest thing anyone does here.
@@ -619,5 +623,5 @@ export function buildWrapped(input: WrappedInput): WrappedStory | null {
 
 /** Whether a slide names or pictures somebody other than its owner. */
 export const showsSomeoneElse = (slide: WrappedSlideData) =>
-  slide.kind === 'rival' || (slide.kind === 'battle-photos' && slide.photos.some(p => p.opponents.length > 0))
+  slide.kind === 'rival' || slide.kind === 'store-regulars' || (slide.kind === 'battle-photos' && slide.photos.some(p => p.opponents.length > 0))
   || (slide.kind === 'summary' && !!slide.plan?.some(s => s.rival));
