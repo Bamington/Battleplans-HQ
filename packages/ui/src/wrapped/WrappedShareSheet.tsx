@@ -14,9 +14,11 @@ import Button from '../components/Button';
 import Checkbox from '../components/Checkbox';
 import Sheet from '../components/Sheet';
 import Tabs from '../components/Tabs';
+import CheckCircle from '../icons/CheckCircle';
+import Copy from '../icons/Copy';
 import { friendlyError } from '../lib/errors';
 import { showsSomeoneElse, type WrappedStory } from './buildWrapped';
-import { renderSlideImage, shareSlideImage } from './exportSlide';
+import { canCopySlides, copySlideImage, renderSlideImage, shareSlideImage } from './exportSlide';
 import { SLIDE_HEIGHT, SLIDE_WIDTH } from './theme';
 import WrappedSlideView from './WrappedSlideView';
 
@@ -27,6 +29,9 @@ export interface WrappedShareSheetProps {
   /** The slide being looked at. */
   index: number;
 }
+
+/** Shown on the button itself, and read out. */
+const COPIED = 'Copied';
 
 const Contents = ({ onClose, story, index }: Omit<WrappedShareSheetProps, 'open'>) => {
   const { slides, year } = story;
@@ -58,15 +63,28 @@ const Contents = ({ onClose, story, index }: Omit<WrappedShareSheetProps, 'open'
 
   const share = async () => {
     if (!image) return;
-    setError(null);
+    setError(null); setOutcome(null);
     try {
       const result = await shareSlideImage(image, `battleplan-after-action-report-${year}-${slide.kind}.png`);
       setOutcome(result === 'shared' ? 'Shared.' : result === 'downloaded' ? 'Saved to your downloads.' : null);
     } catch (e) { setError(friendlyError(e, 'Couldn’t share the image.')); }
   };
 
+  const copy = async () => {
+    if (!image) return;
+    setError(null); setOutcome(null);
+    try {
+      await copySlideImage(image);
+      setOutcome(COPIED);
+    } catch (e) {
+      // The browser's own wording is about permissions policies and focus.
+      console.error(e);
+      setError('Couldn’t copy the image. Use Share or save instead.');
+    }
+  };
+
   const picture = (
-    <div className="shrink-0 max-w-full mx-auto" style={{ width: 'min(236px, 24dvh)', aspectRatio: `${SLIDE_WIDTH} / ${SLIDE_HEIGHT}`, minWidth: 150 }}>
+    <div className="shrink-0 max-w-full mx-auto" style={{ width: 'min(236px, 19dvh)', aspectRatio: `${SLIDE_WIDTH} / ${SLIDE_HEIGHT}`, minWidth: 150 }}>
       <WrappedSlideView key={chosen} ref={preview} slide={slide} year={year} hideNames={hideNames} />
     </div>
   );
@@ -88,13 +106,20 @@ const Contents = ({ onClose, story, index }: Omit<WrappedShareSheetProps, 'open'
         </div>
       )}
       <div className="self-stretch flex flex-col gap-2">
+        {/* Above the buttons: below them, a short phone would have to scroll to it. */}
+        <div className="font-body text-sm text-center" aria-live="polite">
+          {error ? <span className="text-danger-400">{error}</span>
+            : <span className={outcome === COPIED ? 'sr-only' : 'text-gray-300'}>{outcome}</span>}
+        </div>
         {error && !image
           ? <Button size="lg" className="w-full" onClick={() => setAttempt(n => n + 1)}>Try again</Button>
           : <Button size="lg" className="w-full" onClick={share} loading={!image}>{image ? 'Share or save' : 'Making your image'}</Button>}
+        {canCopySlides() && (
+          <Button size="lg" className="w-full" variant="outline" color="secondary" leftIcon={outcome === COPIED ? <CheckCircle className="size-5" /> : <Copy className="size-5" />} onClick={copy} disabled={!image}>
+            {outcome === COPIED ? 'Copied' : 'Copy image to clipboard'}
+          </Button>
+        )}
         <Button size="lg" className="w-full" variant="ghost" color="secondary" onClick={onClose}>Close</Button>
-      </div>
-      <div className="font-body text-sm text-center" aria-live="polite">
-        {error ? <span className="text-danger-400">{error}</span> : <span className="text-gray-300">{outcome}</span>}
       </div>
     </div>
   );
