@@ -174,6 +174,16 @@ export function canShareSlides(): boolean {
   return !Capacitor.isNativePlatform();
 }
 
+/** Whether this browser can put a picture on the clipboard. */
+export function canCopySlides(): boolean {
+  return typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard?.write === 'function';
+}
+
+/** Copy the image, ready to paste into a message. Call it directly from a tap. */
+export async function copySlideImage(image: Blob): Promise<void> {
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
+}
+
 /**
  * Open the phone's share menu with the image, or download it on a computer or
  * where there is no such menu. Call it directly from a tap.
