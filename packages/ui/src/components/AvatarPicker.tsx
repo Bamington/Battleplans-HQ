@@ -87,6 +87,8 @@ export interface AvatarPickerProps {
   onChange: (blob: Blob | null) => void;
   /** Greys out the controls (e.g. while the parent form is saving). */
   disabled?: boolean;
+  /** False when there must always be a picture: it can be changed, not removed. */
+  removable?: boolean;
   /** Field label — "Profile picture" by default; e.g. "Logo" for a venue. */
   label?: string;
   /**
@@ -104,6 +106,7 @@ export default function AvatarPicker({
   initials,
   onChange,
   disabled = false,
+  removable = true,
   label = 'Profile picture',
   keepTransparency = false,
 }: AvatarPickerProps) {
@@ -218,7 +221,7 @@ export default function AvatarPicker({
             >
               {shownUrl ? 'Change' : 'Upload'}
             </Button>
-            {shownUrl && (
+            {shownUrl && removable && (
               <Button
                 type="button"
                 size="xs"

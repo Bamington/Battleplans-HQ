@@ -591,11 +591,12 @@ export default function PublicPack() {
   const rows = Object.fromEntries(rowList.map(r => [r.category_key, r]));
   const categories = visibleCategories(pack.game_id, rows, pack);
 
-  // Shared artwork map first — games.icon / games.image are empty for most of
-  // the catalogue, which is why reading the columns alone left rows blank.
+  // An upload first, then the art bundled with the app, which is all most games
+  // have. Read from the row because a visitor may be signed out, and the shared
+  // map only learns about uploads when somebody is signed in.
   const art = {
-    icon:   game ? GAME_ICONS[game.slug]   ?? game.icon  : null,
-    banner: game ? GAME_BANNERS[game.slug] ?? game.image : null,
+    icon:   game ? game.icon  ?? GAME_ICONS[game.slug]   : null,
+    banner: game ? game.image ?? GAME_BANNERS[game.slug] : null,
   };
 
   const tabs = CATEGORY_TABS.filter(t => categories.some(c => c.tab === t.id));

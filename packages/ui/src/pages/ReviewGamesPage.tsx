@@ -44,6 +44,7 @@ import Modal from '../components/Modal';
 import Navbar from '../components/Navbar';
 import type { Breadcrumb } from '../components/Navbar';
 import { friendlyError } from '../lib/errors';
+import { gameNamesAlike, gameUsage, removeGameArt, uploadGameArt } from '../lib/gameAdmin';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -85,75 +86,6 @@ const DEFAULT_CRUMBS: Breadcrumb[] = [
   { label: 'Admin Tools', href: '/app/admin' },
   { label: 'Review Games' },
 ];
-
-const ART_BUCKET = 'game-art';
-
-// ── Duplicate detection ──────────────────────────────────────────────────────
-//
-// A prompt, not a gate: it exists to put "Warhammer 40,000" in front of
-// somebody reviewing "warhammer 40000". Two names are alike when they collapse
-// to the same letters, when one is inside the other, or when they share half
-// their meaningful words. Over-matching costs a glance; under-matching costs
-// a duplicate in the catalogue.
-
-const STOP = new Set(['the', 'of', 'and', 'a', 'game', 'games', 'miniatures', 'miniature', 'tabletop', 'edition']);
-
-const collapse = (s: string) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
-const words    = (s: string) => new Set(
-  s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length > 1 && !STOP.has(w)),
-);
-
-function alike(a: string, b: string): boolean {
-  const ca = collapse(a), cb = collapse(b);
-  if (!ca || !cb) return false;
-  if (ca === cb) return true;
-  if (ca.length >= 5 && cb.length >= 5 && (ca.includes(cb) || cb.includes(ca))) return true;
-  const wa = words(a), wb = words(b);
-  if (wa.size === 0 || wb.size === 0) return false;
-  let shared = 0;
-  for (const w of wa) if (wb.has(w)) shared++;
-  return shared / new Set([...wa, ...wb]).size >= 0.5;
-}
-
-// ── Storage ──────────────────────────────────────────────────────────────────
-
-/** Upload one piece of art and return its public URL — which is what the row stores. */
-async function uploadArt(gameId: string, kind: 'icon' | 'banner', blob: Blob): Promise<string> {
-  const path = `${gameId}/${kind}-${Date.now()}.jpg`;
-  const { error } = await supabase.storage
-    .from(ART_BUCKET)
-    .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
-  if (error) throw error;
-  return supabase.storage.from(ART_BUCKET).getPublicUrl(path).data.publicUrl;
-}
-
-/**
- * The object key inside a public URL this screen wrote, or null for anything
- * else — so a delete can only ever name a file this bucket holds.
- */
-function artKey(url: string | null): string | null {
-  if (!url) return null;
-  const marker = `/object/public/${ART_BUCKET}/`;
-  const at = url.indexOf(marker);
-  return at === -1 ? null : decodeURI(url.slice(at + marker.length));
-}
-
-/** Remove exactly one object, by the key its URL names. Never by prefix. */
-async function removeArt(url: string | null): Promise<void> {
-  const key = artKey(url);
-  if (key) await supabase.storage.from(ART_BUCKET).remove([key]);
-}
-
-const usage = (g: ReviewRow): string[] => {
-  const parts: string[] = [];
-  const add = (n: number, one: string, many: string) => { if (n > 0) parts.push(`${n} ${n === 1 ? one : many}`); };
-  add(g.packs,    'event',   'events');
-  add(g.battles,  'battle',  'battles');
-  add(g.bookings, 'booking', 'bookings');
-  add(g.models,   'model',   'models');
-  add(g.boxes,    'box',     'boxes');
-  return parts;
-};
 
 const shortDate = (iso: string) => {
   const d = new Date(iso);
@@ -228,7 +160,7 @@ export default function ReviewGamesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
 
   /** Candidates are matched on the name AS TYPED NOW, so correcting it re-checks. */
   const candidates = useMemo(
-    () => (target ? catalogue.filter(c => c.id !== target.id && alike(name || target.name, c.name)) : []),
+    () => (target ? catalogue.filter(c => c.id !== target.id && gameNamesAlike(name || target.name, c.name)) : []),
     [target, catalogue, name],
   );
 
@@ -245,14 +177,14 @@ export default function ReviewGamesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
     setBusy(kind);
     setFormErr(null);
     try {
-      const url = blob ? await uploadArt(target.id, kind, blob) : null;
+      const url = blob ? await uploadGameArt(target.id, kind, blob) : null;
       const { data, error } = await supabase.from('games').update({ [column]: url }).eq('id', target.id).select('id');
       if (error) throw error;
       if (!data || data.length === 0) throw new Error('The change was not saved — you may not have permission to edit games.');
       patchTarget({ [column]: url } as Partial<ReviewRow>);
       // Only once the row points elsewhere. The old file is this screen's own
       // upload, named exactly; nothing else is touched.
-      await removeArt(previous).catch(() => {});
+      await removeGameArt(previous).catch(() => {});
     } catch (e) {
       setFormErr(friendlyError(e, `Could not save the ${kind}.`));
     } finally {
@@ -290,7 +222,7 @@ export default function ReviewGamesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
     const { data, error } = await supabase.rpc('merge_game', { duplicate: target.id, keep: mergeInto.id });
     if (error) { setBusy(''); setFormErr(friendlyError(error)); return; }
     // The row is gone; its art is ours to remove, by name.
-    await Promise.all([removeArt(target.icon), removeArt(target.image)]).catch(() => {});
+    await Promise.all([removeGameArt(target.icon), removeGameArt(target.image)]).catch(() => {});
     const moved = Object.entries((data ?? {}) as Record<string, number>)
       .filter(([, n]) => n > 0)
       .map(([t, n]) => `${n} ${t === 'battlepacks' ? 'event' : t.replace(/s$/, '')}${n === 1 ? '' : 's'}`);
@@ -371,7 +303,7 @@ export default function ReviewGamesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
               </div>
             )}
             {!loading && !error && shown.map(g => {
-              const used = usage(g);
+              const used = gameUsage(g);
               return (
                 <div
                   key={g.id}
@@ -527,8 +459,8 @@ export default function ReviewGamesPage({ logo, breadcrumbs = DEFAULT_CRUMBS }: 
               <h2 className="font-heading text-base text-white">Merge into {mergeInto.name}?</h2>
               <p className="font-body text-sm text-neutral-300">
                 <span className="text-white">{target.name}</span> is deleted, and
-                {usage(target).length > 0
-                  ? ` the ${usage(target).join(', ')} that name it point at ${mergeInto.name} instead.`
+                {gameUsage(target).length > 0
+                  ? ` the ${gameUsage(target).join(', ')} that name it point at ${mergeInto.name} instead.`
                   : ` nothing was pointing at it.`}
                 {' '}This cannot be undone.
               </p>
