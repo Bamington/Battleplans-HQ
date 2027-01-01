@@ -4,6 +4,8 @@
  *
  * The items it covers are listed and ticked. Unticking some splits the group:
  * the answer applies to the ticked ones and the rest are asked about again.
+ * When nobody knows the game, there's no one answer to tick for, so each item
+ * is a row that opens to pick its own (GameRows).
  * Mount it with `key={question.key}` so each question starts fresh.
  */
 
@@ -11,9 +13,11 @@ import { useState } from 'react';
 import { Button, Checkbox, Input } from '@battleplans/ui';
 import { GamePicker } from './GamePicker';
 import { Chip } from './filterControls';
+import { ChevronIcon } from './paintPickerBits';
 import { MODEL_STATUSES } from '../lib/modelStatuses';
-import type { ImportAnswer, ImportQuestion } from '../lib/collectionImport';
+import type { ImportAnswer, ImportItem, ImportQuestion } from '../lib/collectionImport';
 
+interface Picked { id: string; name: string }
 
 function wording(q: ImportQuestion): { title: string; help: string } {
   const n = q.items.length;
@@ -37,7 +41,7 @@ function wording(q: ImportQuestion): { title: string; help: string } {
     } : {
       title: n === 1 ? 'Which game is this for?' : `Which game are these ${n} for?`,
       help: n === 1 ? 'We couldn’t tell from your list.'
-        : `${q.group ? `They’re all in “${q.group}”. ` : ''}If they’re for different games, tick one game’s at a time.`,
+        : `${q.group ? `They’re all in “${q.group}”. ` : ''}Pick a game for each, or one for them all. Leave any you’re not sure of.`,
     };
     case 'collection-guess': return {
       title: n === 1 ? `Is this from ${q.guess}?` : `Are these ${n} from ${q.guess}?`,
@@ -50,6 +54,78 @@ function wording(q: ImportQuestion): { title: string; help: string } {
   }
 }
 
+/** A row that opens to pick a game, like the rows on the Check step. */
+function GameRow({ name, source, picked, open, recentGameIds, onToggle, onPick }: {
+  name: string;
+  source?: string;
+  picked?: Picked;
+  open: boolean;
+  recentGameIds: string[];
+  onToggle: () => void;
+  onPick: (game: Picked) => void;
+}) {
+  return (
+    <div className="rounded-lg border border-neutral-700 bg-neutral-900 flex flex-col">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="w-full px-3 py-2.5 text-left flex items-start gap-3">
+        <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+          <span className="font-body text-sm text-white">{name}</span>
+          <span className={`font-body text-xs leading-5 ${picked ? 'text-primary-400' : 'text-neutral-400'}`}>{picked?.name ?? 'No game'}</span>
+          {source && <span className="font-body text-xs text-neutral-500 truncate">From your list: {source}</span>}
+        </span>
+        <ChevronIcon className={`w-4 h-4 mt-0.5 shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="px-3 pb-3">
+          <GamePicker inline value={picked?.id ?? null} recentIds={recentGameIds} onChange={(_id, g) => { if (g) onPick(g); }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A game for each item, or one for the lot. */
+function GameRows({ question: q, lines, recentGameIds, onAnswer }: {
+  question: ImportQuestion; lines: string[]; recentGameIds: string[]; onAnswer: (answer: ImportAnswer) => void;
+}) {
+  const [picks, setPicks] = useState<Record<string, Picked>>({});
+  /** The open row: an item's id, or "all". */
+  const [open, setOpen] = useState<string | null>(null);
+  const toggle = (id: string) => setOpen(o => (o === id ? null : id));
+
+  const chosen = q.items.map(i => picks[i.id]).filter(Boolean);
+  const same = chosen.length === q.items.length && chosen.every(g => g.id === chosen[0].id) ? chosen[0] : undefined;
+  // What they've just picked is the likeliest answer for the next one.
+  const recent = [...new Set([...chosen.map(g => g.id).reverse(), ...recentGameIds])];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <div className="border-b border-neutral-800 pb-3 mb-1">
+          <GameRow name={`All ${q.items.length}`} picked={same ?? (chosen.length ? { id: '', name: `${chosen.length} of ${q.items.length} picked` } : undefined)}
+            open={open === 'all'} recentGameIds={recent} onToggle={() => toggle('all')}
+            onPick={g => { setPicks(Object.fromEntries(q.items.map(i => [i.id, g]))); setOpen(null); }} />
+        </div>
+        {q.items.map(i => (
+          <GameRow key={i.id} name={itemName(i)} source={itemSource(i, lines)} picked={picks[i.id]}
+            open={open === i.id} recentGameIds={recent} onToggle={() => toggle(i.id)}
+            onPick={g => { setPicks(prev => ({ ...prev, [i.id]: g })); setOpen(null); }} />
+        ))}
+      </div>
+      <div className="flex flex-col gap-2">
+        <Button color="primary" className="w-full justify-center" disabled={!chosen.length} onClick={() => onAnswer({ kind: 'games', games: picks })}>Save</Button>
+        <Button variant="ghost" color="secondary" className="w-full justify-center" onClick={() => onAnswer({ kind: 'skip' })}>Skip</Button>
+      </div>
+    </div>
+  );
+}
+
+const itemName = (i: ImportItem) => (i.count > 1 ? `${i.name} ×${i.count}` : i.name);
+/** Its line of the list, when that says something the name doesn't. */
+const itemSource = (i: ImportItem, lines: string[]) => {
+  const line = lines[i.line - 1] ?? '';
+  return line.toLowerCase() === i.name.toLowerCase() ? undefined : line;
+};
+
 export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onAnswer }: {
   question: ImportQuestion;
   /** The list as it was given, to show what each item came from. */
@@ -58,7 +134,7 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onA
   onAnswer: (answer: ImportAnswer) => void;
 }) {
   const [ticked, setTicked] = useState<Set<string>>(() => new Set(q.items.map(i => i.id)));
-  const [game, setGame] = useState<{ id: string; name: string } | null>(null);
+  const [game, setGame] = useState<Picked | null>(null);
   /** Saying no to a guess swaps the yes/no for a way to put it right. */
   const [changing, setChanging] = useState(false);
   const [text, setText] = useState(q.guess ?? '');
@@ -66,6 +142,7 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onA
   const { title, help } = wording(q);
   const ids = q.items.filter(i => ticked.has(i.id)).map(i => i.id);
   const all = ids.length === q.items.length;
+  const eachGame = q.kind === 'game' && !q.written && q.items.length > 1;
   const canTick = q.kind !== 'shorthand' && q.items.length > 1;
   const count = all ? '' : ` ${ids.length}`;
 
@@ -90,6 +167,7 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onA
         <p className="font-body text-sm text-neutral-400">{help}</p>
       </div>
 
+      {eachGame ? <GameRows question={q} lines={lines} recentGameIds={recentGameIds} onAnswer={onAnswer} /> : <>
       <div className="flex flex-col gap-2">
         {canTick && (
           <div className="border-b border-neutral-800 pb-2">
@@ -99,10 +177,8 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onA
         )}
         <ul className="flex flex-col gap-2 max-h-80 overflow-y-auto pr-3">
           {q.items.map(i => {
-            const name = i.count > 1 ? `${i.name} ×${i.count}` : i.name;
-            const line = lines[i.line - 1] ?? '';
-            // Only worth repeating when it says something the name doesn't.
-            const source = line.toLowerCase() === i.name.toLowerCase() ? undefined : line;
+            const name = itemName(i);
+            const source = itemSource(i, lines);
             return (
               <li key={i.id}>
                 {canTick
@@ -182,6 +258,7 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onA
           </>
         )}
       </div>
+      </>}
     </section>
   );
 }

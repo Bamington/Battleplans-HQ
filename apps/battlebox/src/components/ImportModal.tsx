@@ -166,6 +166,9 @@ function ListStep({ onRead, setCancel, onChanged }: { onRead: (id: string, draft
       <p className="font-body text-sm text-neutral-300">
         Give us your list however you keep it. We’ll work out what’s on it, ask about anything we can’t tell, and let you check it all before it’s added.
       </p>
+      <p className="font-body text-sm font-bold text-white">
+        The more detailed your information, the better our import will be. Adding details like “Fully Painted”, “Purchased May 2026”, etc. help a lot!
+      </p>
       {notice && <Callout flavour="good" onDismiss={() => setNotice(null)}>{notice}</Callout>}
 
       <div

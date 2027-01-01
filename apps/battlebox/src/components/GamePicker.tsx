@@ -13,7 +13,7 @@ const ChevronIcon = ({ className = 'w-4 h-4' }: { className?: string }) => (
   <svg viewBox="0 0 16 16" fill="none" className={className}><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
 );
 
-export function GamePicker({ value, onChange, enabled = true, recentIds = [], suggestion = '' }: {
+export function GamePicker({ value, onChange, enabled = true, recentIds = [], suggestion = '', inline = false }: {
   value: string | null;
   /** `game` is the whole row, for callers that want its name too. */
   onChange: (id: string | null, game?: GameOption) => void;
@@ -25,6 +25,8 @@ export function GamePicker({ value, onChange, enabled = true, recentIds = [], su
   /** A game they've named that we don't have: offered as a new one before
    *  anything is typed. */
   suggestion?: string;
+  /** Just the list, always open, for inside something that already opens. */
+  inline?: boolean;
 }) {
   const { games, reload } = useAllGames(enabled, value);
   const [open, setOpen] = useState(false);
@@ -55,7 +57,7 @@ export function GamePicker({ value, onChange, enabled = true, recentIds = [], su
 
   return (
     <div>
-      <button
+      {!inline && <button
         type="button"
         onClick={() => setOpen(o => !o)}
         className="w-full flex items-center justify-between gap-2 bg-neutral-800 border border-neutral-700 rounded-lg px-3 py-2.5 font-body text-sm"
@@ -65,10 +67,10 @@ export function GamePicker({ value, onChange, enabled = true, recentIds = [], su
           <span className={selected ? 'text-white truncate' : 'text-neutral-400'}>{selected ? selected.name : 'Select a game'}</span>
         </span>
         <ChevronIcon className={`w-4 h-4 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
+      </button>}
 
-      {open && (
-        <div className="mt-2 bg-neutral-800 border border-neutral-700 rounded-lg p-2 flex flex-col gap-2">
+      {(open || inline) && (
+        <div className={`${inline ? '' : 'mt-2 '}bg-neutral-800 border border-neutral-700 rounded-lg p-2 flex flex-col gap-2`}>
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -77,7 +79,7 @@ export function GamePicker({ value, onChange, enabled = true, recentIds = [], su
           />
           <div className="max-h-56 overflow-y-auto flex flex-col gap-px">
             {shown.length === 0 ? (
-              <p className="px-2 py-2 font-body text-sm text-neutral-500">No games found.</p>
+              <p className="px-2 py-2 font-body text-sm text-neutral-500">{games.length ? 'No games found.' : 'Loading…'}</p>
             ) : shown.map((g, i) => {
               const icon = GAME_ICONS[g.slug];
               const isSel = g.id === value;

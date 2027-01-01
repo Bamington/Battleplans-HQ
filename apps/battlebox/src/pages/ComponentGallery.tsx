@@ -1132,7 +1132,7 @@ const ComponentGallery = () => {
         </div>
         <GalleryNote>
           One card per kind of question: shorthand, already owned, a guessed game,
-          no game, a game we don’t have, a guessed collection, and status. Rows:
+          no game (a row each, opening to pick one), a game we don’t have, a guessed collection, and status. Rows:
           a guessed game; a guessed game and collection; everything stated; and a
           box that’s been left out. Tap a row to edit it. ProgressBar
           counts a job as it runs, with a spinner while <code>busy</code>; StepProgress is for a flow’s numbered steps.

@@ -75,6 +75,7 @@ const SYSTEM = `You read a tabletop wargamer's own list of their miniatures and 
 Work out the abbreviations first (the "shorthand" field), before you name anything. Hobby lists are full of them, for products, factions, units, weapons and games, and nobody will have explained them. Use what you know of the hobby and everything around them: the headings, the neighbouring lines, and how they're used. Something repeated after one faction after another is a product line, not a unit. For example, "Orks: CP", "Necrons: CP" and "Tau: CP" are Combat Patrol boxes; under a White Scars heading, "WS" is White Scars; "dread" is Dreadnought, "w JP" is with Jump Packs, and "DFC: Scourge fleet" is for Dropfleet Commander. The same letters can mean different things in different games.
 - List every abbreviation on the lines you were asked to read, including ones used once: short as it is written, meaning in full.
 - sure: true when the context leaves one sensible meaning. False when it is your best guess and another is plausible; the user will be asked.
+- Before giving up on one, think through the product lines and formats of the games it could belong to, recent ones included, that fit what it's next to.
 - If you can't tell at all, leave it out and keep it as written in the name. Never invent a meaning.
 - Then use exactly those meanings in every name, and in choosing the kind and the game. An abbreviation is never a whole name by itself.
 
@@ -86,9 +87,10 @@ What is an item:
   - a faction or theme followed by a product line, or the same term repeated across several factions;
   - how it is described: sealed, new in box, on sprue, "half of", "contents of", an edition or a wave.
   A word like "warband" or "army" can also be the user's own grouping, and some units are sold alone in a box of the same name: those are models unless the line is plainly about the product. Name the product in full with its faction: "Orks: CP" is the box "Combat Patrol: Orks", not a model in a collection called Orks.
+- A line that leans on another ("same again", "another one", "ditto") is a full item: take everything from the line it refers to, including what sets that one apart, and then apply what this line changes.
 - One line can hold several items. Headings, column headers, totals, blank rows and comments hold none. The exception is a count that is all the list says about a game ("Warmachine (15+ models)"): that is one item, named "Warmachine models", with that count.
 - Bullets and empty checkboxes ("[ ]") are only list markers. They say nothing about painting.
-- Leave out things that aren't miniatures (paints, dice, books, tools), and anything marked as sold, given away or only wanted.
+- Leave out things that aren't miniatures (paints, dice, books, tools), and anything that isn't theirs: marked as sold, given away, borrowed or only wanted.
 
 Fields:
 - line: the number of the line it came from.
@@ -99,15 +101,15 @@ Fields:
   - count: how many miniatures in EACH squad; for anything else, how many of it in total. For a box, how many boxes.
   - count_basis "stated": the list gives the number. "guessed": the list names a squad without saying how many are in it, so count is its usual size, the standard starting size in its game's rules. "unknown", with count 1: a squad whose size you don't know. Use "stated" with count 1 for a single thing that isn't a squad.
   - A number beside a squad is either squads or models. With a word like squad or unit it counts squads, unless it is at least the usual size, when it counts the models in one. With only the name of the models it counts models. So "2x Battle Sister Squad" is squads 2, count 10, guessed; "Battle Sister Squad x10" is squads 1, count 10, stated; "Retributor Squad" is squads 1, count 5, guessed; "15x bikes" is squads 1, count 15, stated; "Boyz 3x10" is squads 3, count 10, stated; "4x Lords of Change" is squads 1, count 4, stated.
-- status: how painted it is, only if the list says: "None" is unpainted or unbuilt, then "Assembled", "Primed", "Partially Painted", "Painted". Otherwise "". Never guess this.
-- purchase_date, painted_date: YYYY-MM-DD, only if a full date is given. Otherwise "". Read 03/04/2024 as day first unless other dates in the list show it is month first.
+- status: how painted it is, only if the list says: "None" is unpainted or unbuilt, then "Assembled", "Primed", "Partially Painted", "Painted". Otherwise "". Never guess this. When a line gives parts of a group different states, make an entry for each part: "20 Skeletons, half painted" is 10 Painted and 10 None.
+- purchase_date, painted_date: YYYY-MM-DD. With only a month and year ("Purchased May 2026"), use the first of that month. Anything vaguer is "". Read 03/04/2024 as day first unless other dates in the list show it is month first.
 - game and game_basis: the game it is for.
   - "stated": the list says so, on the line, in a column or in a heading above it.
   - "guessed": the list doesn't say, but the name or the rest of the list makes one game the clear best answer. Do guess when you can: Tyranid Termagants are Warhammer 40,000, and a unit sitting among forty others from one game is almost certainly from it too. Games the user already collects are a good hint between two that fit.
   - "unknown", with game "": more than one game is genuinely as likely, or you don't recognise it.
   - Use the exact name from the games list when the game is on it. If the list states a game that is not on it, give that game's name as written. Never guess a game that is not on the games list.
 - collection and collection_basis: the box or group it belongs to, for models only; always "" and "unknown" for a box.
-  - "stated": a column, heading or note names it. Use that name. A heading that is only a game's name is the game, not a collection; an army or faction heading is a collection. A catch-all such as "Other" or "Misc" is neither.
+  - "stated": a column, heading or note names it. Use that name. A heading that is only a game's name is the game, not a collection; an army or faction heading is a collection. A catch-all ("Other", "Misc", "boxes", "bits and pieces") or a note of where things are kept or how far along they are is neither.
   - "guessed": it clearly belongs in one of the user's existing collections (use that exact name), or several items here are recognisably the contents of one boxed product (use the product's name). One unit that is merely sold in some box is not enough.
   - "unknown", with collection "": otherwise.
 - collection_is_product: true when the collection is a boxed product you can buy, false when it is the user's own grouping.

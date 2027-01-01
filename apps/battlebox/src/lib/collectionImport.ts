@@ -293,6 +293,8 @@ export type ImportAnswer =
   | { kind: 'shorthand'; meaning: string }
   | { kind: 'owned'; add: boolean; ids: string[] }
   | { kind: 'game'; gameId: string; gameName: string; ids: string[] }
+  /** A game each, by item id. Any left out stay without one. */
+  | { kind: 'games'; games: Record<string, { id: string; name: string }> }
   | { kind: 'collection'; name: string; ids: string[] }
   | { kind: 'status'; status: ModelStatus; ids: string[] }
   | { kind: 'skip' };
@@ -343,6 +345,16 @@ export function answerQuestion(draft: ImportDraft, q: ImportQuestion, a: ImportA
         items: patchItems(draft, i => {
           if (ticked.has(i.id)) return { ...i, gameId: a.gameId, gameName: a.gameName, gameBasis: 'confirmed' };
           return asked.has(i.id) && q.kind === 'game-guess' ? { ...i, gameId: null, gameName: null, gameBasis: 'unknown' } : i;
+        }),
+      };
+
+    case 'games':
+      return {
+        ...draft,
+        settled: settle(draft, [...asked].filter(id => !a.games[id]).map(id => `game:${id}`)),
+        items: patchItems(draft, i => {
+          const g = asked.has(i.id) ? a.games[i.id] : undefined;
+          return g ? { ...i, gameId: g.id, gameName: g.name, gameBasis: 'confirmed' } : i;
         }),
       };
 
