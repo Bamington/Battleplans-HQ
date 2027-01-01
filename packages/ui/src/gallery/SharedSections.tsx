@@ -84,7 +84,7 @@ import LocationProfileNav from '../components/LocationProfileNav';
 import EditLocationProfileModal from '../components/EditLocationProfileModal';
 import { CONTENT_FILE_ACCEPT, locationFileProblem, type LocationContentItem } from '../lib/locationContent';
 import type { SharedModel } from '../bench/SharedViews';
-import type { Opponent, SelectedOpponent } from '../hooks/useOpponents';
+import type { HandleLookup, Opponent, SelectedOpponent } from '../hooks/useOpponents';
 import Pagination from '../components/Pagination';
 import PickerTile from '../components/PickerTile';
 import SwatchPicker from '../components/SwatchPicker';
@@ -1640,11 +1640,17 @@ const DEMO_VENUE_PROFILE_EMPTY: LocationProfile = {
 };
 
 const DEMO_OPPONENTS: Opponent[] = [
-  { id: 'op-1', name: 'Marcus' },
-  { id: 'op-2', name: 'Priya', linkedUserId: 'u-2', isFriend: true },
-  { id: 'op-3', name: 'Sam' },
-  { id: null,   name: 'Jordan', linkedUserId: 'u-4', isFriend: true },
+  { id: 'op-1', name: 'Marcus', lastPlayed: '2026-11-02' },
+  { id: 'op-2', name: 'Priya', linkedUserId: 'u-2', handle: 'priya-paints', isFriend: true },
+  { id: 'op-3', name: 'Sam', lastPlayed: '2026-12-14' },
+  { id: null,   name: 'Jordan', linkedUserId: 'u-4', handle: 'jordan', isFriend: true },
 ];
+
+/** Stands in for the real @username lookup: @dave exists, @bam is you. */
+const demoLookup = async (handle: string): Promise<HandleLookup> =>
+  handle.toLowerCase() === 'dave' ? { kind: 'found', userId: 'u-9', handle: 'dave' }
+  : handle.toLowerCase() === 'bam' ? { kind: 'self' }
+  : { kind: 'none' };
 
 export const SHARED_GALLERY_PAGES: GalleryPage[] = [
   {
@@ -4273,21 +4279,24 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
       <GallerySection id="nav-opponent-picker" title="Opponent Picker / Many & Single">
         <div className="w-full max-w-md flex flex-col gap-6">
           <div className="flex flex-col gap-3">
-            <OpponentPicker value={opponents} onChange={setOpponents} options={DEMO_OPPONENTS} />
+            <OpponentPicker value={opponents} onChange={setOpponents} options={DEMO_OPPONENTS} lookup={demoLookup}
+              helperText="An optional helperText sits here." />
             <GalleryNote>
               Battleplan's battle opponents. Picked: {opponents.length ? opponents.map(o => o.name).join(', ') : '(none)'}.
               Typing a name that isn't in the list offers to create it — those come
-              back with <code>id: null</code> and are created on save.
+              back with <code>id: null</code> and are created on save. Focus it to see
+              everyone: Friends, then who you played last, six at a time. Type <code>@dave</code> to find an account,{' '}
+              <code>@bam</code> for yourself, or any other @username for no match. Leave a name
+              typed but not added and it offers to add it.
             </GalleryNote>
           </div>
           <div className="flex flex-col gap-3">
-            <OpponentPicker single value={painter} onChange={setPainter} options={DEMO_OPPONENTS}
+            <OpponentPicker single value={painter} onChange={setPainter} options={DEMO_OPPONENTS} lookup={demoLookup}
               label="Painted by" placeholder="Search or add a person…" />
             <GalleryNote>
-              <code>single</code> — BattleBench's painter. Focus it to see your Friends
-              straight away; once someone's picked the input hides until you remove them.
+              <code>single</code> — BattleBench's painter. Once someone's picked the input hides until you remove them.
               Friends not yet in your list come back with <code>id: null</code> and
-              a <code>linkedUserId</code>, and get no email box.
+              a <code>linkedUserId</code>.
             </GalleryNote>
           </div>
         </div>

@@ -14,7 +14,7 @@
  * never carries the private name.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Modal, Button, Input, Dropdown, DropdownItem,
@@ -303,7 +303,11 @@ export function BookingDetailModal({
   const [tab, setTab] = useState<'details' | 'invite'>('details');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const { outgoing, busy, share, withdraw } = useBookingShares();
+  const { outgoing, busy, share, withdraw, refresh } = useBookingShares();
+
+  // This stays mounted between openings, and a booking can be made with its
+  // invites already sent, so the list is read again each time it opens.
+  useEffect(() => { if (open) refresh(); }, [open, refresh]);
 
   const isStore = mode === 'store';
 
