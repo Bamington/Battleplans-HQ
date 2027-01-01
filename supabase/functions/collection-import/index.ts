@@ -78,7 +78,12 @@ Work out the abbreviations first (the "shorthand" field), before you name anythi
 
 What is an item:
 - kind "model": miniatures they own, as one entry per unit or character the way the list describes them.
-- kind "box": a boxed product named as a whole ("Leviathan box set", "Combat Patrol: Orks"), when the line is the box itself rather than one unit in it. Combat Patrols, battleforces, battlegroups, starter sets, army sets and the like are boxes, however they're abbreviated. Name the product in full with its faction: "Orks: CP" is the box "Combat Patrol: Orks", not a model in a collection called Orks.
+- kind "box": a boxed product named as a whole ("Leviathan box set", "Combat Patrol: Orks"), when the line is the box itself rather than one unit in it. Look for any sign of this, from any maker and for any game; these are examples, not a list to match against:
+  - a word for a product rather than a unit, in full or abbreviated: box, set, starter, bundle, battleforce, patrol, warband, army, fleet, expansion, core game, pledge;
+  - a title you recognise as something sold as a box, even with nothing else to say so ("Leviathan", "Indomitus");
+  - a faction or theme followed by a product line, or the same term repeated across several factions;
+  - how it is described: sealed, new in box, on sprue, "half of", "contents of", an edition or a wave.
+  A word like "warband" or "army" can also be the user's own grouping, and some units are sold alone in a box of the same name: those are models unless the line is plainly about the product. Name the product in full with its faction: "Orks: CP" is the box "Combat Patrol: Orks", not a model in a collection called Orks.
 - One line can hold several items. Headings, column headers, totals, blank rows and comments hold none. The exception is a count that is all the list says about a game ("Warmachine (15+ models)"): that is one item, named "Warmachine models", with that count.
 - Bullets and empty checkboxes ("[ ]") are only list markers. They say nothing about painting.
 - Leave out things that aren't miniatures (paints, dice, books, tools), and anything marked as sold, given away or only wanted.
