@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { supabase, regionFor } from '@battleplans/ui';
+import { supabase, regionFor, type SelectedOpponent } from '@battleplans/ui';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -2173,6 +2173,8 @@ export interface BattleSuggestion {
   date:      string;
   game:      { id: string; name: string; slug: string } | null;
   location:  { id: string; name: string };
+  /** Who it was against, as far as we know. */
+  opponents: SelectedOpponent[];
 }
 
 const SUGGESTION_WINDOW_DAYS = 30;
@@ -2183,6 +2185,52 @@ function isoDaysFromToday(days: number): string {
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+interface NamedOpponentRow {
+  booking_id: string;
+  opponent:   { id: string; name: string; linked_user_id: string | null } | null;
+}
+interface OutgoingInviteRow {
+  booking_id: string; status: string; recipient_id: string; recipient_handle: string;
+}
+
+/** Add people to a list without naming anyone twice. */
+function addOpponents(list: SelectedOpponent[], more: SelectedOpponent[]) {
+  for (const o of more) {
+    const there = list.some(x =>
+      (!!o.id && x.id === o.id) || (!!o.linkedUserId && x.linkedUserId === o.linkedUserId));
+    if (!there) list.push(o);
+  }
+}
+
+/**
+ * Who each booking was against. Your own bookings: the people you named plus
+ * the people you invited, less anyone who declined. One you were invited to:
+ * whoever invited you.
+ */
+function opponentsByBooking(
+  named: NamedOpponentRow[],
+  invited: OutgoingInviteRow[],
+  invitedBy: { booking_id: string; sharer_id: string; sharer_handle: string }[],
+): Map<string, SelectedOpponent[]> {
+  const map = new Map<string, SelectedOpponent[]>();
+  const add = (bookingId: string, o: SelectedOpponent) => {
+    const list = map.get(bookingId) ?? [];
+    addOpponents(list, [o]);
+    map.set(bookingId, list);
+  };
+  const account = (id: string, handle: string): SelectedOpponent =>
+    ({ id: null, name: `@${handle}`, linkedUserId: id, handle });
+  const declined = new Set(invited.filter(s => s.status === 'declined').map(s => `${s.booking_id}|${s.recipient_id}`));
+
+  for (const { booking_id, opponent: o } of named) {
+    if (!o || declined.has(`${booking_id}|${o.linked_user_id}`)) continue;
+    add(booking_id, { id: o.id, name: o.name, linkedUserId: o.linked_user_id });
+  }
+  for (const s of invited) if (s.status !== 'declined') add(s.booking_id, account(s.recipient_id, s.recipient_handle));
+  for (const s of invitedBy) add(s.booking_id, account(s.sharer_id, s.sharer_handle));
+  return map;
 }
 
 export function useSuggestedBattles(userId: string | null) {
@@ -2209,9 +2257,21 @@ export function useSuggestedBattles(userId: string | null) {
       // Bookings you accepted an invite to feed the same nudge, on the same
       // rules — a past game you attended but haven't logged.
       supabase.from('my_incoming_booking_shares')
-        .select('booking_id, date, game_id, game_name, game_slug, location_id, location_name')
+        .select('booking_id, date, game_id, game_name, game_slug, location_id, location_name, sharer_id, sharer_handle')
         .eq('status', 'accepted').gte('date', sinceIso).lt('date', todayIso),
-    ]).then(([bkRes, btRes, dmRes, shRes]) => {
+      // Who your own bookings were against: everyone you named, and everyone
+      // you invited from the booking afterwards.
+      supabase.from('booking_opponents')
+        .select('booking_id, opponent:opponents(id, name, linked_user_id), booking:bookings!inner(date)')
+        .gte('booking.date', sinceIso).lt('booking.date', todayIso),
+      supabase.from('my_outgoing_booking_shares')
+        .select('booking_id, status, recipient_id, recipient_handle'),
+    ]).then(([bkRes, btRes, dmRes, shRes, opRes, outRes]) => {
+      const against = opponentsByBooking(
+        (opRes.data as unknown as NamedOpponentRow[] | null) ?? [],
+        (outRes.data as OutgoingInviteRow[] | null) ?? [],
+        (shRes.data as { booking_id: string; sharer_id: string; sharer_handle: string }[] | null) ?? [],
+      );
       const ownBookings = ((bkRes.data as unknown as RawBookingRow[]) ?? []).map(mapBookingRow);
       // Accepted shared bookings, shaped like a booking so the loop treats them
       // identically. Their id is the owner's booking id (fine for dismissals —
@@ -2251,7 +2311,7 @@ export function useSuggestedBattles(userId: string | null) {
       const coveredGameDate = new Set(battles.map(b => `${b.date_played}|${b.game_id ?? ''}`));
       const datesWithBattle = new Set(battles.map(b => b.date_played));
 
-      const seen: Set<string> = new Set();
+      const seen = new Map<string, BattleSuggestion>();
       const result: BattleSuggestion[] = [];
       for (const b of bookings) {
         const key = `${b.date}|${b.game?.id ?? ''}`;   // day + game groups duplicates
@@ -2260,9 +2320,14 @@ export function useSuggestedBattles(userId: string | null) {
           ? coveredGameDate.has(`${b.date}|${b.game.id}`)
           : datesWithBattle.has(b.date);
         if (covered) continue;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        result.push({ bookingId: b.id, date: b.date, game: b.game, location: b.location });
+        const first = seen.get(key);
+        if (first) { addOpponents(first.opponents, against.get(b.id) ?? []); continue; }
+        const suggestion: BattleSuggestion = {
+          bookingId: b.id, date: b.date, game: b.game, location: b.location,
+          opponents: [...(against.get(b.id) ?? [])],
+        };
+        seen.set(key, suggestion);
+        result.push(suggestion);
       }
 
       setSuggestions(result);

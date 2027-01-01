@@ -5,8 +5,10 @@ import type { IncomingBookingShare } from '@battleplans/ui';
 import { BattleItem } from '../components/BattleItem';
 import { BattleGridItem } from '../components/BattleGridItem';
 import { BattleDetailsModal } from '../components/BattleDetailsModal';
-import { useBattles } from '../hooks/useBattles';
-import { useOpponents, resolveOpponentIds, setBattleOpponents, type SelectedOpponent } from '../hooks/useOpponents';
+import { useBattles, type BattleResult } from '../hooks/useBattles';
+import { useOpponents, type SelectedOpponent } from '../hooks/useOpponents';
+import { logBattle, opponentNames, type LoggedBattle } from '../lib/logBattle';
+import { saveBookingOpponents } from '../lib/bookingOpponents';
 import AppNavbar from '../components/AppNavbar';
 import DatePickerInput from '../components/DatePickerInput';
 import { StoreSelector } from '../components/StoreSelector';
@@ -100,6 +102,12 @@ function NewBookingModal({
   const [found,          setFound]          = useState<FoundCustomer | null>(null);
   const [searched,       setSearched]       = useState(false);
   const [searching,      setSearching]      = useState(false);
+
+  // Who they're playing. Optional, and only asked about your own booking.
+  const [opponents,      setOpponents]      = useState<SelectedOpponent[]>([]);
+  // Set once the booking is made but someone couldn't be invited to it.
+  const [notInvited,     setNotInvited]     = useState<string[]>([]);
+  const { opponents: roster, refetch: refetchRoster } = useOpponents(userId);
 
   const { games,     loading: gamesLoading }     = useGames();
   const { locations, loading: locationsLoading } = useLocations();
@@ -275,7 +283,7 @@ function NewBookingModal({
   const handleClose = () => {
     if (saving) return;
     setName(''); setGameId(''); setLocationId(lockedLocationId ?? ''); setDate('');
-    setTimeslotId(''); setError(null);
+    setTimeslotId(''); setError(null); setOpponents([]); setNotInvited([]);
     resetCustomer();
     onClose();
   };
@@ -317,7 +325,7 @@ function NewBookingModal({
     const bookingUserId = forSomeoneElse ? (found?.user_id ?? null) : userId;
     const bookingEmail  = forSomeoneElse && identifierIsEmail ? trimmedIdentifier : null;
 
-    const { error: err } = await supabase.from('bookings').insert({
+    const insert = supabase.from('bookings').insert({
       user_id:    bookingUserId,
       user_name:  name.trim(),
       user_email: bookingEmail,
@@ -335,11 +343,37 @@ function NewBookingModal({
       timeslot_start_time: ts?.start_time   ?? null,
       timeslot_end_time:   ts?.end_time     ?? null,
     });
+
+    const against = forSomeoneElse ? [] : opponents;
+    const { data: booked, error: err } = against.length
+      ? await insert.select('id').single()
+      : await insert;
+    if (err) { setSaving(false); setError(friendlyError(err, 'Couldn’t make the booking.')); return; }
+
+    const failed = booked ? await saveBookingOpponents(userId, (booked as { id: string }).id, against) : [];
     setSaving(false);
-    if (err) { setError(friendlyError(err)); return; }
     onCreated();
+    if (against.length) refetchRoster();
+    // The table is booked either way, so this is a note, not an error.
+    if (failed.length) { setNotInvited(failed); return; }
     handleClose();
   };
+
+  if (notInvited.length > 0) {
+    return (
+      <Modal open={open} onClose={handleClose} className="max-w-sm">
+        <div className="flex flex-col gap-3 p-5">
+          <h2 className="font-heading text-xl text-white">Your table is booked</h2>
+          <p className="font-body text-base text-neutral-300">
+            We couldn’t invite {notInvited.join(' or ')}. You can try again from Invite Friends on the booking.
+          </p>
+          <div className="flex justify-end pt-1">
+            <Button color="primary" size="sm" onClick={handleClose}>Done</Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal open={open} onClose={handleClose}>
@@ -439,6 +473,16 @@ function NewBookingModal({
           emptyLabel="No games match your search."
           options={gameOptions}
         />
+
+        {!forSomeoneElse && (
+          <OpponentPicker
+            label="Who are you playing? (Optional)"
+            value={opponents}
+            onChange={setOpponents}
+            options={roster}
+            helperText="Anyone with a BattlePlan account gets an invite. The venue doesn’t see this."
+          />
+        )}
 
         {/* Opened from the store view, the venue is already decided. */}
         {!lockedLocationId && (
@@ -622,8 +666,8 @@ function NewBookingModal({
 //            (5 lines of SM Regular, measured) + button ~38 + three 6px gaps.
 //            Rounded up: a slightly high value costs a little whitespace, a low
 //            one clips the last row.
-// Suggestion card: 2 border + 26 padding + 40 icon row + 8 gap + ~34 button.
-const SUGGESTION_ITEM_H = 122;
+// Suggestion card: 2 border + 26 padding + 56 text rows + 8 gap + 38 buttons.
+const SUGGESTION_ITEM_H = 130;
 
 const DAY_NAMES_SHORT = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 function bookingDateLabel(iso: string): string {
@@ -882,9 +926,9 @@ function NewBattleModal({
   open: boolean;
   onClose: () => void;
   userId: string | null;
-  onCreated: () => void;
-  /** Prefill values when opened from a suggestion (game/venue/date). */
-  initial?: { gameId?: string; venue?: string; date?: string } | null;
+  onCreated: (logged: LoggedBattle) => void;
+  /** Prefill values when opened from a suggestion. */
+  initial?: { gameId?: string; venue?: string; date?: string; opponents?: SelectedOpponent[]; result?: BattleResult } | null;
 }) {
   const today = new Date().toISOString().slice(0, 10);
 
@@ -922,17 +966,18 @@ function NewBattleModal({
 
   const hiddenVenueCount = locations.length - offeredLocations.length;
 
-  // When opened from a suggestion, prefill game/venue/date. Runs when the modal
+  // When opened from a suggestion, prefill what it knows. Runs when the modal
   // opens so each open reflects the current suggestion (or a blank manual add).
   useEffect(() => {
     if (!open) return;
     setGameId(initial?.gameId ?? '');
     setVenue(initial?.venue ?? '');
     setDate(initial?.date ?? today);
+    setOpponents(initial?.opponents ?? []);
+    setResult(initial?.result ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const oppNames = opponents.map(o => o.name.trim()).filter(Boolean).join(', ');
   const canSubmit = gameId && opponents.length > 0 && date && result && !saving;
 
   const clearPhoto = () => {
@@ -968,28 +1013,14 @@ function NewBattleModal({
       ? known.name
       : (venue === OTHER_VENUE ? (customVenue.trim() || null) : null);
 
-    const { data: inserted, error: err } = await supabase.from('battles').insert({
-      user_id:       userId,
-      game_id:       gameId,
-      date_played:   date,
-      opp_name:      oppNames,          // denormalised cache of the opponent names
-      result,
-      // The CHECK constraint allows a winner only on a loss; the opponents are
-      // the winners in that case.
-      winner:        result === 'lost' ? oppNames : null,
-      location_name,
-      location_id,
-      battle_notes:  notes.trim() || null,
-    }).select('id').single();
-
-    if (err || !inserted) { setSaving(false); setError(friendlyError(err, 'Could not save the battle.')); return; }
-
-    // Create/link the opponent objects. A failure here shouldn't lose the battle.
+    let logged: LoggedBattle;
     try {
-      const oppIds = await resolveOpponentIds(userId, opponents);
-      await setBattleOpponents(inserted.id, oppIds);
-      refetchOpponents();
-    } catch { /* opp_name cache still holds the names */ }
+      logged = await logBattle(userId, {
+        gameId, opponents, date, result: result as BattleResult,
+        locationId: location_id, locationName: location_name, notes: notes.trim() || null,
+      });
+    } catch (e) { setSaving(false); setError(friendlyError(e, 'Couldn’t save the battle.')); return; }
+    refetchOpponents();
 
     // Attach the photo, if one was chosen. Uploaded to the owner's folder in the
     // battle-images bucket, then linked as the battle's primary photo. A photo
@@ -1003,11 +1034,11 @@ function NewBattleModal({
       if (upErr) {
         setSaving(false);
         setError(`Battle saved, but the photo failed to upload: ${friendlyError(upErr)}`);
-        onCreated();
+        onCreated(logged);
         return;
       }
       await supabase.from('battle_images').insert({
-        battle_id:  inserted.id,
+        battle_id:  logged.id,
         user_id:    userId,
         image_path: path,
         is_primary: true,
@@ -1015,7 +1046,7 @@ function NewBattleModal({
     }
 
     setSaving(false);
-    onCreated();
+    onCreated(logged);
     handleClose();
   };
 
@@ -1144,17 +1175,21 @@ function NewBattleModal({
   );
 }
 
-function MyBattlesCard({ userId, refreshSignal = 0 }: { userId: string | null; refreshSignal?: number }) {
+function MyBattlesCard({ userId, logged, onLogged }: {
+  userId: string | null;
+  /** The battle just saved here or in Suggested Battles; confirmed in a dialog. */
+  logged: LoggedBattle | null;
+  onLogged: (logged: LoggedBattle | null) => void;
+}) {
   const navigate = useNavigate();
   const { battles, loading, loadingMore, hasMore, loadMore, refetch } = useBattles(userId);
   const [newBattleOpen, setNewBattleOpen] = useState(false);
 
-  // Refetch when a battle is logged elsewhere (e.g. from a Suggested Battle).
+  // Refetch when a battle is logged, here or from a Suggested Battle.
   useEffect(() => {
-    if (refreshSignal === 0) return;
-    refetch();
+    if (logged) refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshSignal]);
+  }, [logged]);
   // View switch in the header: compact list rows vs. photo-hero gallery cards.
   const [view, setView] = useState<'list' | 'gallery'>('list');
   // Which battle's details modal is open. Derived from the list by id so it
@@ -1220,8 +1255,23 @@ function MyBattlesCard({ userId, refreshSignal = 0 }: { userId: string | null; r
         open={newBattleOpen}
         onClose={() => setNewBattleOpen(false)}
         userId={userId}
-        onCreated={refetch}
+        onCreated={onLogged}
       />
+
+      <Modal open={logged !== null} onClose={() => onLogged(null)} className="max-w-sm">
+        <div className="flex flex-col gap-3 p-5">
+          <Shield className="w-8 h-8 text-primary-500" />
+          <h2 className="font-heading text-xl text-white">Battle logged</h2>
+          <p className="font-body text-base text-neutral-300">{logged?.record ?? 'It’s in Your Battles.'}</p>
+          <div className="flex items-center justify-end gap-3 pt-1">
+            {/* Only when it's in the loaded list: an old date can land further down. */}
+            {battles.some(b => b.id === logged?.id) && (
+              <Button variant="ghost" size="sm" onClick={() => { setSelectedId(logged!.id); onLogged(null); }}>View or edit</Button>
+            )}
+            <Button color="primary" size="sm" onClick={() => onLogged(null)}>Done</Button>
+          </div>
+        </div>
+      </Modal>
 
       <BattleDetailsModal
         battle={battles.find(b => b.id === selectedId) ?? null}
@@ -1243,11 +1293,19 @@ const LightbulbIcon = () => (
   </svg>
 );
 
-function SuggestionItem({ suggestion, onLog, onDismiss }: {
+const SUGGESTION_RESULTS: { result: BattleResult; label: string }[] = [
+  { result: 'won',  label: 'Won' },
+  { result: 'lost', label: 'Lost' },
+  { result: 'drew', label: 'Drew' },
+];
+
+function SuggestionItem({ suggestion, busy, onResult, onDismiss }: {
   suggestion: BattleSuggestion;
-  onLog:      () => void;
+  busy:       boolean;
+  onResult:   (result: BattleResult) => void;
   onDismiss:  () => void;
 }) {
+  const against = opponentNames(suggestion.opponents);
   const icon = suggestion.game?.slug ? GAME_ICONS[suggestion.game.slug] : undefined;
   return (
     <div className="bg-neutral-800 border border-neutral-700 rounded-lg p-[13px] flex flex-col gap-2 shadow-md w-full">
@@ -1259,8 +1317,9 @@ function SuggestionItem({ suggestion, onLog, onDismiss }: {
         </div>
         <div className="flex flex-col min-w-0 flex-1">
           <span className="font-heading text-white leading-5 truncate">{suggestion.game?.name ?? 'A game'}</span>
-          <span className="text-sm text-neutral-400 truncate">{suggestion.location.name || 'Unknown venue'}</span>
-          <span className="text-xs text-neutral-500">{formatBookingDate(suggestion.date)}</span>
+          {/* Name first: a narrow card cuts the end off. */}
+          <span className="text-sm text-neutral-300 truncate">{against ? `Against ${against}. How did it go?` : 'How did it go?'}</span>
+          <span className="text-xs text-neutral-400 truncate">{formatBookingDate(suggestion.date)} · {suggestion.location.name || 'Unknown venue'}</span>
         </div>
         <button
           type="button"
@@ -1271,19 +1330,55 @@ function SuggestionItem({ suggestion, onLog, onDismiss }: {
           <CloseCircle className="w-5 h-5" />
         </button>
       </div>
-      <Button variant="outline" color="primary" size="sm" className="w-full justify-center" leftIcon={<AddCircleIcon />} onClick={onLog}>
-        Log this battle
-      </Button>
+      <div className="flex gap-2">
+        {SUGGESTION_RESULTS.map(r => (
+          <Button key={r.result} variant="outline" color="primary" size="sm" className="flex-1 justify-center" disabled={busy} onClick={() => onResult(r.result)}>
+            {r.label}
+          </Button>
+        ))}
+      </div>
     </div>
   );
 }
 
-function SuggestedBattlesCard({ userId, onLogged }: { userId: string | null; onLogged: () => void }) {
-  const { suggestions, loading, refetch, dismiss } = useSuggestedBattles(userId);
-  const [logging, setLogging] = useState<BattleSuggestion | null>(null);
+function SuggestedBattlesCard({ userId, onLogged }: { userId: string | null; onLogged: (logged: LoggedBattle) => void }) {
+  const { suggestions, refetch, dismiss } = useSuggestedBattles(userId);
+  const { opponents: roster } = useOpponents(userId);
+  const [logging, setLogging] = useState<{ suggestion: BattleSuggestion; result: BattleResult } | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Someone known only by @username goes by the name you already use for them.
+  const named = (s: BattleSuggestion): BattleSuggestion => ({
+    ...s,
+    opponents: s.opponents.map(o => {
+      const known = !o.id && o.linkedUserId ? roster.find(r => r.linkedUserId === o.linkedUserId) : undefined;
+      return known ? { id: known.id, name: known.name, linkedUserId: known.linkedUserId, handle: known.handle } : o;
+    }),
+  });
+
+  // One known opponent and a game is a whole battle, so a tap saves it.
+  // Anything less opens the form with the answer filled in.
+  const answer = async (s: BattleSuggestion, result: BattleResult) => {
+    setError(null);
+    if (!userId || !s.game || s.opponents.length !== 1) { setLogging({ suggestion: s, result }); return; }
+    setSavingId(s.bookingId);
+    try {
+      const logged = await logBattle(userId, {
+        gameId: s.game.id, opponents: s.opponents, date: s.date, result,
+        locationId: s.location.id || null, locationName: s.location.name || null, notes: null,
+      });
+      refetch();
+      onLogged(logged);
+    } catch (e) {
+      setError(friendlyError(e, 'Couldn’t save the battle.'));
+    }
+    setSavingId(null);
+  };
 
   // The column only exists when there's something to suggest.
-  if (loading || suggestions.length === 0) return null;
+  // Not hidden while it reloads, or the form would close under the person.
+  if (suggestions.length === 0) return null;
 
   return (
     <>
@@ -1291,8 +1386,8 @@ function SuggestedBattlesCard({ userId, onLogged }: { userId: string | null; onL
         icon={<LightbulbIcon />}
         title="Suggested Battles"
         tabLabel="Suggested"
-        description="Games we think you played, from your bookings. Log them in a tap."
-        items={suggestions}
+        description={error ? <span className="text-red-400">{error}</span> : 'Games we think you played, from your bookings. Log them in a tap.'}
+        items={suggestions.map(named)}
         itemHeight={SUGGESTION_ITEM_H}
         loading={false}
         empty=""
@@ -1300,7 +1395,8 @@ function SuggestedBattlesCard({ userId, onLogged }: { userId: string | null; onL
         renderItem={s => (
           <SuggestionItem
             suggestion={s}
-            onLog={() => setLogging(s)}
+            busy={savingId !== null}
+            onResult={r => answer(s, r)}
             onDismiss={() => dismiss(s.bookingId)}
           />
         )}
@@ -1310,8 +1406,11 @@ function SuggestedBattlesCard({ userId, onLogged }: { userId: string | null; onL
         open={logging !== null}
         onClose={() => setLogging(null)}
         userId={userId}
-        initial={logging ? { gameId: logging.game?.id, venue: logging.location.id || undefined, date: logging.date } : null}
-        onCreated={() => { refetch(); onLogged(); }}
+        initial={logging ? {
+          gameId: logging.suggestion.game?.id, venue: logging.suggestion.location.id || undefined, date: logging.suggestion.date,
+          opponents: logging.suggestion.opponents, result: logging.result,
+        } : null}
+        onCreated={logged => { refetch(); onLogged(logged); }}
       />
     </>
   );
@@ -1831,9 +1930,9 @@ function StoreBookingColumns({ locations, selectedId, isVenueAdmin, userId, kind
 
 export default function HomePage() {
   const [userId, setUserId] = useState<string | null>(null);
-  // Bumped when a battle is logged from the Suggested Battles column, so the
-  // sibling My Battles column refetches to show it.
-  const [battlesVersion, setBattlesVersion] = useState(0);
+  // The battle just logged, from either column. My Battles refetches to show it
+  // and confirms it.
+  const [loggedBattle, setLoggedBattle] = useState<LoggedBattle | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -1945,8 +2044,8 @@ export default function HomePage() {
               {/* Renders nothing unless this person has been nominated as an
                   organiser somewhere. */}
               <MyEventsCard userId={userId} />
-              <SuggestedBattlesCard userId={userId} onLogged={() => setBattlesVersion(v => v + 1)} />
-              <MyBattlesCard userId={userId} refreshSignal={battlesVersion} />
+              <SuggestedBattlesCard userId={userId} onLogged={setLoggedBattle} />
+              <MyBattlesCard userId={userId} logged={loggedBattle} onLogged={setLoggedBattle} />
               {/* Personal, so it belongs with the other personal columns — a
                   store admin sees it under "Your Profile", not while they have
                   a venue selected. */}

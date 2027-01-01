@@ -292,8 +292,10 @@ export {
 export type { Friend, FriendRequest, PublicProfile, FriendGameStat } from './lib/friends'
 export { useFriends } from './hooks/useFriends'
 export type { UseFriends } from './hooks/useFriends'
-export { useOpponents, resolveOpponentIds } from './hooks/useOpponents'
-export type { Opponent, SelectedOpponent } from './hooks/useOpponents'
+export { useOpponents, resolveOpponentIds, lookupOpponentHandle } from './hooks/useOpponents'
+export type { Opponent, SelectedOpponent, HandleLookup } from './hooks/useOpponents'
+export { recordLine, sameName } from './lib/opponentNames'
+export type { RecordCounts } from './lib/opponentNames'
 export { OpponentPicker } from './components/OpponentPicker'
 export {
   listIncomingBookingShares,

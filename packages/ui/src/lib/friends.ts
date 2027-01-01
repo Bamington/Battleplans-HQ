@@ -15,6 +15,7 @@
 import { supabase } from './supabase'
 import { avatarUrl } from './avatars'
 import { friendlyError } from './errors';
+import { escapeLike } from './opponentNames';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -126,7 +127,7 @@ export async function findProfileByHandle(handle: string): Promise<PublicProfile
   const { data, error } = await supabase
     .from('public_profiles')
     .select('id, handle, avatar_path')
-    .ilike('handle', trimmed)
+    .ilike('handle', escapeLike(trimmed))
     .limit(1)
     .maybeSingle()
 
