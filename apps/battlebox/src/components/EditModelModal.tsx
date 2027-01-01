@@ -39,7 +39,7 @@ export function EditModelModal({ open, onClose, modelId, onChanged, onDesk = fal
   const [paintedDate, setPaintedDate] = useState<string | null>(null);
   const [startedDate, setStartedDate] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const games = useAllGames(open);
+  const { games } = useAllGames(open, gameId);
   /** What "Find a photo online" searches for — follows edits to the name/game. */
   const searchQuery = [name.trim(), games.find(g => g.id === gameId)?.name ?? ''].filter(Boolean).join(' ');
 

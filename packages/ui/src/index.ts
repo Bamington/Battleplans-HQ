@@ -370,6 +370,7 @@ export {
 } from './lib/impersonation'
 export type { ImpersonatedRole } from './lib/impersonation'
 export { useIsAdmin } from './hooks/useIsAdmin'
+export { enterTestAccount, leaveTestAccount, useIsTestAccount } from './lib/testAccount'
 export { useEffectiveRole } from './hooks/useEffectiveRole'
 export type { UserRole, UseEffectiveRoleResult } from './hooks/useEffectiveRole'
 export { useCanCreatePacks } from './hooks/useCanCreatePacks'

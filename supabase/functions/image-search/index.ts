@@ -33,7 +33,7 @@
  * link-preview (copied, not shared — see that file for the reasoning behind
  * each rule): http/https only, every resolved address checked against private
  * ranges, redirects followed by hand and re-checked, a timeout, a byte cap,
- * and only image/* bodies returned.
+ * and only photo types we can store returned.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -72,6 +72,9 @@ const FETCH_TIMEOUT_MS = 8000;
 /** Matches what the Add forms would accept from a camera roll, comfortably. */
 const MAX_IMAGE_BYTES  = 15 * 1024 * 1024;
 const MAX_REDIRECTS    = 4;
+/** The photo types the model-images bucket accepts. Anything else would
+ *  download here and then be refused when the client saves it. */
+const STORABLE         = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
 const MAX_QUERY_LEN    = 200;
 const RESULT_COUNT     = 24;
 
@@ -147,7 +150,8 @@ async function safeFetch(start: URL): Promise<Response | null> {
         signal: controller.signal,
         headers: {
           'User-Agent': 'BattleBenchImageFetch/1.0 (+https://battlebench.app)',
-          'Accept': 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8',
+          // Only what STORABLE takes: offered AVIF, a shop's CDN sends AVIF.
+          'Accept': 'image/webp,image/png,image/jpeg',
         },
       });
     } catch {
@@ -306,11 +310,12 @@ serve(async (req: Request) => {
       return json(502, { error: 'Could not download that image.' });
     }
     const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-    // SVG is excluded on purpose: it is a document that can carry script, and
-    // it would be served back out of a public bucket.
-    if (!type.startsWith('image/') || type === 'image/svg+xml') {
+    // SVG must never join STORABLE: it is a document that can carry script, and
+    // it would be served back out of a public bucket. On a 415 the client saves
+    // the search thumbnail instead.
+    if (!STORABLE.includes(type)) {
       await res.body?.cancel().catch(() => {});
-      return json(415, { error: 'That link is not a photo.' });
+      return json(415, { error: 'That photo is in a format we can’t save.' });
     }
     const bytes = await readCappedBytes(res);
     if (!bytes) return json(413, { error: 'That image is too large.' });

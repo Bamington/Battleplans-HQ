@@ -5,11 +5,13 @@
 import { createPortal } from 'react-dom';
 import { Button } from '@battleplans/ui';
 
-export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', onConfirm, onCancel }: {
+export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', cancelLabel = 'Cancel', onConfirm, onCancel }: {
   open: boolean;
   title: string;
   message?: string;
   confirmLabel?: string;
+  /** For when what's being confirmed is itself a cancel. */
+  cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -20,7 +22,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', 
         <h2 className="font-heading text-lg text-white">{title}</h2>
         {message && <p className="font-body text-sm text-neutral-400">{message}</p>}
         <div className="flex justify-end gap-2 pt-1">
-          <Button variant="ghost" color="secondary" onClick={onCancel}>Cancel</Button>
+          <Button variant="ghost" color="secondary" onClick={onCancel}>{cancelLabel}</Button>
           <Button color="danger" onClick={onConfirm}>{confirmLabel}</Button>
         </div>
       </div>

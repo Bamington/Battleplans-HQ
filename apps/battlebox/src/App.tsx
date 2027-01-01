@@ -3,6 +3,7 @@ import { adminRoutes, wrappedRoutes, RootRoute, useGameArtCatalogue, ProtectedRo
 import { GAME_ICONS } from './components/gameIcons';
 import Login from './pages/Login.tsx';
 import HomePage from './pages/HomePage.tsx';
+import { ImportModal } from './components/ImportModal.tsx';
 import CollectionStatsPage from './pages/CollectionStatsPage.tsx';
 import ManagePaintPacks from './pages/admin/ManagePaintPacks.tsx';
 import PaintPackEditor from './pages/admin/PaintPackEditor.tsx';
@@ -28,7 +29,11 @@ export function appRoutes() {
         </AppAccessRoute>
       </ProtectedRoute>
     }>
-      <Route path="/app" element={<HomePage />} />
+      <Route path="/app" element={<HomePage />}>
+        {/* A whole collection at once, from a list or spreadsheet. A modal over
+            Home, with an address so a reload or Back does what you'd expect. */}
+        <Route path="import/:importId?" element={<ImportModal />} />
+      </Route>
       <Route path="/app/stats" element={<CollectionStatsPage />} />
       {/* The After Action Report: their year in review. */}
       {wrappedRoutes()}

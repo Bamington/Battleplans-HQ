@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Outlet, useNavigate } from 'react-router-dom';
+import type { ImportModalContext } from '../components/ImportModal';
 import {
   supabase, AppFooter, Button, Input,
   ScrollColumn, NewsColumn, AddCircle, Magnifer, UserRounded, Filter, ListCheck, Gallery,
@@ -378,6 +379,7 @@ function CollectionsColumn({ userId, isDesktop, boxId, onOpenBox, onCloseBox, on
   tick: number;
   onChanged: () => void;
 }) {
+  const navigate = useNavigate();
   const [view,    setView]    = useState<View>('list');
   const [filters, setFilters] = useLocalStorageState<CollectionFilters>('battlebench:collections-filters', EMPTY_COLLECTION_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -421,7 +423,14 @@ function CollectionsColumn({ userId, isDesktop, boxId, onOpenBox, onCloseBox, on
       renderItem={b => (gallery
         ? <BoxGridItem box={b} onClick={() => onOpenBox(b.id)} />
         : <BoxItem     box={b} onClick={() => onOpenBox(b.id)} />)}
-      footer={<AddButton label="Add Collection" onClick={() => setAddOpen(true)} />}
+      footer={
+        <div className="flex flex-col gap-2 w-full shrink-0">
+          <AddButton label="Add Collection" onClick={() => setAddOpen(true)} />
+          <Button variant="outline" color="primary" className="w-full justify-center" onClick={() => navigate('/app/import')}>
+            Bulk Import
+          </Button>
+        </div>
+      }
     />
     <AddCollectionModal
       open={addOpen}
@@ -830,6 +839,8 @@ export default function HomePage() {
       <AppFooter className="shrink-0" appName="BattleBench" version={__APP_VERSION__} buildDate={__APP_BUILD_DATE__} />
 
     </div>
+    {/* Bulk Import, when its address is open. */}
+    <Outlet context={{ onChanged: bump } satisfies ImportModalContext} />
     </ProfileModalProvider>
   );
 }

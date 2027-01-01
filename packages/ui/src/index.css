@@ -540,8 +540,11 @@
 
 @supports not selector(::-webkit-scrollbar) {
   * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-gray-700) transparent;
+    /* Not `thin`, and lighter than the thumb above: on Windows 11 Firefox
+       shrinks a resting scrollbar itself, and thin in gray-700 was a hairline
+       nobody could see. */
+    scrollbar-width: auto;
+    scrollbar-color: var(--color-gray-400) transparent;
   }
 }
 
