@@ -67,6 +67,13 @@ import {
 import AppNavbar from '../components/AppNavbar';
 import AddCategoryModal from '../components/AddCategoryModal';
 import PublishPanel from '../components/PublishPanel';
+import GetStartedColumn from '../components/GetStartedColumn';
+import WhatsNextCard from '../components/WhatsNextCard';
+import GuideModal from '../components/GuideModal';
+import { GUIDES } from '../lib/guides';
+import type { GuideKey } from '../lib/guides';
+import { getStartedSteps } from '../lib/getStarted';
+import type { GetStartedProgress } from '../lib/getStarted';
 import EventAdminsPanel from '../components/EventAdminsPanel';
 import type { AdminOps } from '../components/EventAdminsPanel';
 import type { RosterOps, RosterPaymentOps } from '../components/RosterPanel';
@@ -119,6 +126,9 @@ const LOCAL_PAGES: GalleryPage[] = [
       { href: '#nav-navbar',              label: 'Navbar',               icon: <Widget2 className="w-5 h-5" /> },
       { href: '#nav-category-list-item',  label: 'Category List Item',   icon: <ListCheck className="w-5 h-5" /> },
       { href: '#nav-battlepack-list-item', label: 'Battlepack List Item', icon: <Gallery className="w-5 h-5" /> },
+      { href: '#nav-get-started',         label: 'Get Started',          icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-whats-next',          label: 'What’s Next',          icon: <Rocket className="w-5 h-5" /> },
+      { href: '#nav-guide-modal',         label: 'Guide Modal',          icon: <Notebook className="w-5 h-5" /> },
       { href: '#nav-pack-hero-banner',    label: 'Pack Hero / Banner',   icon: <Gallery className="w-5 h-5" /> },
       { href: '#nav-pack-document',       label: 'Pack Document',        icon: <Gallery className="w-5 h-5" /> },
       { href: '#nav-document-row',        label: 'Paired Rows',          icon: <Gallery className="w-5 h-5" /> },
@@ -2235,6 +2245,81 @@ const EventAdminsPanelDemo = () => {
   );
 };
 
+const GetStartedDemo = () => {
+  const NONE: GetStartedProgress = {
+    page: false, created: false, published: false, shared: false, signups: false, ran: false, hidden: false,
+  };
+  const event = (status: 'draft' | 'published') => [{
+    id: 'demo', status, starts_on: '2999-01-01', ends_on: '2999-01-01', created_at: '2027-01-01',
+  }];
+  const states = [
+    { label: 'A new store', steps: getStartedSteps(NONE, [], 'venue', '2027-01-02'), noun: 'store' },
+    { label: 'A club with a draft', steps: getStartedSteps({ ...NONE, page: true, created: true }, event('draft'), 'club', '2027-01-02'), noun: 'club' },
+    { label: 'Waiting for the day', steps: getStartedSteps({ ...NONE, page: true, created: true, published: true, shared: true, signups: true }, event('published'), 'venue', '2027-01-02'), noun: 'store' },
+  ];
+  const [went, setWent] = useState('Press a step’s button to see where it goes.');
+  return (
+    <div className="w-full flex flex-col gap-3">
+      <GalleryNote>
+        The home screen’s checklist for a store or club new to BattlePack. Steps
+        tick themselves from what the store has done; the first one that can be
+        acted on gets the filled button, and a step waiting on an earlier one has
+        no button. The page drops the column when every step is done. {went}
+      </GalleryNote>
+      <div className="flex gap-3 overflow-x-auto">
+        {states.map(s => (
+          <div key={s.label} className="flex flex-col gap-2 shrink-0 w-96">
+            <p className="font-body text-sm text-gray-400">{s.label}</p>
+            <GetStartedColumn
+              steps={s.steps}
+              noun={s.noun}
+              onGo={t => setWent(t.kind === 'event' ? `That goes to the event, at ${t.open}.` : `That opens the ${t.kind} modal.`)}
+              onHide={async () => { setWent('Hidden for everyone at the store.'); }}
+              className="h-[46rem]"
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const WhatsNextDemo = () => {
+  const nothing = () => {};
+  return (
+    <div className="w-full flex flex-col gap-3">
+      <GalleryNote>
+        Above the document in the editor: once when a draft could be published,
+        and once straight after publishing. Extras are only offered when the event
+        hasn’t got them, and the last two buttons only where they apply.
+      </GalleryNote>
+      <WhatsNextCard
+        stage="ready"
+        suggestions={[{ key: 'registration', label: 'Registration' }, { key: 'scoring', label: 'Scoring' }, { key: 'prizes', label: 'Prizes' }]}
+        onAdd={nothing} onPublish={nothing} onDismiss={nothing}
+      />
+      <WhatsNextCard stage="ready" suggestions={[]} onAdd={nothing} onPublish={nothing} onDismiss={nothing} />
+      <WhatsNextCard stage="published" slug="july-rtt" onCopied={nothing} onDismiss={nothing} />
+      <WhatsNextCard
+        stage="published" slug="july-rtt" onCopied={nothing} onDismiss={nothing}
+        onHoldTables={nothing} board={{ live: false, onSetUp: nothing }}
+      />
+    </div>
+  );
+};
+
+const GuideModalDemo = () => {
+  const [guide, setGuide] = useState<GuideKey | null>(null);
+  return (
+    <div className="flex flex-wrap gap-2">
+      {(Object.keys(GUIDES) as GuideKey[]).map(k => (
+        <Button key={k} size="sm" variant="outline" color="secondary" onClick={() => setGuide(k)}>{GUIDES[k].title}</Button>
+      ))}
+      <GuideModal guide={guide} onClose={() => setGuide(null)} />
+    </div>
+  );
+};
+
 const PublishPanelDemo = () => {
   const TAKEN = ['july-rtt', 'season-6-league'];
 
@@ -2828,6 +2913,18 @@ const ComponentGallery = () => {
 
       <GallerySection id="nav-event-admins-panel" title="Event Admins">
         <EventAdminsPanelDemo />
+      </GallerySection>
+
+      <GallerySection id="nav-get-started" title="Get Started">
+        <GetStartedDemo />
+      </GallerySection>
+
+      <GallerySection id="nav-whats-next" title="What’s Next">
+        <WhatsNextDemo />
+      </GallerySection>
+
+      <GallerySection id="nav-guide-modal" title="Guide Modal">
+        <GuideModalDemo />
       </GallerySection>
 
       <GallerySection id="nav-publish-panel" title="Publish Panel">

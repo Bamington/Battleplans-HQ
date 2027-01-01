@@ -58,6 +58,13 @@ export interface PublishPanelProps {
    * to true, which is every venue-run pack.
    */
   canHoldTables?: boolean;
+  /** The public address was copied, which is how Get Started knows it was shared. */
+  onCopied?: () => void;
+  /**
+   * After a publish and its table hold are both done. `tablesFree`: the venue
+   * has tables this event could be holding, and it isn't.
+   */
+  onPublished?: (after: { tablesFree: boolean }) => void;
   // Who can edit and who is coming used to be here. They are Event Admins
   // (its own row in the nav) and the Registration category now — naming
   // people and counting sign-ups are not steps of publishing.
@@ -78,7 +85,7 @@ const COPIED_MS = 1600;
 
 const PublishPanel = ({
   pack, venueName, outstanding, onSelectCategory, onPublish, onUnpublish,
-  checkSlug = isSlugAvailable, canHoldTables = true,
+  checkSlug = isSlugAvailable, canHoldTables = true, onCopied, onPublished,
 }: PublishPanelProps) => {
   const locked = pack.slug != null;
 
@@ -191,6 +198,7 @@ const PublishPanel = ({
     try {
       await navigator.clipboard.writeText(publicUrl(pack.slug));
       setCopyState('done');
+      onCopied?.();
     } catch {
       setCopyState('error');
     }
@@ -491,6 +499,7 @@ const PublishPanel = ({
               // against a pack that failed to publish would hold a venue for
               // an event with no public page.
               await syncPackBlocks(pack, selection).catch(() => {});
+              onPublished?.({ tablesFree: usesBattlePlan && canHoldTables && !!blockWhen && !selection.enabled });
             })}
           >
             {busy ? 'Publishing…' : pack.status === 'unpublished' ? 'Publish again' : 'Publish'}

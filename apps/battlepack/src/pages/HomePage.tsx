@@ -21,21 +21,27 @@
  *
  * Everybody can open this page; only the people who run events can create one
  * (useCanCreatePacks). A player gets the list without the New Battlepack button.
+ *
+ * A store or club new to BattlePack also gets Get Started (GetStartedColumn),
+ * ahead of its packs, until the checklist is finished.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useLayoutEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AppFooter, Button, ButtonPair, Dropdown, DropdownItem, Input, Modal, NewsColumn, ScrollColumn,
   Select, StoreSelector, useCanCreatePacks, useViewingLocation,
   supabase, AddCircle, Bookmark, GAME_ICONS, Magnifer, MenuDots, Pen2, Shield, TrashBinMinimalistic,
-  COLUMN_ROW, WrappedCard, ColumnTabBar, EventPreviewModal,
+  COLUMN_ROW, WrappedCard, ColumnTabBar, EventPreviewModal, EditLocationProfileModal,
 } from '@battleplans/ui';
 import type { EventPreview } from '@battleplans/ui';
 import type { BadgeColor } from '@battleplans/ui';
 import AppNavbar from '../components/AppNavbar';
 import BattlepackListItem from '../components/BattlepackListItem';
 import NewPackModal from '../components/NewPackModal';
+import GetStartedColumn from '../components/GetStartedColumn';
+import { getStartedProgress, getStartedSteps, hideGetStarted, showGetStarted } from '../lib/getStarted';
+import type { GetStartedProgress, GetStartedTarget } from '../lib/getStarted';
 import { bannerUrl, calendarAudienceSize, deletePack, listMyPacks, listPacks, unsavePack } from '../lib/packs';
 import type { PackRelation, PackSummary } from '../lib/packs';
 import { friendlyError } from '@battleplans/ui';
@@ -235,6 +241,44 @@ export default function HomePage() {
   });
   const edit = (p: { id: string }) => navigate(`/app/${p.id}/edit`);
 
+  /**
+   * The Get Started checklist, kept with the store it is about so a switch of
+   * store never shows one's progress under another's name. Null until known,
+   * and for good where there is no checklist to show.
+   */
+  const [progress, setProgress] = useState<{ storeId: string; value: GetStartedProgress | null } | null>(null);
+  const readProgress = useCallback(async () => {
+    if (!storeId) return;
+    const value = await getStartedProgress(storeId);
+    setProgress({ storeId, value });
+  }, [storeId]);
+  useEffect(() => { void readProgress(); }, [readProgress]);
+
+  const [editingProfile, setEditingProfile] = useState(false);
+  const started = progress?.storeId === storeId ? progress.value : null;
+  const steps = store && started
+    ? getStartedSteps(started, packs.filter(p => p.location_id === storeId || p.host_location_id === storeId), store.kind, today())
+    : [];
+  // Waits for the packs, or the steps' buttons would appear a moment after it.
+  const gettingStarted = !loading && showGetStarted(started, steps);
+
+  // The checklist arrives after My Battlepacks, and a phone's snapping row
+  // stays on the column it was already showing, which would leave the
+  // checklist off screen to the left. So start from it, unless the reader has
+  // already taken hold of the row at this store.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const rowTouched = useRef(false);
+  useLayoutEffect(() => { rowTouched.current = false; }, [storeId]);
+  useLayoutEffect(() => {
+    if (gettingStarted && !rowTouched.current && rowRef.current) rowRef.current.scrollLeft = 0;
+  }, [gettingStarted, storeId]);
+
+  const goTo = (target: GetStartedTarget) => {
+    if (target.kind === 'profile') setEditingProfile(true);
+    else if (target.kind === 'create') setCreating(true);
+    else navigate(`/app/${target.packId}/edit?open=${target.open}`);
+  };
+
   const emptyCopy = error ?? (
     packs.length === 0
       ? viewingStore
@@ -259,7 +303,7 @@ export default function HomePage() {
       <AppNavbar
         fixed={false}
         venue={store && { ...store, role: 'admin' }}
-        onVenueSaved={refetchStores}
+        onVenueSaved={() => { refetchStores(); void readProgress(); }}
       >
         {/* Shown to everyone attached to a store, even single-store admins,
             because the picker is also how they get back to their own view.
@@ -284,7 +328,23 @@ export default function HomePage() {
         {/* Below lg the columns scroll horizontally and snap, so a second column
             can be added later without revisiting this. items-stretch is what
             makes the column full height — ColumnShell sizes itself from it. */}
-        <div className={`${COLUMN_ROW} py-2 lg:py-0`}>
+        <div
+          ref={rowRef}
+          onPointerDown={() => { rowTouched.current = true; }}
+          className={`${COLUMN_ROW} py-2 lg:py-0`}
+        >
+          {/* First while it lasts: on a phone the first column is the one you
+              see, and this is the page's answer to "what do I do here?" */}
+          {gettingStarted && store && (
+            <GetStartedColumn
+              key={store.id}
+              steps={steps}
+              noun={store.kind === 'club' ? 'club' : 'store'}
+              onGo={goTo}
+              onHide={async () => { await hideGetStarted(store.id); await readProgress(); }}
+            />
+          )}
+
           <ScrollColumn
             icon={<Shield className="w-12 h-12 text-primary-500" />}
             title="My Battlepacks"
@@ -394,6 +454,17 @@ export default function HomePage() {
       <ColumnTabBar />
 
       <EventPreviewModal event={viewing} onClose={() => setViewing(null)} onEdit={edit} />
+
+      {/* Get Started's own way into the profile, the same editor as the user
+          menu's. */}
+      {store && (
+        <EditLocationProfileModal
+          open={editingProfile}
+          onClose={() => setEditingProfile(false)}
+          location={store}
+          onSaved={() => { refetchStores(); void readProgress(); }}
+        />
+      )}
 
       <NewPackModal
         open={creating}

@@ -264,6 +264,29 @@ Editing is still `locations.admins` only (`can_edit_battlepack`) — every admin
 of a store can edit every pack there, and losing the store loses the packs; the
 owner column grants nothing on its own.
 
+## Get Started: a new store's checklist
+
+A store or club viewing its packs gets a **Get Started** column, ahead of My
+Battlepacks, until its six steps are done (0.56.0, 20270102160000).
+
+- **Steps tick themselves.** `get_started_progress()` reads each one off what
+  the location has done, so it is the same for every admin. The two that leave
+  no trace (an event's link was copied; the list was hidden) are rows in
+  `location_get_started`, written only by `mark_get_started`. It answers null,
+  and there is no column, unless BattlePack is switched on for the location.
+- **A failure hides it.** It is a helping hand, so it never puts an error on
+  the home page; the app also runs before the migration is applied.
+- **`getStartedSteps()` in [getStarted.ts](src/lib/getStarted.ts) is the one
+  list**, and decides where each button goes. `/app/<id>/edit?open=<key>` opens
+  the editor at `publish` or a category; a category the event hasn't got opens
+  Add Category.
+- **The guides are in [guides.ts](src/lib/guides.ts)**, one per step, shown in
+  `GuideModal`. They name controls by their labels: rename a control and search
+  that file.
+- **[WhatsNextCard](src/components/WhatsNextCard.tsx)** sits above the document
+  in the editor when a draft could be published, and straight after publishing.
+  `suggestedCategories()` picks the extras it offers.
+
 ## A pack can have PEOPLE IN IT
 
 `battlepack_participants` (20261201000000) is the first list of attendees this

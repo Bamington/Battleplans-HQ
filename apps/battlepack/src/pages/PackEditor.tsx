@@ -36,7 +36,7 @@ import {
   PackHero, DocumentSection, DocumentRow, EmptySection, KeyInfoCard, sectionId,
 } from '../components/PackDocument';
 import {
-  CATEGORY_TABS, CATEGORY_BY_KEY, tabLabel, visibleCategories, incompleteCategories,
+  CATEGORY_TABS, CATEGORY_BY_KEY, addableCategories, tabLabel, visibleCategories, incompleteCategories,
 } from '../registry/categories';
 import type { CategoryContext, CategoryTab } from '../registry/categories';
 import {
@@ -57,6 +57,9 @@ import { readFaq } from '../components/forms/FaqSectionForm';
 import { readTitledList } from '../components/forms/TitledListForm';
 import PublishPanel from '../components/PublishPanel';
 import EventAdminsPanel from '../components/EventAdminsPanel';
+import WhatsNextCard from '../components/WhatsNextCard';
+import { markShared } from '../lib/getStarted';
+import { suggestedCategories } from '../lib/whatsNext';
 import { TEXTURE_CLASS, textureLayerStyle, themeColorVars } from '@battleplans/ui';
 import { ThemePanel } from '@battleplans/ui';
 import { useThemeCatalogue } from '@battleplans/ui';
@@ -263,6 +266,12 @@ export default function PackEditor() {
   /** A day-destroying change, held until confirmed. See ConfirmDays. */
   const [confirmDays, setConfirmDays] = useState<ConfirmDays | null>(null);
   const [editingName, setEditingName] = useState(false);
+  /**
+   * Set by publishing, so the What's Next card greets that moment and not every
+   * later visit. Carries whether the venue has tables this event isn't holding.
+   */
+  const [justPublished, setJustPublished] = useState<{ tablesFree: boolean } | null>(null);
+  const [nextDismissed, setNextDismissed] = useState(false);
   /**
    * The day or round the document was last clicked on.
    *
@@ -496,6 +505,25 @@ export default function PackEditor() {
       document.getElementById(sectionId(key))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }, []);
+
+  const openPublish = useCallback(() => {
+    setActiveKey(PUBLISH_KEY);
+    if (panelsAreDrawers()) { setLeftOpen(false); setRightOpen(true); }
+  }, []);
+
+  /**
+   * `?open=` lands on one panel: Get Started's way in. A category the event
+   * hasn't got opens Add Category instead, since its form would be editing
+   * something the page doesn't show. Cleared once read, so a reload stays put.
+   */
+  const openAt = params.get('open');
+  useEffect(() => {
+    if (!openAt || !categories.length) return;
+    setParams(p => { p.delete('open'); return p; }, { replace: true });
+    if (openAt === 'publish') openPublish();
+    else if (categories.some(c => c.key === openAt)) selectCategory(openAt);
+    else if (CATEGORY_BY_KEY[openAt]) setAddingCategory(true);
+  }, [openAt, categories, setParams, openPublish, selectCategory]);
 
   /**
    * Back from Stripe. `done` means they left its form, not that they finished
@@ -838,6 +866,14 @@ export default function PackEditor() {
     if (activeKey === key) setActiveKey(null);
   }
 
+  /** Add one and land on it, rather than leaving the organiser to find it in the list. */
+  async function addCategory(key: string) {
+    if (!pack) return;
+    await showCategory(pack.id, key);
+    await reload();
+    selectCategory(key);
+  }
+
   /** Remove outright, or ask first if there is something to lose. */
   function requestRemove(key: string) {
     if (hasContent(key)) setConfirmRemove(key);
@@ -981,6 +1017,28 @@ export default function PackEditor() {
   const texture = textureLayerStyle(pack.theme);
   const colorVars = themeColorVars(pack.theme_color);
 
+  const whatsNext = nextDismissed ? null
+    : pack.status === 'draft' && outstanding.length === 0 && activeKey !== PUBLISH_KEY ? (
+      <WhatsNextCard
+        stage="ready"
+        suggestions={suggestedCategories(pack, addableCategories(pack.game_id, rows).map(a => a.category.key))
+          .map(key => ({ key, label: CATEGORY_BY_KEY[key].label }))}
+        onAdd={key => { addCategory(key).catch(e => setSaveError(friendlyError(e, 'Couldn’t add that category.'))); }}
+        onPublish={openPublish}
+        onDismiss={() => setNextDismissed(true)}
+      />
+    ) : pack.status === 'published' && justPublished && pack.slug ? (
+      <WhatsNextCard
+        stage="published"
+        slug={pack.slug}
+        onCopied={() => markShared(pack)}
+        onHoldTables={justPublished.tablesFree ? openPublish : undefined}
+        board={!categories.some(c => c.key === 'scoring') ? undefined
+          : pack.scores_public ? { live: true } : { live: false, onSetUp: () => selectCategory('scoring') }}
+        onDismiss={() => setNextDismissed(true)}
+      />
+    ) : null;
+
   return (
     <PortalStyleContext.Provider value={colorVars}>
     <BuilderShell
@@ -1112,10 +1170,7 @@ export default function PackEditor() {
                row that closed the list without showing you anything would be
                the odd one out. Not selectCategory, because it has no registry
                entry, no tab and no section to scroll to. */
-            onSelect={() => {
-              setActiveKey(PUBLISH_KEY);
-              if (panelsAreDrawers()) { setLeftOpen(false); setRightOpen(true); }
-            }}
+            onSelect={openPublish}
           />
         </ListPanel>
       }
@@ -1126,6 +1181,7 @@ export default function PackEditor() {
               it sits outside the scroller rather than inside it. */}
           {texture && <div aria-hidden="true" className={`${TEXTURE_CLASS} pointer-events-none absolute inset-0`} style={texture} />}
           <div className="relative flex-1 min-h-0 overflow-y-auto p-2 lg:p-4">
+          {whatsNext}
           <div className="mx-auto w-full max-w-4xl bg-gray-800 border border-gray-700 rounded-lg shadow-md overflow-hidden">
             <PackHero
               name={pack.name}
@@ -1220,6 +1276,8 @@ export default function PackEditor() {
               canHoldTables={!pack.location_id || listedVenue != null}
               outstanding={outstanding}
               onSelectCategory={selectCategory}
+              onCopied={() => markShared(pack)}
+              onPublished={after => { setJustPublished(after); setNextDismissed(false); }}
               /* The narrow one. A first publish tells nobody — nobody can have
                  saved a pack that has never been public. A RE-publish can, if
                  the date moved while it was down, so the count asked for here
@@ -1403,13 +1461,7 @@ export default function PackEditor() {
           onClose={() => setAddingCategory(false)}
           gameId={pack.game_id}
           rows={rows}
-          onAdd={async key => {
-            await showCategory(pack.id, key);
-            await reload();
-            // Land on what was just added, rather than leaving the organiser to
-            // find it in the list themselves.
-            selectCategory(key);
-          }}
+          onAdd={addCategory}
         />
         </>
       }
