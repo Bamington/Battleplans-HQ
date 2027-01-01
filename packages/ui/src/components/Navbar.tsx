@@ -49,6 +49,8 @@ import ImpersonationBanner from './ImpersonationBanner';
 import { usePlatformApps } from '../hooks/usePlatformApps';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
 import { setImpersonatedRole } from '../lib/impersonation';
+import { enterTestAccount, forgetOwnSession } from '../lib/testAccount';
+import Callout from './Callout';
 import Eye from '../icons/Eye';
 import ColumnTabs from './ColumnTabs';
 import { useColumnTabs } from '../lib/columnTabs';
@@ -349,7 +351,10 @@ const Navbar = ({ fixed = true, className = '', children, venue, onVenueSaved, a
   const email = user?.email ?? null;
   const initials = getInitials(displayName, email);
 
+  const [testAccountError, setTestAccountError] = useState<string | null>(null);
+
   const handleLogout = async () => {
+    forgetOwnSession();
     // 'local' ends this session only. The default is 'global', which ends every
     // session the user has: signing out on a shared computer also signed them
     // out of their phone, and out of every other Battleplans app.
@@ -543,6 +548,13 @@ const Navbar = ({ fixed = true, className = '', children, venue, onVenueSaved, a
                         >
                           <span className="text-gray-200">Impersonate User</span>
                         </DropdownItem>
+                        {/* A different account with its own data, not a lens. */}
+                        <DropdownItem
+                          icon={<Eye className="w-4 h-4 text-gray-400" />}
+                          onClick={async () => { setTestAccountError(null); setTestAccountError(await enterTestAccount()); }}
+                        >
+                          <span className="text-gray-200">Use Test Account</span>
+                        </DropdownItem>
                       </>
                     )}
                     <DropdownDivider />
@@ -592,6 +604,11 @@ const Navbar = ({ fixed = true, className = '', children, venue, onVenueSaved, a
       </>
     )}
     <ImpersonationBanner />
+    {testAccountError && (
+      <div className="fixed bottom-4 inset-x-4 z-50 mx-auto max-w-md">
+        <Callout flavour="bad" onDismiss={() => setTestAccountError(null)}>{testAccountError}</Callout>
+      </div>
+    )}
     </>
   );
 };

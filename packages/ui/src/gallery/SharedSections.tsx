@@ -1026,7 +1026,9 @@ const LightboxGalleryDemo = () => {
  *  level, and it pins itself to the bottom of the viewport rather than sitting
  *  inline — so this demo drives the real impersonation state instead of faking
  *  a copy. It only does anything when you are signed in as an admin. */
-const ImpersonationBannerGalleryDemo = () => (
+const ImpersonationBannerGalleryDemo = () => {
+  const [testAccount, setTestAccount] = useState(false);
+  return (
   <div className="flex flex-wrap items-center gap-3">
     <Button onClick={() => setImpersonatedRole('user')}>View as Regular User</Button>
     <Button variant="outline" color="secondary" onClick={() => setImpersonatedRole('beta_tester')}>
@@ -1035,15 +1037,20 @@ const ImpersonationBannerGalleryDemo = () => (
     <Button variant="ghost" color="secondary" onClick={() => setImpersonatedRole(null)}>
       Stop
     </Button>
+    <Button variant="outline" color="secondary" onClick={() => setTestAccount(t => !t)}>
+      {testAccount ? 'Hide' : 'Show'} Test Account Banner
+    </Button>
     <GalleryNote>
       This drives the real impersonation state, so the banner appears pinned to the
       bottom of the viewport — where it lives in production. Nothing happens unless
       you are signed in as an admin, since the banner keys off your effective role.
-      "Stop" here and on the banner both clear it.
+      "Stop" here and on the banner both clear it. The test-account version is a
+      stand-in, but its Switch Back is real and would sign you out.
     </GalleryNote>
-    <ImpersonationBanner />
+    <ImpersonationBanner testAccount={testAccount} />
   </div>
-);
+  );
+};
 
 // ── HandleLinkGalleryDemo ────────────────────────────────────────────────────
 

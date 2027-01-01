@@ -438,6 +438,10 @@ verify_jwt = false
 [functions.auth-handoff]
 verify_jwt = false
 
+# test-account does the same, for the same reason, and then checks for an admin.
+[functions.test-account]
+verify_jwt = false
+
 # The payments functions. The first three are called by a browser and check the
 # caller themselves, for the same preflight reason as auth-handoff. The webhook's
 # gate is Stripe's signature, and the sweep's is the shared secret.

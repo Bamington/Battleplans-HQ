@@ -171,6 +171,12 @@ multi-select in Edit User, `admin_set_user_test_apps`); `admin_list_users`
 returns it as `test_apps`. Admin "view as" does not touch it, like the venue
 branches: it is about who you are, not what you are acting as.
 
+**Use Test Account** (the user menu, admins only) is not "view as": it signs the
+admin in to a dummy account with its own data, one per admin, made on first use.
+The `test-account` Edge Function can only open an account it created itself and
+recorded in `test_accounts`; **never add a way to name another account to it**.
+Opening real people's accounts is a separate decision nobody has made.
+
 ## Admin Tools
 
 The same list in every app (`ADMIN_TOOLS` in `packages/ui`'s `AdminToolsPage`).
