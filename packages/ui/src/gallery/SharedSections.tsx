@@ -2796,6 +2796,13 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
             <AvatarPicker initials="JL" onChange={() => {}} disabled />
           </div>
 
+          <div>
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">
+              Not removable — can be changed, never left empty
+            </p>
+            <AvatarPicker label="Icon" currentUrl={heroImage} initials="JL" onChange={() => {}} removable={false} />
+          </div>
+
           <Text variant="paragraph" size="sm">
             Last onChange: {pickedAvatar === undefined
               ? 'untouched'
@@ -2928,6 +2935,13 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
               Disabled (parent form is saving)
             </p>
             <BannerPicker currentUrl={heroImage} currentAspect={3} onChange={() => {}} disabled />
+          </div>
+
+          <div>
+            <p className="font-body text-xs text-gray-400 dark:text-gray-500 mb-2">
+              Not removable — can be changed, never left empty
+            </p>
+            <BannerPicker currentUrl={heroImage} currentAspect={3} onChange={() => {}} removable={false} />
           </div>
 
           <Text variant="paragraph" size="sm">

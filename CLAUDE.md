@@ -116,25 +116,36 @@ only to whoever added it (`created_by`), in their own things. BattleCards'
 `battlecards_status` and access levels are a different axis — content
 readiness for card building — and say nothing about whether a game is real.
 
-- **Only one client path inserts a game**: `battlepack_add_game`, from
+- **Game Systems is the admin's own way in** (`GameSystemsPage`, at
+  `/app/admin/game-systems`, every app): rename a game, change its art, add
+  one, delete one, through `admin_list_games`, `admin_add_game`,
+  `admin_update_game` and `admin_delete_game`. A game added there with both
+  pieces of art goes straight through `promote_game`; without, it waits in
+  Review Games.
+- **A used game is never just deleted.** `admin_delete_game` refuses while
+  events, battles, bookings, models or boxes name it, unless told which
+  supported game takes them all. It always refuses a game with BattleCards
+  content, and `other`, which the apps look for by slug. A new table with a
+  `game_id` has to be added to its lists and to `admin_list_games`.
+- **Everyone else inserts a game one way**: `battlepack_add_game`, from
   BattlePack's create flow when a search matches nothing. `games` has no
   INSERT policy for anyone, including admins. New games land unsupported.
 - **A game becomes supported through Review Games** (`ReviewGamesPage` in
-  `packages/ui`, at `/app/admin/review-games` in every app) and nowhere
-  else by hand. Four prerequisites, read off the 75 games that already were
+  `packages/ui`, at `/app/admin/review-games` in every app) or by being
+  added complete in Game Systems, and nowhere else by hand. Four prerequisites, read off the 75 games that already were
   supported: a chosen name, a square icon, a wide banner, and a decision about
   venue tables (`enabled_battleplan`). `promote_game` takes the name and the
   tables answer as arguments so neither can be skipped, and a trigger refuses
   `supported = true` on a row without both pieces of art — so an admin
   flipping the flag from a SQL console is refused too.
-- **Artwork is bundled OR uploaded, and bundled wins.** The curated set lives
+- **Artwork is bundled OR uploaded, and an upload wins.** The curated set lives
   in `packages/ui/src/assets/games/`, keyed by slug. A reviewed game's art is
   uploaded to the public `game-art` bucket and its URL written to
   `games.icon` / `games.image` — URLs, not object keys, because the public
   pack page, the social-preview function and `game_catalogue` already read
   them as URLs. `useGameArtCatalogue()` at each app's root registers those
   rows into `GAME_ICONS` / `GAME_BANNERS`, so readers never know which kind
-  they got. Public pages register the one game they show from their own read.
+  they got; clearing the column puts the bundled file back. Public pages register the one game they show from their own read.
 - **A duplicate is merged, never promoted.** Review Games suggests supported
   games with similar names; the admin must tick "this is a different game" or
   pick one and merge. `merge_game` repoints events, battles, bookings, models,

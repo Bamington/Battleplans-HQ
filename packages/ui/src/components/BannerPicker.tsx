@@ -132,6 +132,8 @@ export interface BannerPickerProps {
   onChange: (value: PendingBanner | null) => void;
   /** Greys out the controls (e.g. while the parent form is saving). */
   disabled?: boolean;
+  /** False when there must always be a banner: it can be changed, not removed. */
+  removable?: boolean;
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -144,6 +146,7 @@ export default function BannerPicker({
   hint,
   onChange,
   disabled = false,
+  removable = true,
 }: BannerPickerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -298,7 +301,7 @@ export default function BannerPicker({
         >
           {shownUrl ? 'Change' : 'Upload'}
         </Button>
-        {shownUrl && (
+        {shownUrl && removable && (
           <Button
             type="button"
             size="xs"

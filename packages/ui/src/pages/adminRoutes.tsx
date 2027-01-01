@@ -22,6 +22,7 @@ import AdminToolsPage from './AdminToolsPage';
 import BookableGamesPage from './BookableGamesPage';
 import GameFactionsPage from './GameFactionsPage';
 import GameScoringPage from './GameScoringPage';
+import GameSystemsPage from './GameSystemsPage';
 import ManageLocationsPage from './ManageLocationsPage';
 import ManageUpdatesPage from './ManageUpdatesPage';
 import ManageUsersPage from './ManageUsersPage';
@@ -33,6 +34,7 @@ export function adminRoutes(logo?: React.ReactNode) {
       <Route path="/app/admin"                element={<AdminRoute><AdminToolsPage logo={logo} /></AdminRoute>} />
       <Route path="/app/admin/users"          element={<AdminRoute><ManageUsersPage logo={logo} /></AdminRoute>} />
       <Route path="/app/admin/locations"      element={<AdminRoute><ManageLocationsPage logo={logo} /></AdminRoute>} />
+      <Route path="/app/admin/game-systems"   element={<AdminRoute><GameSystemsPage logo={logo} /></AdminRoute>} />
       <Route path="/app/admin/review-games"   element={<AdminRoute><ReviewGamesPage logo={logo} /></AdminRoute>} />
       <Route path="/app/admin/bookable-games" element={<AdminRoute><BookableGamesPage logo={logo} /></AdminRoute>} />
       <Route path="/app/admin/game-factions"  element={<AdminRoute><GameFactionsPage logo={logo} /></AdminRoute>} />

@@ -67,16 +67,23 @@ export const GAME_ICONS: Record<string, string> = icons;
 /** Maps a game slug to its full-size banner / logo. */
 export const GAME_BANNERS: Record<string, string> = banners;
 
+/**
+ * The art built into the apps, before any upload covers it. For the one screen
+ * that offers to go back to it; everything else reads the maps above.
+ */
+export const BUNDLED_GAME_ICONS:   Readonly<Record<string, string>> = { ...icons };
+export const BUNDLED_GAME_BANNERS: Readonly<Record<string, string>> = { ...banners };
+
 // ── Art that lives in the database ───────────────────────────────────────────
 //
-// A game reviewed through Review Games has its icon and banner UPLOADED, and
-// their public URLs written to games.icon / games.image — the bundle cannot be
-// added to at runtime. Those rows are registered here so every reader of
+// Art set through Review Games or Game Systems is UPLOADED, and its public URL
+// written to games.icon / games.image — the bundle cannot be added to at
+// runtime. Those rows are registered here so every reader of
 // GAME_ICONS / GAME_BANNERS sees them without changing, the same way it sees a
 // file dropped into assets/games/.
 //
-// Bundled art wins. It is the curated set, and a stale upload must never cover
-// a file somebody later committed for the same slug.
+// An upload wins over bundled art: an admin chose it, in Game Systems, to
+// replace what was there. Clearing the column goes back to the bundled file.
 
 export interface GameArtRow {
   slug:   string;
@@ -84,11 +91,21 @@ export interface GameArtRow {
   image?: string | null;
 }
 
-/** Register database-held artwork for games the bundle has none for. */
+function register(
+  map: Record<string, string>, bundled: Readonly<Record<string, string>>,
+  slug: string, url: string | null | undefined,
+): void {
+  if (url === undefined) return; // not read, so nothing is known
+  const next = url || bundled[slug];
+  if (next) map[slug] = next;
+  else delete map[slug];
+}
+
+/** Register database-held artwork. A null puts back whatever is bundled. */
 export function registerGameArt(rows: readonly GameArtRow[] | null | undefined): void {
   for (const row of rows ?? []) {
     if (!row?.slug) continue;
-    if (row.icon  && !icons[row.slug])   icons[row.slug]   = row.icon;
-    if (row.image && !banners[row.slug]) banners[row.slug] = row.image;
+    register(icons,   BUNDLED_GAME_ICONS,   row.slug, row.icon);
+    register(banners, BUNDLED_GAME_BANNERS, row.slug, row.image);
   }
 }
