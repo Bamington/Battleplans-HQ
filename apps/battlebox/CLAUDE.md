@@ -25,7 +25,7 @@ The build date and version shown in the app are injected automatically at build 
 
 ## Importing a collection
 
-Bulk Import (`ImportModal`, a Sheet over Home at `/app/import`) takes a pasted list, a spreadsheet or a text file in any shape and turns it into models and boxes. Photos are planned, not built.
+Bulk Import (`ImportModal`, a Sheet over Home at `/app/import`) takes a pasted list, a spreadsheet, a text file, or photos, and turns it into models and boxes.
 
 - **Three pieces.** `lib/readListFile.ts` turns any file into plain lines. The `collection-import` Edge Function has Claude read lines into items. `lib/collectionImport.ts` works out the questions and the rows to add.
 - **Guess, and say so.** Every game and collection carries a basis: `stated`, `guessed`, `confirmed` or `unknown`. A guess is filled in, marked "Guess", and confirmed as a group. Painted status and dates are never guessed.
@@ -37,4 +37,10 @@ Bulk Import (`ImportModal`, a Sheet over Home at `/app/import`) takes a pasted l
 - **A count of models on screen is miniatures, not rows**: a squad of ten is ten.
 - **The function streams** a JSON object per line: `{line}` as Claude reaches each one, which drives the progress bar, then the items or `{error}`.
 - **Every step can be cancelled** from the modal's heading, and a new step registers how with `setCancel`. Cancel throws the import away; closing it once it's saved keeps it under Earlier Imports.
+- **Photos are lines.** An import of photos has `lines` of "Photo 1", "Photo 2"… and `photos` with each one's key in `model-images`, so questions, Check, drafts and undo are shared with lists. An import is one or the other.
+- **One photo per call** (`read-photo`), shrunk on the device first (`lib/photoFile.ts`, which also drops where it was taken). One Claude can't read costs nothing but itself.
+- **Boxes over models, and say so.** Miniatures are easy to mistake, so a name Claude isn't sure of carries `nameGuessed` and is marked "Guess". The copy steers people to one box per photo.
+- **A photo of one thing is its cover; a photo of several isn't**, unless they turn it on in Check. Covers are added by `add_collection_import` with the rows.
+- **The same name in two photos is asked about** (`repeat`): two of it, or its front and back.
+- **Photos an import never used are deleted** by exact key (`removePhotos`): cancelling, or deleting a draft. Once added, they follow the usual rule and stay in the bucket.
 - **The limits live in two places**: `MAX_LINES`, `MAX_CHARS` and `MAX_PART` in the function and in `lib/collectionImport.ts`.

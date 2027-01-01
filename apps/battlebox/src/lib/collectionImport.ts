@@ -1,6 +1,6 @@
 /**
- * collectionImport.ts — Importing a whole collection: reading a list through
- * the `collection-import` Edge Function, working out what still needs asking,
+ * collectionImport.ts — Importing a whole collection: reading a list, or photos,
+ * through the `collection-import` Edge Function, working out what still needs asking,
  * and adding the result.
  *
  * The draft is the single source of truth. Questions are never stored: they
@@ -13,16 +13,22 @@
  *               shown as a guess, and confirmed in one go with its neighbours.
  *   confirmed — the user said so.
  *   unknown   — blank. Asked about, and skippable.
+ *
+ * In an import of photos each photo stands in for a line (`lines` holds
+ * "Photo 1", "Photo 2"…), so everything after reading works the same way.
  */
 
 import { supabase, friendlyError } from '@battleplans/ui';
 import { normaliseModelName } from './boxContents';
-import type { ModelStatus } from '../hooks/useCollection';
+import { newImagePath, type ModelStatus } from '../hooks/useCollection';
+import type { PreparedPhoto } from './photoFile';
 
 // The function enforces these too (supabase/functions/collection-import).
 export const MAX_LINES = 1500;
 export const MAX_CHARS = 120_000;
 const MAX_PART = 50;
+/** Photos in one import. */
+export const MAX_PHOTOS = 50;
 /** Parts read at once, after the first. */
 const PARALLEL = 3;
 
@@ -36,6 +42,8 @@ export interface ImportItem {
   line: number;
   kind: 'model' | 'box';
   name: string;
+  /** Our best guess at what a photo shows, rather than something written. */
+  nameGuessed?: boolean;
   count: number;
   /** The list named a squad without saying how many, so it's the usual size. */
   countGuessed?: boolean;
@@ -51,6 +59,8 @@ export interface ImportItem {
   status: ModelStatus | null;
   purchaseDate: string | null;
   paintedDate: string | null;
+  /** Its photo becomes its cover. */
+  cover?: boolean;
   /** Unticked items stay in the draft but aren't added. */
   include: boolean;
 }
@@ -60,6 +70,9 @@ export interface Shorthand { short: string; meaning: string; sure?: boolean }
 
 export interface ImportDraft {
   lines: string[];
+  /** For an import of photos: each one's key in model-images, in step with
+   *  `lines`. */
+  photos?: string[];
   items: ImportItem[];
   shorthand: Shorthand[];
   /** "kind:item id" (or "shorthand:sm") for questions already dealt with. */
@@ -69,7 +82,7 @@ export interface ImportDraft {
 /** Something the user already has, for spotting repeats. */
 export interface Owned { id: string; kind: 'model' | 'box'; name: string; gameId: string | null }
 
-export type QuestionKind = 'shorthand' | 'owned' | 'game-guess' | 'game' | 'collection-guess' | 'status';
+export type QuestionKind = 'shorthand' | 'repeat' | 'owned' | 'game-guess' | 'game' | 'collection-guess' | 'status';
 
 export interface ImportQuestion {
   key: string;
@@ -87,7 +100,7 @@ export interface ImportQuestion {
 // ── Reading ───────────────────────────────────────────────────────────────────
 
 interface ReadItem {
-  line: number; kind: 'model' | 'box'; name: string; count: number; count_guessed?: boolean; status: ModelStatus | null;
+  line: number; kind: 'model' | 'box'; name: string; name_guessed?: boolean; count: number; count_guessed?: boolean; status: ModelStatus | null;
   purchase_date: string | null; painted_date: string | null;
   game_id: string | null; game_name: string | null; game_basis: Basis;
   collection: string | null; collection_basis: Basis; collection_is_product: boolean;
@@ -100,9 +113,9 @@ const isOurs = (line: string) => /^(File|Sheet): /.test(line);
 /** How many of the user's own lines are in lines from..to (1-based). */
 export const countLines = (lines: string[], from = 1, to = lines.length) => lines.slice(from - 1, to).filter(l => !isOurs(l)).length;
 
-/** Read lines from..to. The function streams a JSON object per line: where
+/** Ask the function to read something. It streams a JSON object per line: where
  *  it's up to, `{line}`, as it goes, then the items or an error. */
-async function readPart(lines: string[], from: number, to: number, signal: AbortSignal, onLine: (line: number) => void): Promise<ReadPart> {
+async function callRead(body: object, signal: AbortSignal, onLine: (line: number) => void = () => {}): Promise<ReadPart> {
   const url = import.meta.env.VITE_SUPABASE_URL as string;
   const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
   const { data: { session } } = await supabase.auth.getSession();
@@ -114,13 +127,13 @@ async function readPart(lines: string[], from: number, to: number, signal: Abort
       'Authorization': `Bearer ${session?.access_token ?? anon}`,
       'apikey': anon,
     },
-    body: JSON.stringify({ action: 'read', lines, from, to }),
+    body: JSON.stringify(body),
   });
   const fail = (message: string | undefined, retry: boolean) =>
-    Object.assign(new Error(message ?? 'We couldn’t read that list. Please try again.'), { retry });
+    Object.assign(new Error(message ?? 'We couldn’t read all of that. Please try again.'), { retry });
   if (!res.ok || !res.body) {
-    const body = await res.json().catch(() => ({}));
-    throw fail(body.error, res.status >= 500 && res.status !== 503);
+    const said = await res.json().catch(() => ({}));
+    throw fail(said.error, res.status >= 500 && res.status !== 503);
   }
 
   const reader = res.body.getReader();
@@ -139,6 +152,16 @@ async function readPart(lines: string[], from: number, to: number, signal: Abort
     }
     // Cut off before the items arrived.
     if (done) throw fail(undefined, true);
+  }
+}
+
+/** One more go at something that failed for a reason that may have passed. */
+async function twice<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (e) {
+    if (!(e as { retry?: boolean }).retry) throw e;
+    return read();
   }
 }
 
@@ -168,13 +191,8 @@ export async function readList(lines: string[], done: ReadProgress, onProgress: 
 
   const readOne = async (from: number) => {
     const to = end(from);
-    const read = () => readPart(lines, from, to, signal, line => reach(from, Math.min(line, to)));
-    try {
-      done.set(from, await read());
-    } catch (e) {
-      if (!(e as { retry?: boolean }).retry) throw e;
-      done.set(from, await read());
-    }
+    const read = () => callRead({ action: 'read', lines, from, to }, signal, line => reach(from, Math.min(line, to)));
+    done.set(from, await twice(read));
     reach(from, to);
   };
 
@@ -190,6 +208,67 @@ export async function readList(lines: string[], done: ReadProgress, onProgress: 
   return toDraft(lines, starts.map(s => done.get(s)!));
 }
 
+// ── Reading photos ────────────────────────────────────────────────────────────
+
+/** What's been done with each photo, by its id, so "Try again" carries on. */
+export type PhotoProgress = Map<string, { part: ReadPart; path: string }>;
+
+const base64 = (file: Blob): Promise<string> => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve((reader.result as string).split(',')[1] ?? '');
+  reader.onerror = () => reject(new Error('We couldn’t open one of those photos. Remove it and try again.'));
+  reader.readAsDataURL(file);
+});
+
+/**
+ * Read photos, each on its own, and keep a copy of each for the draft. Throws
+ * a sentence fit to show the user; what was done before that is in `done`.
+ */
+export async function readPhotos(
+  photos: PreparedPhoto[], userId: string, done: PhotoProgress, onProgress: (read: number) => void, signal: AbortSignal,
+): Promise<ImportDraft> {
+  const waiting = photos.filter(p => !done.has(p.id));
+  const report = () => onProgress(photos.filter(p => done.has(p.id)).length);
+  report();
+
+  let stopped = false;
+  const results = await Promise.allSettled(Array.from({ length: PARALLEL }, async () => {
+    for (let p = waiting.shift(); p && !stopped; p = waiting.shift()) {
+      try {
+        const body = { action: 'read-photo', image: await base64(p.file), media_type: p.file.type };
+        const part = await twice(() => callRead(body, signal));
+        // Kept only once it's been read, so nothing is stored for nothing.
+        const path = newImagePath(userId, p.file.name);
+        const { error } = await supabase.storage.from('model-images').upload(path, p.file, { contentType: p.file.type, upsert: false });
+        if (error) throw new Error(friendlyError(error, 'Couldn’t save your photos. Please try again.'));
+        done.set(p.id, { part, path });
+        if (signal.aborted) return;
+        report();
+      } catch (e) {
+        stopped = true;
+        throw e;
+      }
+    }
+  }));
+  signal.throwIfAborted();
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  if (failed) throw failed.reason;
+
+  const draft = toDraft(
+    photos.map((_, i) => `Photo ${i + 1}`),
+    photos.map((p, i) => ({ shorthand: [], items: done.get(p.id)!.part.items.map(it => ({ ...it, line: i + 1 })) })),
+  );
+  // A photo of one thing is its cover. One of a whole shelf isn't a good cover
+  // for any of it, so that's left for them to choose.
+  const shown = (line: number) => draft.items.filter(i => i.line === line).length;
+  return { ...draft, photos: photos.map(p => done.get(p.id)!.path), items: draft.items.map(i => ({ ...i, cover: shown(i.line) === 1 })) };
+}
+
+/** Delete photos an import never used: exactly these, and nothing else. */
+export async function removePhotos(paths: string[]): Promise<void> {
+  if (paths.length) await supabase.storage.from('model-images').remove(paths);
+}
+
 export function toDraft(lines: string[], parts: ReadPart[]): ImportDraft {
   const shorthand = new Map<string, Shorthand>();
   for (const s of parts.flatMap(p => p.shorthand)) {
@@ -201,7 +280,7 @@ export function toDraft(lines: string[], parts: ReadPart[]): ImportDraft {
     settled: [],
     items: parts.flatMap(p => p.items).map((it, i) => ({
       id: `i${i + 1}`,
-      line: it.line, kind: it.kind, name: it.name, count: it.count, countGuessed: it.count_guessed,
+      line: it.line, kind: it.kind, name: it.name, nameGuessed: it.name_guessed, count: it.count, countGuessed: it.count_guessed,
       gameId: it.game_id, gameName: it.game_name, gameBasis: it.game_basis,
       collection: it.collection, collectionBasis: it.collection_basis, collectionIsProduct: it.collection_is_product,
       status: it.painted_date ? 'Painted' : it.status,
@@ -242,10 +321,16 @@ export function ownedMatch(item: ImportItem, owned: Owned[]): Owned | null {
     && (!o.gameId || !item.gameId || o.gameId === item.gameId)) ?? null;
 }
 
+/** The same thing in more than one photo: two of them, or its front and back? */
+function repeats(items: ImportItem[]): ImportItem[][] {
+  return groupBy(items, i => `${i.kind}:${normaliseModelName(i.name) || i.id}`)
+    .filter(g => new Set(g.map(i => i.line)).size > 1);
+}
+
 /** Everything still worth asking, in the order to ask it. */
 export function buildQuestions(draft: ImportDraft, owned: Owned[]): ImportQuestion[] {
   const settled = new Set(draft.settled);
-  const items = draft.items.filter(i => i.include);
+  const included = draft.items.filter(i => i.include);
   const open = (kind: string) => (i: ImportItem) => !settled.has(`${kind}:${i.id}`);
   const key = (kind: string, group: ImportItem[]) => `${kind}:${group.map(i => i.id).join()}`;
   const questions: ImportQuestion[] = [];
@@ -257,7 +342,11 @@ export function buildQuestions(draft: ImportDraft, owned: Owned[]): ImportQuesti
     if (used.length && !s.sure) questions.push({ key: key(`shorthand-${s.short}`, used), kind: 'shorthand', items: used, guess: s.meaning, written: s.short });
   }
 
-  // A repeat is settled before its details are asked about.
+  const twins = draft.photos ? repeats(included.filter(open('repeat'))) : [];
+  for (const g of twins) questions.push({ key: key('repeat', g), kind: 'repeat', items: g });
+  const items = included.filter(i => !twins.some(g => g.includes(i)));
+
+  // One they already have is settled before its details are asked about.
   const have = items.filter(open('owned')).filter(i => ownedMatch(i, owned));
   if (have.length) questions.push({ key: key('owned', have), kind: 'owned', items: have });
   const rest = items.filter(i => !have.includes(i));
@@ -291,6 +380,8 @@ export function buildQuestions(draft: ImportDraft, owned: Owned[]): ImportQuesti
 
 export type ImportAnswer =
   | { kind: 'shorthand'; meaning: string }
+  /** `same`: it's one thing, photographed more than once. */
+  | { kind: 'repeat'; same: boolean }
   | { kind: 'owned'; add: boolean; ids: string[] }
   | { kind: 'game'; gameId: string; gameName: string; ids: string[] }
   /** A game each, by item id. Any left out stay without one. */
@@ -304,7 +395,7 @@ const patchItems = (draft: ImportDraft, fn: (i: ImportItem) => ImportItem): Impo
 
 /** What skipping a question settles. */
 const SKIP_KEY: Record<Exclude<QuestionKind, 'shorthand'>, string> = {
-  owned: 'owned', 'game-guess': 'game', game: 'game', 'collection-guess': 'collection', status: 'status',
+  repeat: 'repeat', owned: 'owned', 'game-guess': 'game', game: 'game', 'collection-guess': 'collection', status: 'status',
 };
 
 export function answerQuestion(draft: ImportDraft, q: ImportQuestion, a: ImportAnswer): ImportDraft {
@@ -328,6 +419,16 @@ export function answerQuestion(draft: ImportDraft, q: ImportQuestion, a: ImportA
     // Skipping keeps a guess as a guess: it's still filled in, and still marked.
     case 'skip':
       return { ...draft, settled: settle(draft, [...asked].map(id => `${SKIP_KEY[q.kind as keyof typeof SKIP_KEY]}:${id}`)) };
+
+    case 'repeat': {
+      // Keep the one with the best claim to a cover.
+      const keep = q.items.find(i => i.cover) ?? q.items[0];
+      return {
+        ...draft,
+        settled: settle(draft, [...asked].map(id => `repeat:${id}`)),
+        items: patchItems(draft, i => (a.same && asked.has(i.id) && i.id !== keep.id ? { ...i, include: false } : i)),
+      };
+    }
 
     // Ticked items are skipped or added; the rest go the other way.
     case 'owned':
@@ -383,7 +484,7 @@ export function answerQuestion(draft: ImportDraft, q: ImportQuestion, a: ImportA
 // ── Review ────────────────────────────────────────────────────────────────────
 
 /** Worth a second look before adding: something on it is still our guess. */
-export const isGuess = (i: ImportItem): boolean => !!i.countGuessed || i.gameBasis === 'guessed' || i.collectionBasis === 'guessed';
+export const isGuess = (i: ImportItem): boolean => !!i.nameGuessed || !!i.countGuessed || i.gameBasis === 'guessed' || i.collectionBasis === 'guessed';
 
 /** Lines no item came from — headings, mostly, and anything we missed. */
 export function unusedLines(draft: ImportDraft): { line: number; text: string }[] {
@@ -393,10 +494,10 @@ export function unusedLines(draft: ImportDraft): { line: number; text: string }[
 
 // ── Adding ────────────────────────────────────────────────────────────────────
 
-interface BoxRow { key: string; name: string; type: 'Box' | 'Collection'; game_id: string | null; purchase_date: string | null }
+interface BoxRow { key: string; name: string; type: 'Box' | 'Collection'; game_id: string | null; purchase_date: string | null; photo?: string }
 interface ModelRow {
   name: string; game_id: string | null; count: number; status: ModelStatus;
-  purchase_date: string | null; painted_date: string | null; box_key?: string; box_id?: string;
+  purchase_date: string | null; painted_date: string | null; box_key?: string; box_id?: string; photo?: string;
 }
 
 /** The draft as rows to create. A model's collection is, in order: a box in
@@ -404,6 +505,7 @@ interface ModelRow {
 export function buildRows(draft: ImportDraft, owned: Owned[]): { boxes: BoxRow[]; models: ModelRow[] } {
   const items = draft.items.filter(i => i.include && i.name.trim());
   const models = items.filter(i => i.kind === 'model');
+  const photo = (i: ImportItem) => (i.cover ? draft.photos?.[i.line - 1] : undefined);
   const nameKey = (s: string) => normaliseModelName(s) || s.trim().toLowerCase();
 
   const boxes: BoxRow[] = [];
@@ -422,7 +524,7 @@ export function buildRows(draft: ImportDraft, owned: Owned[]): { boxes: BoxRow[]
   for (const b of items.filter(i => i.kind === 'box')) {
     const name = nameKey(b.name);
     for (let n = 0; n < Math.min(b.count, 20); n++) {
-      addBox(name, { name: b.name.trim(), type: 'Box', game_id: b.gameId ?? oneGame(name), purchase_date: b.purchaseDate });
+      addBox(name, { name: b.name.trim(), type: 'Box', game_id: b.gameId ?? oneGame(name), purchase_date: b.purchaseDate, photo: photo(b) });
     }
   }
 
@@ -445,6 +547,7 @@ export function buildRows(draft: ImportDraft, owned: Owned[]): { boxes: BoxRow[]
       purchase_date: m.purchaseDate ?? boxDate,
       painted_date: m.status === 'Painted' ? m.paintedDate : null,
       ...place,
+      photo: photo(m),
     };
   });
   return { boxes, models: rows };
@@ -506,7 +609,9 @@ export async function fetchImports(): Promise<{ imports: ImportSummary[]; error:
 }
 
 export async function deleteDraft(id: string): Promise<{ error: string | null }> {
-  const { error } = await supabase.from('collection_imports').delete().eq('id', id).eq('status', 'draft');
+  const { data, error } = await supabase.from('collection_imports').delete().eq('id', id).eq('status', 'draft').select('draft');
+  // Never added, so nothing else uses its photos.
+  await removePhotos((data as { draft: ImportDraft }[] | null)?.[0]?.draft.photos ?? []);
   return { error: error ? friendlyError(error, 'Couldn’t delete that import.') : null };
 }
 

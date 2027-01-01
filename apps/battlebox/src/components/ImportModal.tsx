@@ -2,8 +2,9 @@
  * ImportModal.tsx — Bring in a whole collection at once: a modal over Home,
  * at /app/import. A Sheet, so it fills a phone's screen.
  *
- *   1. Your List  — paste it, or drop a spreadsheet or text file. Any shape.
- *   2. Questions  — what the list didn't say, asked a group at a time.
+ *   1. Your List or Photos — paste it, drop a spreadsheet or text file, or take
+ *                   photos of the boxes.
+ *   2. Questions  — what that didn't say, asked a group at a time.
  *   3. Check      — every item, editable, with our guesses first. Nothing is
  *                   in the collection until this is confirmed.
  *
@@ -18,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { Button, Callout, Sheet, StepProgress, friendlyError } from '@battleplans/ui';
+import { Button, Callout, Camera, Gallery, ListCheck, Sheet, StepProgress, Tabs, TrashBinMinimalistic, friendlyError, modelImageUrl } from '@battleplans/ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ImportQuestionCard } from './ImportQuestionCard';
 import { CloseIcon } from './paintPickerBits';
@@ -27,11 +28,12 @@ import { ImportRow } from './ImportRow';
 import { SuggestContentsModal } from './SuggestContentsModal';
 import { useRecentGameIds, useUserId } from '../hooks/useCollection';
 import {
-  MAX_CHARS, MAX_LINES, addImport, answerQuestion, buildQuestions, buildRows, countLines, createDraft, deleteDraft, fetchDraft,
-  fetchImports, fetchOwned, isGuess, readList, saveDraft, undoImport, unusedLines,
-  type ImportDraft, type ImportItem, type ImportQuestion, type ImportResult, type ImportSummary, type Owned, type ReadProgress,
+  MAX_CHARS, MAX_LINES, MAX_PHOTOS, addImport, answerQuestion, buildQuestions, buildRows, countLines, createDraft, deleteDraft, fetchDraft,
+  fetchImports, fetchOwned, isGuess, readList, readPhotos, removePhotos, saveDraft, undoImport, unusedLines,
+  type ImportDraft, type ImportItem, type ImportQuestion, type ImportResult, type ImportSummary, type Owned, type PhotoProgress, type ReadProgress,
 } from '../lib/collectionImport';
 import { LIST_FILE_TYPES, ListFileError, fileLines, textLines } from '../lib/readListFile';
+import { photoId, preparePhoto, type PreparedPhoto } from '../lib/photoFile';
 
 /** What Home gives it, through the router's Outlet. */
 export interface ImportModalContext {
@@ -59,6 +61,9 @@ interface Cancel {
 }
 type SetCancel = (cancel: Cancel | null) => void;
 
+/** Where to see an item's photo, when the import was read from photos. */
+const photoUrl = (draft: ImportDraft, line: number) => modelImageUrl(draft.photos?.[line - 1]) ?? undefined;
+
 const Spinner = ({ children }: { children: React.ReactNode }) => (
   <div role="status" className="py-10 flex flex-col items-center gap-3 text-center">
     <span aria-hidden="true" className="w-7 h-7 rounded-full border-2 border-neutral-700 border-t-primary-400 animate-spin" />
@@ -66,18 +71,31 @@ const Spinner = ({ children }: { children: React.ReactNode }) => (
   </div>
 );
 
-// ── Step 1: the list ──────────────────────────────────────────────────────────
+// ── Step 1: the list, or photos ──────────────────────────────────────────────────────────
 
 interface PickedFile { name: string; lines: string[] }
 
-function ListStep({ onRead, setCancel, onChanged }: { onRead: (id: string, draft: ImportDraft) => void; setCancel: SetCancel; onChanged: () => void }) {
+function StartStep({ userId, onRead, setCancel, onChanged }: { userId: string | null; onRead: (id: string, draft: ImportDraft) => void; setCancel: SetCancel; onChanged: () => void }) {
   const navigate = useNavigate();
+  const [tab, setTab] = useState<'list' | 'photos'>('list');
   const fileInput = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** Lines read so far, while reading. */
+  const photoInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const [photos, setPhotos] = useState<PreparedPhoto[]>([]);
+  /** Photos picked but not ready yet. */
+  const [preparing, setPreparing] = useState(0);
+  const photosDone = useRef<PhotoProgress>(new Map());
+  const previews = useRef(new Set<string>());
+  useEffect(() => {
+    const made = previews.current;
+    return () => made.forEach(url => URL.revokeObjectURL(url));
+  }, []);
+
+  /** Lines or photos read so far, while reading. */
   const [read, setRead] = useState<number | null>(null);
   /** What's been read of which list, so trying again doesn't start over. */
   const progress = useRef<{ list: string; done: ReadProgress }>({ list: '', done: new Map() });
@@ -100,11 +118,21 @@ function ListStep({ onRead, setCancel, onChanged }: { onRead: (id: string, draft
     // A file's name can be the only mention of the game ("Orks.csv").
     return parts.flatMap(p => (p.name === 'Pasted list' && parts.length === 1 ? p.lines : [`File: ${p.name}`, ...p.lines]));
   }, [text, files]);
-  const dirty = lines.length > 0;
+  const dirty = lines.length > 0 || photos.length > 0 || preparing > 0;
+  /** Delete the copies kept of photos that won't be used after all. */
+  const forgetPhotos = useCallback(async (keep: string[] = []) => {
+    const paths = [...photosDone.current.values()].map(d => d.path).filter(path => !keep.includes(path));
+    photosDone.current = new Map();
+    await removePhotos(paths);
+  }, []);
   useEffect(() => {
-    setCancel({ ask: dirty, saved: false, discard: async () => { abort.current?.abort(); return null; } });
+    setCancel({ ask: dirty, saved: false, discard: async () => {
+      // Stopped part way, whoever is reading clears up once it has.
+      if (abort.current) abort.current.abort(); else void forgetPhotos();
+      return null;
+    } });
     return () => setCancel(null);
-  }, [dirty, setCancel]);
+  }, [dirty, setCancel, forgetPhotos]);
   const tooLong = lines.length > MAX_LINES || lines.reduce((n, l) => n + l.length, 0) > MAX_CHARS;
 
   const addFiles = async (picked: File[]) => {
@@ -120,24 +148,59 @@ function ListStep({ onRead, setCancel, onChanged }: { onRead: (id: string, draft
     }
   };
 
+  const addPhotos = async (picked: File[]) => {
+    setError(null);
+    const have = new Set(photos.map(p => p.id));
+    const fresh = picked.filter(f => !have.has(photoId(f)));
+    const room = MAX_PHOTOS - photos.length - preparing;
+    const taking = fresh.slice(0, Math.max(0, room));
+    if (taking.length < fresh.length) setError(`You can import ${MAX_PHOTOS} photos at a time, so we left some out. Add those in another import.`);
+    setPreparing(n => n + taking.length);
+    // One at a time: a phone can't hold dozens of full-size photos at once.
+    for (const f of taking) {
+      try {
+        const ready = await preparePhoto(f);
+        previews.current.add(ready.preview);
+        setPhotos(prev => (prev.some(p => p.id === ready.id) ? prev : [...prev, ready]));
+      } catch (e) {
+        setError(friendlyError(e, `We couldn’t open “${f.name}”.`));
+      }
+      setPreparing(n => n - 1);
+    }
+  };
+
   const start = async () => {
     setError(null); setNotice(null);
-    const list = lines.join('\n');
-    if (progress.current.list !== list) progress.current = { list, done: new Map() };
     setRead(0);
     const { signal } = (abort.current = new AbortController());
     try {
-      const draft = await readList(lines, progress.current.done, setRead, signal);
-      if (!draft.items.length) { setError('We couldn’t find any models or boxes in that list. Check it’s the right one and try again.'); return; }
-      const { id, error: err } = await createDraft(files[0]?.name ?? lines[0], draft);
+      let draft: ImportDraft;
+      if (tab === 'photos') {
+        draft = await readPhotos(photos, userId!, photosDone.current, setRead, signal);
+      } else {
+        const list = lines.join('\n');
+        if (progress.current.list !== list) progress.current = { list, done: new Map() };
+        draft = await readList(lines, progress.current.done, setRead, signal);
+      }
+      if (!draft.items.length) {
+        setError(tab === 'photos'
+          ? 'We couldn’t find any boxes or models in those photos. Try again closer up, with the front of the box facing you.'
+          : 'We couldn’t find any models or boxes in that list. Check it’s the right one and try again.');
+        return;
+      }
+      const title = tab === 'photos' ? plural(photos.length, 'photo') : files[0]?.name ?? lines[0];
+      const { id, error: err } = await createDraft(title, draft);
       // Cancelled while that was being saved.
-      if (signal.aborted) { if (id) await deleteDraft(id); return; }
+      if (signal.aborted) { if (id) await deleteDraft(id); else await forgetPhotos(); return; }
       if (!id) { setError(err); return; }
+      // The draft has its photos now. Any others were taken out after a failed try.
+      void forgetPhotos(draft.photos);
       onRead(id, draft);
     } catch (e) {
-      if (signal.aborted) return;
-      setError(friendlyError(e, 'We couldn’t read that list. Check your connection and try again.'));
+      if (signal.aborted) { void forgetPhotos(); return; }
+      setError(friendlyError(e, `We couldn’t read ${tab === 'photos' ? 'those photos' : 'that list'}. Check your connection and try again.`));
     } finally {
+      abort.current = null;
       setRead(null);
     }
   };
@@ -155,13 +218,15 @@ function ListStep({ onRead, setCancel, onChanged }: { onRead: (id: string, draft
   if (read !== null) {
     return (
       <div className="py-10 flex flex-col gap-3">
-        <ProgressBar value={read} total={countLines(lines)} label="Items Scanned" busy />
+        {tab === 'photos'
+          ? <ProgressBar value={read} total={photos.length} label="Photos Scanned" busy />
+          : <ProgressBar value={read} total={countLines(lines)} label="Items Scanned" busy />}
         <p className="font-body text-xs text-neutral-500 text-center">Keep this open.</p>
       </div>
     );
   }
 
-  return (
+  const listPanel = (
     <div className="flex flex-col gap-5">
       <p className="font-body text-sm text-neutral-300">
         Give us your list however you keep it. We’ll work out what’s on it, ask about anything we can’t tell, and let you check it all before it’s added.
@@ -169,8 +234,6 @@ function ListStep({ onRead, setCancel, onChanged }: { onRead: (id: string, draft
       <p className="font-body text-sm font-bold text-white">
         The more detailed your information, the better our import will be. Adding details like “Fully Painted”, “Purchased May 2026”, etc. help a lot!
       </p>
-      {notice && <Callout flavour="good" onDismiss={() => setNotice(null)}>{notice}</Callout>}
-
       <div
         onDragOver={e => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
@@ -202,10 +265,86 @@ function ListStep({ onRead, setCancel, onChanged }: { onRead: (id: string, draft
           That’s {plural(lines.length, 'line')}, which is too long to read in one go (up to {MAX_LINES.toLocaleString()}). Split it up and import each part.
         </p>
       )}
+    </div>
+  );
+
+  const photoPanel = (
+    <div className="flex flex-col gap-5">
+      <p className="font-body text-sm text-neutral-300">
+        Take photos of your boxes and we’ll work out what they are, ask about anything we can’t tell, and let you check it all before it’s added.
+      </p>
+      <p className="font-body text-sm font-bold text-white">
+        One box per photo works best. Get the front of the box in frame, with its name easy to read, and we’ll use the photo as its cover.
+      </p>
+      <ul className="list-disc pl-5 flex flex-col gap-1 font-body text-sm text-neutral-400">
+        <li>No box? Photos of your models work too, but they’re less reliable than box art, so expect to correct more.</li>
+        <li>You can fit several things in one photo, but we’re more likely to miss some.</li>
+      </ul>
+
+      <div
+        onDragOver={e => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={e => { e.preventDefault(); setDragging(false); void addPhotos([...e.dataTransfer.files]); }}
+        className={`flex flex-col gap-3 rounded-xl border border-dashed p-4 transition-colors ${dragging ? 'border-primary-500 bg-primary-950' : 'border-neutral-600'}`}
+      >
+        {(photos.length > 0 || preparing > 0) && (
+          <ul className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+            {photos.map((p, i) => (
+              <li key={p.id} className="relative aspect-square rounded-lg overflow-hidden bg-neutral-950 border border-neutral-700">
+                <img src={p.preview} alt={`Photo ${i + 1}`} className="w-full h-full object-cover" />
+                <button type="button" aria-label={`Remove photo ${i + 1}`} title="Remove photo"
+                  onClick={() => setPhotos(prev => prev.filter(x => x !== p))}
+                  className="absolute bottom-1 right-1 p-1.5 rounded-md bg-black/60 text-red-400 hover:bg-black/80">
+                  <TrashBinMinimalistic className="w-4 h-4" />
+                </button>
+              </li>
+            ))}
+            {preparing > 0 && (
+              <li role="status" aria-label="Getting your photos ready" className="aspect-square rounded-lg border border-neutral-800 flex items-center justify-center">
+                <span aria-hidden="true" className="w-6 h-6 rounded-full border-2 border-neutral-700 border-t-primary-400 animate-spin" />
+              </li>
+            )}
+          </ul>
+        )}
+        <input ref={photoInput} type="file" multiple accept="image/*" className="hidden" aria-label="Choose photos"
+          onChange={e => { void addPhotos([...(e.target.files ?? [])]); e.target.value = ''; }} />
+        <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="hidden" aria-label="Take a photo"
+          onChange={e => { void addPhotos([...(e.target.files ?? [])]); e.target.value = ''; }} />
+        {/* Only where there's a camera to open: on a computer it's the same as choosing. */}
+        <div className="hidden pointer-coarse:block">
+          <Button variant="outline" color="primary" className="w-full justify-center" leftIcon={<Camera className="w-4 h-4" />}
+            onClick={() => cameraInput.current?.click()}>{photos.length ? 'Take Another Photo' : 'Take a Photo'}</Button>
+        </div>
+        <Button variant="outline" color="primary" className="w-full justify-center" onClick={() => photoInput.current?.click()}>Choose Photos</Button>
+        <p className="font-body text-xs text-neutral-500 text-center">
+          {photos.length ? `${photos.length} of ${MAX_PHOTOS} photos` : `Up to ${MAX_PHOTOS} at a time.`}
+        </p>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-5">
+      {notice && <Callout flavour="good" onDismiss={() => setNotice(null)}>{notice}</Callout>}
+      <Tabs
+        variant="segmented" panelClassName="border-0! rounded-none! p-0! pt-5! bg-transparent!"
+        activeTab={tab} onTabChange={id => { setTab(id as typeof tab); setError(null); }}
+        tabs={[
+          { id: 'list', label: 'List', icon: <ListCheck className="w-4 h-4" />, content: listPanel },
+          { id: 'photos', label: 'Photos', icon: <Gallery className="w-4 h-4" />, content: photoPanel },
+        ]}
+      />
+
       {error && <p role="alert" className="font-body text-sm text-red-400">{error}</p>}
-      <Button color="primary" className="w-full justify-center" disabled={!lines.length || tooLong} onClick={start}>
-        {lines.length && !tooLong ? `Read ${plural(lines.length, 'Line')}` : 'Read My List'}
-      </Button>
+      {tab === 'photos' ? (
+        <Button color="primary" className="w-full justify-center" disabled={!photos.length || preparing > 0 || !userId} onClick={start}>
+          {photos.length ? `Read ${plural(photos.length, 'Photo')}` : 'Read My Photos'}
+        </Button>
+      ) : (
+        <Button color="primary" className="w-full justify-center" disabled={!lines.length || tooLong} onClick={start}>
+          {lines.length && !tooLong ? `Read ${plural(lines.length, 'Line')}` : 'Read My List'}
+        </Button>
+      )}
 
       {imports.length > 0 && (
         <div className="flex flex-col gap-2 pt-2">
@@ -281,7 +420,7 @@ function CheckStep({ draft, owned, recentGameIds, questionsLeft, adding, error, 
       <ul className="flex flex-col gap-2">
         {order.slice(0, limit).map(id => {
           const item = byId.get(id)!;
-          return <ImportRow key={id} item={item} source={draft.lines[item.line - 1] ?? ''} recentGameIds={recentGameIds} onChange={onChange} />;
+          return <ImportRow key={id} item={item} source={draft.lines[item.line - 1] ?? ''} photo={photoUrl(draft, item.line)} recentGameIds={recentGameIds} onChange={onChange} />;
         })}
       </ul>
       {order.length > limit && (
@@ -293,16 +432,23 @@ function CheckStep({ draft, owned, recentGameIds, questionsLeft, adding, error, 
       {unused.length > 0 && (
         <div className="flex flex-col gap-2 rounded-lg border border-neutral-800 p-3">
           <button type="button" onClick={() => setShowUnused(s => !s)} aria-expanded={showUnused} className="text-left font-body text-sm text-neutral-300 hover:text-white">
-            {plural(unused.length, 'line')} of your list didn’t become an item. {showUnused ? 'Hide' : 'Show'}
+            {draft.photos ? `We couldn’t find anything in ${plural(unused.length, 'photo')}.` : `${plural(unused.length, 'line')} of your list didn’t become an item.`} {showUnused ? 'Hide' : 'Show'}
           </button>
-          {showUnused && (
+          {showUnused && (draft.photos ? (
+            <>
+              <p className="font-body text-xs text-neutral-500">Try a closer photo in another import, or add what’s in {unused.length === 1 ? 'it' : 'them'} yourself afterwards.</p>
+              <div className="grid grid-cols-4 gap-2">
+                {unused.map(l => <img key={l.line} src={photoUrl(draft, l.line)} alt={l.text} loading="lazy" className="w-full aspect-square rounded-lg object-cover bg-neutral-950" />)}
+              </div>
+            </>
+          ) : (
             <>
               <p className="font-body text-xs text-neutral-500">These are usually headings. If we missed a model, add it from the Models column afterwards.</p>
               <ul className="max-h-60 overflow-y-auto flex flex-col gap-1">
                 {unused.map(l => <li key={l.line} className="font-body text-xs text-neutral-400">{l.text}</li>)}
               </ul>
             </>
-          )}
+          ))}
         </div>
       )}
 
@@ -355,7 +501,7 @@ function DoneStep({ result, userId, onAnother, onClose, onChanged }: {
 
       <div className="flex flex-col gap-2">
         <Button color="primary" className="w-full justify-center" onClick={onClose}>See My Collection</Button>
-        <Button variant="outline" color="primary" className="w-full justify-center" onClick={onAnother}>Import Another List</Button>
+        <Button variant="outline" color="primary" className="w-full justify-center" onClick={onAnother}>Import More</Button>
       </div>
       <p className="font-body text-xs text-neutral-500 text-center">Not right? You can undo this under Earlier Imports in Bulk Import.</p>
 
@@ -478,7 +624,8 @@ function OpenImport({ id, initial, userId, setCancel, setBusy, onClose, onChange
           <button type="button" onClick={() => setChecking(true)} className="shrink-0 font-body text-sm text-primary-500 hover:text-primary-400">Skip to the end</button>
         </div>
         {error && <p role="alert" className="font-body text-sm text-red-400">{error}</p>}
-        <ImportQuestionCard key={question.key} question={question} lines={draft.lines} recentGameIds={recentGameIds}
+        <ImportQuestionCard key={question.key} question={question} lines={draft.lines}
+          photoOf={draft.photos ? i => photoUrl(draft, i.line) : undefined} recentGameIds={recentGameIds}
           onAnswer={a => change(d => answerQuestion(d, question, a))} />
       </div>
     );
@@ -561,8 +708,8 @@ export function ImportModal() {
                 setCancel={setCancel} setBusy={setBusy} onClose={close} onChanged={onChanged} />
             : (
               <>
-                <StepProgress step={1} total={3} label="Your List" />
-                <ListStep key={visit} setCancel={setCancel} onChanged={onChanged}
+                <StepProgress step={1} total={3} label="Your List or Photos" />
+                <StartStep key={visit} userId={userId} setCancel={setCancel} onChanged={onChanged}
                   onRead={(id, draft) => { setFresh({ id, draft }); navigate(`/app/import/${id}`, { replace: true }); }} />
               </>
             )}
@@ -571,7 +718,7 @@ export function ImportModal() {
       <ConfirmDialog
         open={asking && !!cancel}
         title="Throw this import away?"
-        message="Your list and any answers you’ve given will be deleted. Nothing in your collection changes."
+        message="Your list or photos, and any answers you’ve given, will be deleted. Nothing in your collection changes."
         confirmLabel="Throw Away" cancelLabel="Keep Going"
         onConfirm={() => void throwAway()} onCancel={() => setAsking(false)}
       />

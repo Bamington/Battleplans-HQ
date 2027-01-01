@@ -1093,7 +1093,7 @@ export async function fetchBoxImages(boxId: string): Promise<EditableImage[]> {
 interface BoxImageRow2 { id: string; image_path: string | null; image_url: string | null; is_primary: boolean; display_order: number }
 
 /** Build a fresh, unique object key under the user's own folder. */
-function newImagePath(userId: string, fileName: string): string {
+export function newImagePath(userId: string, fileName: string): string {
   const ext = fileName.split('.').pop()?.toLowerCase() || 'jpg';
   return `${userId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
 }

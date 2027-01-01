@@ -333,6 +333,18 @@ const DEMO_IMPORT_QUESTIONS: ImportQuestion[] = [
   { key: 'q6', kind: 'collection-guess', items: DEMO_IMPORT_ITEMS.slice(0, 2), guess: 'Leviathan' },
   { key: 'q7', kind: 'status', items: DEMO_IMPORT_ITEMS.slice(0, 2) },
 ];
+/** The same, read from photos. */
+const DEMO_PHOTO_ITEMS: ImportItem[] = [
+  { ...IMPORT_ITEM, id: 'p1', line: 1, kind: 'box', name: 'Leviathan', count: 1, gameBasis: 'stated', cover: true },
+  { ...IMPORT_ITEM, id: 'p2', line: 2, name: 'Green dragon on a rock', nameGuessed: true, count: 1, gameId: null, gameName: null, gameBasis: 'unknown', cover: false },
+  { ...IMPORT_ITEM, id: 'p3', line: 3, kind: 'box', name: 'Leviathan', count: 1, gameBasis: 'stated', cover: true },
+];
+const DEMO_PHOTO_QUESTIONS: ImportQuestion[] = [
+  { key: 'p1', kind: 'repeat', items: [DEMO_PHOTO_ITEMS[0], DEMO_PHOTO_ITEMS[2]] },
+  { key: 'p2', kind: 'game', items: DEMO_PHOTO_ITEMS.slice(0, 2) },
+  { key: 'p3', kind: 'game-guess', items: DEMO_PHOTO_ITEMS.slice(0, 2), guess: 'Warhammer 40,000', guessId: 'g40k' },
+];
+const demoPhoto = (i: ImportItem) => DEMO_WEB_RESULTS[i.line % DEMO_WEB_RESULTS.length].thumbnail;
 
 const LOCAL_PAGES: GalleryPage[] = [
   {
@@ -427,6 +439,7 @@ const ComponentGallery = () => {
 
   // PhotoFinder demo state — one starting empty, one with picks and results.
   const [importItems, setImportItems] = useState(DEMO_IMPORT_ITEMS);
+  const [photoItems, setPhotoItems] = useState(DEMO_PHOTO_ITEMS.slice(0, 2));
   const [finderEmpty,  setFinderEmpty]  = useState<PendingPhoto[]>([]);
   const [finderPicked, setFinderPicked] = useState<PendingPhoto[]>(() => DEMO_WEB_RESULTS.slice(0, 2)
     .map((image, i) => ({ id: `demo-${i}`, preview: image.thumbnail, source: { kind: 'web' as const, image } })));
@@ -1118,11 +1131,20 @@ const ComponentGallery = () => {
               <ImportQuestionCard question={q} lines={IMPORT_LINES} onAnswer={() => {}} />
             </div>
           ))}
+          {DEMO_PHOTO_QUESTIONS.map(q => (
+            <div key={q.key} className="bg-neutral-900 border border-neutral-700 rounded-xl p-4">
+              <ImportQuestionCard question={q} lines={[]} photoOf={demoPhoto} onAnswer={() => {}} />
+            </div>
+          ))}
         </div>
         <ul className="flex flex-col gap-2 max-w-xl mt-4">
           {importItems.map(i => (
             <ImportRow key={i.id} item={i} source={IMPORT_LINES[i.line - 1]}
               onChange={next => setImportItems(prev => prev.map(p => (p.id === next.id ? next : p)))} />
+          ))}
+          {photoItems.map(i => (
+            <ImportRow key={i.id} item={i} source="" photo={demoPhoto(i)}
+              onChange={next => setPhotoItems(prev => prev.map(p => (p.id === next.id ? next : p)))} />
           ))}
         </ul>
         <div className="flex flex-col gap-4 max-w-xl mt-4">
@@ -1134,7 +1156,8 @@ const ComponentGallery = () => {
           One card per kind of question: shorthand, already owned, a guessed game,
           no game (a row each, opening to pick one), a game we don’t have, a guessed collection, and status. Rows:
           a guessed game; a guessed game and collection; everything stated; and a
-          box that’s been left out. Tap a row to edit it. ProgressBar
+          box that’s been left out; then two from photos, one with a guessed name. The last three questions are for photos: the same
+          box twice, no game, and a guessed game. Tap a row to edit it. ProgressBar
           counts a job as it runs, with a spinner while <code>busy</code>; StepProgress is for a flow’s numbered steps.
         </GalleryNote>
       </GallerySection>
