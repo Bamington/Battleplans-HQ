@@ -1,5 +1,6 @@
 /**
- * ImportPage.tsx — Bring in a whole collection at once (/app/import).
+ * ImportModal.tsx — Bring in a whole collection at once: a modal over Home,
+ * at /app/import. A Sheet, so it fills a phone's screen.
  *
  *   1. Your List  — paste it, or drop a spreadsheet or text file. Any shape.
  *   2. Questions  — what the list didn't say, asked a group at a time.
@@ -8,19 +9,22 @@
  *
  * Once read, the import is saved as it goes (collection_imports) and lives at
  * /app/import/<id>, so a big one can be finished later. An added import can be
- * undone from the first step. Cancel, in the page's heading, throws the whole
- * thing away from any step.
+ * undone from the first step.
+ *
+ * Cancel throws the whole thing away from any step. Finish Later, a tap outside
+ * or a swipe down closes it and keeps what's saved; before anything is saved,
+ * those ask first too.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { AppFooter, Button, Callout, StepProgress, friendlyError } from '@battleplans/ui';
-import AppNavbar from '../components/AppNavbar';
-import { ConfirmDialog } from '../components/ConfirmDialog';
-import { ImportQuestionCard } from '../components/ImportQuestionCard';
-import { ProgressBar } from '../components/ProgressBar';
-import { ImportRow } from '../components/ImportRow';
-import { SuggestContentsModal } from '../components/SuggestContentsModal';
+import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { Button, Callout, Sheet, StepProgress, friendlyError } from '@battleplans/ui';
+import { ConfirmDialog } from './ConfirmDialog';
+import { ImportQuestionCard } from './ImportQuestionCard';
+import { CloseIcon } from './paintPickerBits';
+import { ProgressBar } from './ProgressBar';
+import { ImportRow } from './ImportRow';
+import { SuggestContentsModal } from './SuggestContentsModal';
 import { useRecentGameIds, useUserId } from '../hooks/useCollection';
 import {
   MAX_CHARS, MAX_LINES, addImport, answerQuestion, buildQuestions, buildRows, countLines, createDraft, deleteDraft, fetchDraft,
@@ -29,9 +33,14 @@ import {
 } from '../lib/collectionImport';
 import { LIST_FILE_TYPES, ListFileError, fileLines, textLines } from '../lib/readListFile';
 
-declare const __APP_VERSION__: string;
-declare const __APP_BUILD_DATE__: string;
+/** What Home gives it, through the router's Outlet. */
+export interface ImportModalContext {
+  /** The collection changed: refetch what's on screen. */
+  onChanged: () => void;
+}
 
+/** As long as Sheet takes to slide away. */
+const CLOSE_MS = 300;
 const SAVE_DELAY_MS = 800;
 /** Rows drawn at a time on the Check step. */
 const ROWS = 100;
@@ -39,10 +48,12 @@ const ROWS = 100;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
-/** How the step on screen is cancelled. Steps register theirs with the page. */
+/** How the step on screen is cancelled. Steps register theirs with the modal. */
 interface Cancel {
   /** There's something to lose, so ask first. */
   ask: boolean;
+  /** It's saved as it goes, so closing isn't losing it. */
+  saved: boolean;
   /** Throw it all away; resolves with a message if that failed. */
   discard: () => Promise<string | null>;
 }
@@ -59,7 +70,7 @@ const Spinner = ({ children }: { children: React.ReactNode }) => (
 
 interface PickedFile { name: string; lines: string[] }
 
-function ListStep({ onRead, setCancel }: { onRead: (id: string, draft: ImportDraft) => void; setCancel: SetCancel }) {
+function ListStep({ onRead, setCancel, onChanged }: { onRead: (id: string, draft: ImportDraft) => void; setCancel: SetCancel; onChanged: () => void }) {
   const navigate = useNavigate();
   const fileInput = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
@@ -91,7 +102,7 @@ function ListStep({ onRead, setCancel }: { onRead: (id: string, draft: ImportDra
   }, [text, files]);
   const dirty = lines.length > 0;
   useEffect(() => {
-    setCancel({ ask: dirty, discard: async () => { abort.current?.abort(); return null; } });
+    setCancel({ ask: dirty, saved: false, discard: async () => { abort.current?.abort(); return null; } });
     return () => setCancel(null);
   }, [dirty, setCancel]);
   const tooLong = lines.length > MAX_LINES || lines.reduce((n, l) => n + l.length, 0) > MAX_CHARS;
@@ -136,6 +147,7 @@ function ListStep({ onRead, setCancel }: { onRead: (id: string, draft: ImportDra
     setConfirm(null); setNotice(null);
     const { error: err } = it.status === 'draft' ? await deleteDraft(it.id) : await undoImport(it.id);
     setError(err);
+    if (!err && it.status !== 'draft') onChanged();
     if (!err) setNotice(it.status === 'draft' ? 'Import deleted.' : 'Import undone. Everything it added has been removed.');
     void loadImports();
   };
@@ -143,8 +155,8 @@ function ListStep({ onRead, setCancel }: { onRead: (id: string, draft: ImportDra
   if (read !== null) {
     return (
       <div className="py-10 flex flex-col gap-3">
-        <ProgressBar value={read} total={countLines(lines)} label="Items Scanned" />
-        <p className="font-body text-xs text-neutral-500 text-center">Keep this page open.</p>
+        <ProgressBar value={read} total={countLines(lines)} label="Items Scanned" busy />
+        <p className="font-body text-xs text-neutral-500 text-center">Keep this open.</p>
       </div>
     );
   }
@@ -204,7 +216,7 @@ function ListStep({ onRead, setCancel }: { onRead: (id: string, draft: ImportDra
                 </p>
               </div>
               <div className="flex gap-1 shrink-0">
-                {it.status === 'draft' && <Button size="xs" color="primary" onClick={() => navigate(`/app/import/${it.id}`)}>Continue</Button>}
+                {it.status === 'draft' && <Button size="xs" color="primary" onClick={() => navigate(`/app/import/${it.id}`, { replace: true })}>Continue</Button>}
                 <Button size="xs" variant="ghost" color="secondary" onClick={() => setConfirm(it)}>{it.status === 'draft' ? 'Delete' : 'Undo'}</Button>
               </div>
             </div>
@@ -289,7 +301,7 @@ function CheckStep({ draft, owned, recentGameIds, questionsLeft, adding, error, 
         </div>
       )}
 
-      <div className="sticky bottom-0 bg-neutral-950 py-3 flex flex-col gap-2">
+      <div className="sticky bottom-0 bg-neutral-900 py-3 flex flex-col gap-2">
         {nameless && <p className="font-body text-sm text-amber-400">Anything without a name won’t be added.</p>}
         {error && <p role="alert" className="font-body text-sm text-red-400">{error}</p>}
         <Button color="primary" className="w-full justify-center" disabled={adding || !(models.length + boxes.length)} loading={adding} onClick={onAdd}>
@@ -302,8 +314,9 @@ function CheckStep({ draft, owned, recentGameIds, questionsLeft, adding, error, 
 
 // ── Done ──────────────────────────────────────────────────────────────────────
 
-function DoneStep({ result, userId, onAnother }: { result: ImportResult; userId: string | null; onAnother: () => void }) {
-  const navigate = useNavigate();
+function DoneStep({ result, userId, onAnother, onClose, onChanged }: {
+  result: ImportResult; userId: string | null; onAnother: () => void; onClose: () => void; onChanged: () => void;
+}) {
   const [suggesting, setSuggesting] = useState<string | null>(null);
   const [filled, setFilled] = useState<Set<string>>(new Set());
   const empty = result.boxes.filter(b => b.type === 'Box' && b.empty);
@@ -332,20 +345,33 @@ function DoneStep({ result, userId, onAnother }: { result: ImportResult; userId:
       )}
 
       <div className="flex flex-col gap-2">
-        <Button color="primary" className="w-full justify-center" onClick={() => navigate('/app')}>See My Collection</Button>
+        <Button color="primary" className="w-full justify-center" onClick={onClose}>See My Collection</Button>
         <Button variant="outline" color="primary" className="w-full justify-center" onClick={onAnother}>Import Another List</Button>
       </div>
-      <p className="font-body text-xs text-neutral-500 text-center">Not right? You can undo this under Earlier Imports on the import page.</p>
+      <p className="font-body text-xs text-neutral-500 text-center">Not right? You can undo this under Earlier Imports in Bulk Import.</p>
 
       <SuggestContentsModal boxId={suggesting} userId={userId} onClose={() => setSuggesting(null)}
-        onAdded={() => { if (suggesting) setFilled(prev => new Set(prev).add(suggesting)); }} />
+        onAdded={() => { onChanged(); if (suggesting) setFilled(prev => new Set(prev).add(suggesting)); }} />
     </div>
   );
 }
 
+/** Start each screen at its top, whatever the last one was scrolled to. */
+const ScrollToTop = () => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.scrollIntoView(); }, []);
+  // The margin clears the heading, which is stuck to the top on a phone.
+  return <div ref={ref} className="absolute scroll-mt-20" />;
+};
+
 // ── An open import: questions, check, done ────────────────────────────────────
 
-function OpenImport({ id, initial, userId, setCancel }: { id: string; initial: ImportDraft | null; userId: string | null; setCancel: SetCancel }) {
+function OpenImport({ id, initial, userId, setCancel, setBusy, onClose, onChanged }: {
+  id: string; initial: ImportDraft | null; userId: string | null; setCancel: SetCancel;
+  /** It's being added, so the modal can't be closed. */
+  setBusy: (busy: boolean) => void;
+  onClose: () => void; onChanged: () => void;
+}) {
   const navigate = useNavigate();
   const [draft, setDraft] = useState<ImportDraft | null>(initial);
   const [owned, setOwned] = useState<Owned[] | null>(null);
@@ -391,7 +417,7 @@ function OpenImport({ id, initial, userId, setCancel }: { id: string; initial: I
   useEffect(() => {
     if (!cancellable) return;
     setCancel({
-      ask: true,
+      ask: true, saved: true,
       discard: async () => {
         const { error: err } = await deleteDraft(id);
         if (!err) unsaved.current = null;
@@ -411,29 +437,32 @@ function OpenImport({ id, initial, userId, setCancel }: { id: string; initial: I
 
   const add = async () => {
     if (!draft || !owned || adding) return;
-    setAdding(true); setError(null);
+    setAdding(true); setBusy(true); setError(null);
     await flush();
     const { result: made, error: err } = await addImport(id, draft, owned);
-    setAdding(false);
+    setAdding(false); setBusy(false);
     if (err) { setError(err); return; }
     setResult(made);
+    onChanged();
   };
 
   if (loadError) {
     return (
       <div className="flex flex-col gap-4">
         <Callout flavour="bad">{loadError}</Callout>
-        <Button color="primary" className="w-full justify-center" onClick={() => navigate('/app/import')}>Start a New Import</Button>
+        <Button color="primary" className="w-full justify-center" onClick={() => navigate('/app/import', { replace: true })}>Start a New Import</Button>
       </div>
     );
   }
-  if (result) return <DoneStep result={result} userId={userId} onAnother={() => navigate('/app/import')} />;
+  if (result) return <DoneStep result={result} userId={userId} onAnother={() => navigate('/app/import', { replace: true })} onClose={onClose} onChanged={onChanged} />;
   if (!draft || !owned) return <Spinner>Opening your import…</Spinner>;
 
   const question = checking ? undefined : questions[0];
+  const top = <ScrollToTop key={`top:${question?.key ?? 'check'}`} />;
   if (question) {
     return (
       <div className="flex flex-col gap-5">
+        {top}
         <StepProgress step={2} total={3} label="Questions" />
         <div className="flex items-center justify-between gap-3">
           <p className="font-body text-sm text-neutral-400">We found {plural(draft.items.length, 'item')}. {plural(questions.length, 'question')} to go.</p>
@@ -447,6 +476,7 @@ function OpenImport({ id, initial, userId, setCancel }: { id: string; initial: I
   }
   return (
     <div className="flex flex-col gap-5">
+      {top}
       <StepProgress step={3} total={3} label="Check" />
       <CheckStep
         draft={draft} owned={owned} recentGameIds={recentGameIds}
@@ -459,14 +489,25 @@ function OpenImport({ id, initial, userId, setCancel }: { id: string; initial: I
   );
 }
 
-// ── Page ──────────────────────────────────────────────────────────────────────
+// ── The modal ─────────────────────────────────────────────────────────────────
 
-export default function ImportPage() {
+export function ImportModal() {
   const { importId } = useParams();
+  const { onChanged } = useOutletContext<ImportModalContext>();
   const navigate = useNavigate();
   const userId = useUserId();
   /** The import just read, handed straight on so it isn't fetched back. */
   const [fresh, setFresh] = useState<{ id: string; draft: ImportDraft } | null>(null);
+
+  const [open, setOpen] = useState(true);
+  const [busy, setBusy] = useState(false);
+  // Let it slide away before its address, and so the whole modal, goes.
+  useEffect(() => {
+    if (open) return;
+    const timer = setTimeout(() => navigate('/app', { replace: true }), CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [open, navigate]);
+  const close = () => setOpen(false);
 
   const [cancel, setCancel] = useState<Cancel | null>(null);
   /** Kept here, not in a step, so it stays up if the list finishes reading behind it. */
@@ -476,28 +517,40 @@ export default function ImportPage() {
     setAsking(false);
     const err = await cancel?.discard();
     setCancelError(err ?? null);
-    if (!err) navigate('/app');
+    if (!err) close();
+  };
+  const cancelOrAsk = () => { if (cancel?.ask) setAsking(true); else void throwAway(); };
+  /** A tap outside, or a swipe down. */
+  const dismiss = () => {
+    if (busy) return;
+    if (!cancel || cancel.saved) close(); else cancelOrAsk();
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-neutral-950">
-      <AppNavbar fixed={false} logo={<span className="font-heading text-white text-base tracking-wide">BattleBench</span>}
-        breadcrumbs={[{ label: 'Home', href: '/app' }, { label: 'Import' }]} />
-      <main className="flex-1 w-full max-w-xl mx-auto px-4 py-6 md:py-9 flex flex-col gap-5">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="font-heading text-2xl text-white">Import Your Collection</h1>
-          {cancel && <Button size="xs" variant="ghost" color="secondary" onClick={() => (cancel.ask ? setAsking(true) : void throwAway())}>Cancel</Button>}
+    <>
+      <Sheet open={open} onClose={dismiss} className="max-w-xl">
+        <div className="shrink-0 sticky top-0 z-10 bg-neutral-900 flex items-center justify-between gap-3 px-5 pt-2 lg:pt-4 pb-2">
+          <h2 className="min-w-0 font-heading text-xl text-white">Import Your Collection</h2>
+          <div className="shrink-0 flex items-center gap-1">
+            {cancel?.saved && <Button size="xs" variant="ghost" color="secondary" onClick={close}>Finish Later</Button>}
+            {cancel && <Button size="xs" variant="ghost" color="secondary" onClick={cancelOrAsk}>Cancel</Button>}
+            {!cancel && !busy && <button type="button" onClick={close} aria-label="Close" className="text-neutral-400 hover:text-white"><CloseIcon /></button>}
+          </div>
         </div>
-        {cancelError && <Callout flavour="bad" onDismiss={() => setCancelError(null)}>{cancelError}</Callout>}
-        {importId
-          ? <OpenImport key={importId} id={importId} userId={userId} initial={fresh?.id === importId ? fresh.draft : null} setCancel={setCancel} />
-          : (
-            <>
-              <StepProgress step={1} total={3} label="Your List" />
-              <ListStep setCancel={setCancel} onRead={(id, draft) => { setFresh({ id, draft }); navigate(`/app/import/${id}`); }} />
-            </>
-          )}
-      </main>
+        <div className="px-5 pt-2 pb-5 flex flex-col gap-5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
+          {cancelError && <Callout flavour="bad" onDismiss={() => setCancelError(null)}>{cancelError}</Callout>}
+          {importId
+            ? <OpenImport key={importId} id={importId} userId={userId} initial={fresh?.id === importId ? fresh.draft : null}
+                setCancel={setCancel} setBusy={setBusy} onClose={close} onChanged={onChanged} />
+            : (
+              <>
+                <StepProgress step={1} total={3} label="Your List" />
+                <ListStep setCancel={setCancel} onChanged={onChanged}
+                  onRead={(id, draft) => { setFresh({ id, draft }); navigate(`/app/import/${id}`, { replace: true }); }} />
+              </>
+            )}
+        </div>
+      </Sheet>
       <ConfirmDialog
         open={asking && !!cancel}
         title="Throw this import away?"
@@ -505,7 +558,6 @@ export default function ImportPage() {
         confirmLabel="Throw Away" cancelLabel="Keep Going"
         onConfirm={() => void throwAway()} onCancel={() => setAsking(false)}
       />
-      <AppFooter className="shrink-0" appName="BattleBench" version={__APP_VERSION__} buildDate={__APP_BUILD_DATE__} />
-    </div>
+    </>
   );
 }

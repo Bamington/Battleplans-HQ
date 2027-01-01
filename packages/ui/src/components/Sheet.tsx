@@ -5,8 +5,9 @@
  * Below lg: slides up from the bottom, leaves a peek gap at the top with
  * rounded corners + a grab handle, and everything the caller passes scrolls as
  * one. A downward swipe anywhere on the sheet dismisses it (past a threshold,
- * or a quick flick), but only when the content is scrolled to the top —
- * otherwise the swipe just scrolls. Tapping the backdrop also closes.
+ * or a quick flick), but only when the content, and any scrolling list in it
+ * under the finger, is scrolled to the top — otherwise the swipe just scrolls.
+ * A caller may answer onClose by staying open (to ask first); it settles back. Tapping the backdrop also closes.
  *
  * At lg+: a centred dialog capped at 85vh, its width taken from the caller's
  * `max-w-*` in `className` (full-width below lg). No handle, no slide.
@@ -137,6 +138,14 @@ const Sheet = ({ open, onClose, children, footer, className = '' }: SheetProps) 
     let startX = 0, startY = 0, dx = 0, dy = 0, vy = 0, lastY = 0, lastT = 0;
     let decided = false, active = false;
 
+    /** Something between the finger and the sheet has been scrolled down. */
+    const scrolledInside = (target: EventTarget | null) => {
+      for (let el = target as HTMLElement | null; el && el !== scroller && el !== panel; el = el.parentElement) {
+        if (el.scrollTop > 0) return true;
+      }
+      return false;
+    };
+
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) { decided = true; active = false; return; }
       const t = e.touches[0];
@@ -153,7 +162,7 @@ const Sheet = ({ open, onClose, children, footer, className = '' }: SheetProps) 
         if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
         decided = true;
         // Dismiss only on a downward, mostly-vertical drag from the very top.
-        active = dy > 0 && Math.abs(dy) > Math.abs(dx) && scroller.scrollTop <= 0;
+        active = dy > 0 && Math.abs(dy) > Math.abs(dx) && scroller.scrollTop <= 0 && !scrolledInside(e.target);
         if (!active) return;
         setDragging(true);
       }
@@ -165,8 +174,11 @@ const Sheet = ({ open, onClose, children, footer, className = '' }: SheetProps) 
     const onEnd = () => {
       if (active) {
         setDragging(false);
-        if (dy > DRAG_CLOSE_THRESHOLD || (vy > FLICK_VELOCITY && dy > 40)) onCloseRef.current();
-        else setDragY(0);
+        if (dy > DRAG_CLOSE_THRESHOLD || (vy > FLICK_VELOCITY && dy > 40)) {
+          onCloseRef.current();
+          // If it's closing, the slide-out has taken over by the next frame.
+          requestAnimationFrame(() => setDragY(0));
+        } else setDragY(0);
       }
       decided = false; active = false; dx = dy = vy = 0;
     };

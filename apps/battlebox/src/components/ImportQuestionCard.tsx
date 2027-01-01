@@ -23,7 +23,7 @@ function wording(q: ImportQuestion): { title: string; help: string } {
   switch (q.kind) {
     case 'shorthand': return {
       title: `Does “${q.written}” mean ${q.guess}?`,
-      help: `It’s on ${n} lines of your list.`,
+      help: n === 1 ? 'We’re not certain, so check this one.' : `We’re not certain, and it’s on ${n} lines of your list.`,
     };
     case 'owned': return {
       title: n === 1 ? 'You already have this one' : `You already have ${n} of these`,
@@ -88,7 +88,7 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onA
   );
 
   return (
-    <section aria-label={title} className="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-4 md:p-5 flex flex-col gap-4">
+    <section aria-label={title} className="w-full flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h2 className="font-heading text-xl text-white">{title}</h2>
         <p className="font-body text-sm text-neutral-400">{help}</p>
@@ -96,10 +96,14 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onA
 
       <div className="flex flex-col gap-2">
         {canTick && (
-          <Checkbox label={`${ids.length} of ${q.items.length} ticked`} checked={all} indeterminate={!all && ids.length > 0}
-            onChange={() => setTicked(new Set(all ? [] : q.items.map(i => i.id)))} />
+          <div className="border-b border-neutral-800 pb-2">
+            <Checkbox label={`${ids.length} of ${q.items.length} ticked`} checked={all} indeterminate={!all && ids.length > 0}
+              onChange={() => setTicked(new Set(all ? [] : q.items.map(i => i.id)))} />
+          </div>
         )}
-        <ul className="flex flex-col gap-2 max-h-72 overflow-y-auto border-t border-neutral-800 pt-2">
+        {/* Only the full list scrolls: capped, the short one could overflow by
+            a few pixels and grow a scrollbar with nowhere to go. */}
+        <ul className={`flex flex-col gap-2 ${showAll ? 'max-h-80 overflow-y-auto pr-3' : ''}`}>
           {shown.map(i => {
             const name = i.count > 1 ? `${i.name} ×${i.count}` : i.name;
             const line = lines[i.line - 1] ?? '';

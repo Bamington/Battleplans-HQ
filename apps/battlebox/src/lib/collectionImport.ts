@@ -53,7 +53,8 @@ export interface ImportItem {
   include: boolean;
 }
 
-export interface Shorthand { short: string; meaning: string }
+/** `sure`: the context left Claude only one sensible meaning. */
+export interface Shorthand { short: string; meaning: string; sure?: boolean }
 
 export interface ImportDraft {
   lines: string[];
@@ -250,7 +251,8 @@ export function buildQuestions(draft: ImportDraft, owned: Owned[]): ImportQuesti
   for (const s of draft.shorthand) {
     if (settled.has(`shorthand:${s.short.toLowerCase()}`)) continue;
     const used = usesShorthand(draft, s);
-    if (used.length > 1) questions.push({ key: key(`shorthand-${s.short}`, used), kind: 'shorthand', items: used, guess: s.meaning, written: s.short });
+    // One Claude is certain of ("CP", beside six factions) isn't worth a question.
+    if (used.length && !s.sure) questions.push({ key: key(`shorthand-${s.short}`, used), kind: 'shorthand', items: used, guess: s.meaning, written: s.short });
   }
 
   // A repeat is settled before its details are asked about.

@@ -1108,12 +1108,15 @@ const ComponentGallery = () => {
       </GallerySection>
 
       {/* ════════════════════════════════════════════════════════════════
-          IMPORT — the two pieces of /app/import. Both are presentational.
+          IMPORT — the pieces of the ImportModal. All are presentational; the modal
+          itself needs a session, and opens from Bulk Import on the home screen.
       ════════════════════════════════════════════════════════════════ */}
       <GallerySection id="nav-import" title="Import Question, Row & Progress">
         <div className="grid gap-4 md:grid-cols-2 items-start">
           {DEMO_IMPORT_QUESTIONS.map(q => (
-            <ImportQuestionCard key={q.key} question={q} lines={IMPORT_LINES} onAnswer={() => {}} />
+            <div key={q.key} className="bg-neutral-900 border border-neutral-700 rounded-xl p-4">
+              <ImportQuestionCard question={q} lines={IMPORT_LINES} onAnswer={() => {}} />
+            </div>
           ))}
         </div>
         <ul className="flex flex-col gap-2 max-w-xl mt-4">
@@ -1124,7 +1127,7 @@ const ComponentGallery = () => {
         </ul>
         <div className="flex flex-col gap-4 max-w-xl mt-4">
           <ProgressBar value={0} total={54} label="Items Scanned" />
-          <ProgressBar value={12} total={54} label="Items Scanned" />
+          <ProgressBar value={12} total={54} label="Items Scanned" busy />
           <ProgressBar value={54} total={54} label="Items Scanned" />
         </div>
         <GalleryNote>
@@ -1132,7 +1135,7 @@ const ComponentGallery = () => {
           no game, a game we don’t have, a guessed collection, and status. Rows:
           a guessed game; a guessed game and collection; everything stated; and a
           box that’s been left out. Tap a row to edit it. ProgressBar
-          counts a job as it runs; StepProgress is for a flow’s numbered steps.
+          counts a job as it runs, with a spinner while <code>busy</code>; StepProgress is for a flow’s numbered steps.
         </GalleryNote>
       </GallerySection>
 

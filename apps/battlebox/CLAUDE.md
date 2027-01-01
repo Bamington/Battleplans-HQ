@@ -25,13 +25,14 @@ The build date and version shown in the app are injected automatically at build 
 
 ## Importing a collection
 
-`/app/import` takes a pasted list, a spreadsheet or a text file in any shape and turns it into models and boxes. Photos are planned, not built.
+Bulk Import (`ImportModal`, a Sheet over Home at `/app/import`) takes a pasted list, a spreadsheet or a text file in any shape and turns it into models and boxes. Photos are planned, not built.
 
 - **Three pieces.** `lib/readListFile.ts` turns any file into plain lines. The `collection-import` Edge Function has Claude read lines into items. `lib/collectionImport.ts` works out the questions and the rows to add.
 - **Guess, and say so.** Every game and collection carries a basis: `stated`, `guessed`, `confirmed` or `unknown`. A guess is filled in, marked "Guess", and confirmed as a group. Painted status and dates are never guessed.
+- **Acronyms are Claude's job**, worked out first from context; don't build a list of them. One it isn't `sure` of is asked about, the rest aren't.
 - **Questions are derived, never stored** (`buildQuestions`). Anything that changes the draft changes what's left to ask. What's stored is `settled`: what was skipped or already answered.
 - **Ask about groups, not items.** Unticking some splits the group. A new question kind needs its wording in `ImportQuestionCard` and a demo in the gallery.
 - **Nothing is added until Check is confirmed**, then all at once by `add_collection_import`. `import_id` on `models` and `boxes` is what `undo_collection_import` deletes by.
 - **The function streams** a JSON object per line: `{line}` as Claude reaches each one, which drives the progress bar, then the items or `{error}`.
-- **Every step can be cancelled** from the page's heading. A new step registers how with `setCancel`.
+- **Every step can be cancelled** from the modal's heading, and a new step registers how with `setCancel`. Cancel throws the import away; closing it once it's saved keeps it under Earlier Imports.
 - **The limits live in two places**: `MAX_LINES`, `MAX_CHARS` and `MAX_PART` in the function and in `lib/collectionImport.ts`.

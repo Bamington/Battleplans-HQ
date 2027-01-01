@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Outlet, useNavigate } from 'react-router-dom';
+import type { ImportModalContext } from '../components/ImportModal';
 import {
   supabase, AppFooter, Button, Input,
   ScrollColumn, NewsColumn, AddCircle, Magnifer, UserRounded, Filter, ListCheck, Gallery,
@@ -838,6 +839,8 @@ export default function HomePage() {
       <AppFooter className="shrink-0" appName="BattleBench" version={__APP_VERSION__} buildDate={__APP_BUILD_DATE__} />
 
     </div>
+    {/* Bulk Import, when its address is open. */}
+    <Outlet context={{ onChanged: bump } satisfies ImportModalContext} />
     </ProfileModalProvider>
   );
 }
