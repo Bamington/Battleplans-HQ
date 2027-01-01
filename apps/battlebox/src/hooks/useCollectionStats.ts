@@ -31,7 +31,7 @@ export function useCollectionStats(userId: string | null) {
     // Supabase caps a single response at 1000 rows regardless of .limit(), so
     // page through the whole collection — stats need every model.
     const PAGE = 1000;
-    const SELECT = 'id, count, status, purchase_date, painted_date, game:games(id, name, slug), model_boxes(box:boxes(id, name, type))';
+    const SELECT = 'id, count, status, purchase_date, painted_date, game:game_catalogue(id, name, slug), model_boxes(box:boxes(id, name, type))';
 
     (async () => {
       const all: ModelStatsRow[] = [];

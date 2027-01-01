@@ -50,11 +50,11 @@ interface BoxRow {
 }
 
 const MODEL_SELECT =
-  'id, name, status, count, image_path, on_desk, started_painting_date, game:games ( name, slug ), ' +
+  'id, name, status, count, image_path, on_desk, started_painting_date, game:game_catalogue ( name, slug ), ' +
   'user_id, painter_id, painted_for_id, ' +
   'model_boxes ( box:boxes ( name ) ), model_images ( image_path, is_primary, display_order, is_progress, created_at )';
 const BOX_SELECT =
-  'id, name, type, includes_string, game:games ( name, slug ), ' +
+  'id, name, type, includes_string, game:game_catalogue ( name, slug ), ' +
   'model_boxes ( model:models ( image_path, status ) ), ' +
   'box_images ( image_path, image_url, is_primary, display_order )';
 
@@ -362,7 +362,7 @@ export function useOwnedGames(userId: string | null, table: 'models' | 'boxes' =
   useEffect(() => {
     if (!userId) { setGames([]); return; }
     let cancelled = false;
-    supabase.from(table).select('game:games ( id, name, slug )').eq('user_id', userId)
+    supabase.from(table).select('game:game_catalogue ( id, name, slug )').eq('user_id', userId)
       .then(({ data }) => {
         if (cancelled) return;
         const byId = new Map<string, OwnedGame>();
@@ -482,7 +482,7 @@ export function useMatchingGameIds(search: string): string[] {
   useEffect(() => {
     if (!search) { setMatch({ term: '', ids: NO_GAME_IDS }); return; }
     let cancelled = false;
-    supabase.from('games').select('id').ilike('name', `%${search}%`)
+    supabase.from('game_catalogue').select('id').ilike('name', `%${search}%`)
       .then(({ data }) => {
         if (!cancelled) setMatch({ term: search, ids: ((data as { id: string }[] | null) ?? []).map(g => g.id) });
       });
@@ -590,11 +590,11 @@ interface ModelDetailRow {
 
 const MODEL_DETAIL_SELECT =
   'id, name, status, count, image_path, purchase_date, painted_date, painting_notes, lore_name, lore_description, ' +
-  'on_desk, started_painting_date, game:games ( name, slug ), painted_by_me, is_favourite, ' +
+  'on_desk, started_painting_date, game:game_catalogue ( name, slug ), painted_by_me, is_favourite, ' +
   'painter:opponents!models_painter_id_fkey ( id, name, linked_user_id ), ' +
   'painted_for:opponents!models_painted_for_id_fkey ( id, name, linked_user_id ), ' +
   'model_images ( image_path, is_primary, display_order, is_progress, created_at ), ' +
-  'model_boxes ( box:boxes ( id, name, type, includes_string, game:games ( name, slug ), ' +
+  'model_boxes ( box:boxes ( id, name, type, includes_string, game:game_catalogue ( name, slug ), ' +
     'box_images ( image_path, image_url, is_primary, display_order ), model_boxes ( model:models ( image_path, status ) ) ) ), ' +
   `model_recipes ( description, sort_order, recipe:recipes ( ${RECIPE_SELECT} ) ), ` +
   'model_hobby_items ( section, sort_order, hobby_item:hobby_items ( id, name, brand, type, swatch, owner ) )';
@@ -712,10 +712,10 @@ interface BoxDetailRow {
 }
 
 const BOX_DETAIL_SELECT =
-  'id, name, type, game_id, purchase_date, includes_string, image_path, is_favourite, game:games ( name, slug ), ' +
+  'id, name, type, game_id, purchase_date, includes_string, image_path, is_favourite, game:game_catalogue ( name, slug ), ' +
   'box_images ( image_path, image_url, is_primary, display_order ), ' +
   'model_boxes ( model:models ( id, name, status, count, image_path, on_desk, started_painting_date, ' +
-    'game:games ( name, slug ), model_images ( image_path, is_primary, display_order, is_progress, created_at ) ) )';
+    'game:game_catalogue ( name, slug ), model_images ( image_path, is_primary, display_order, is_progress, created_at ) ) )';
 
 /** A collection member, mapped for a ModelItem row. `boxName` is dropped (null)
  *  — it's redundant inside the collection it belongs to, so the row's subtitle
@@ -809,17 +809,46 @@ export function updateModel(modelId: string, patch: ModelPatch) {
 
 export interface GameOption { id: string; name: string; slug: string }
 
-/** All games (for the Game picker). Only fetched when `enabled`. */
-export function useAllGames(enabled: boolean): GameOption[] {
-  const [games, setGames] = useState<GameOption[]>([]);
+/**
+ * Games for the Game picker: every supported one, any this user added, and the
+ * one already chosen (`keep`), whoever added it. Only fetched when `enabled`.
+ *
+ * Always `game_catalogue`, here and in every join, never `games`: that table
+ * hides any game BattleCards has no cards for from everyone but admins.
+ */
+export function useAllGames(enabled: boolean, keep: string | null = null): { games: GameOption[]; reload: () => Promise<GameOption[]> } {
+  const [all, setAll] = useState<(GameOption & { offered: boolean })[]>([]);
+  const reload = useCallback(async () => {
+    const [{ data }, { data: { session } }] = await Promise.all([
+      supabase.from('game_catalogue').select('id, name, slug, supported, created_by').order('name'),
+      supabase.auth.getSession(),
+    ]);
+    const me = session?.user.id;
+    const rows = ((data as (GameOption & { supported: boolean; created_by: string | null })[] | null) ?? [])
+      .map(({ supported, created_by, ...g }) => ({ ...g, offered: supported || (!!me && created_by === me) }));
+    setAll(rows);
+    return rows;
+  }, []);
+  useEffect(() => { if (enabled) void reload(); }, [enabled, reload]);
+  // One just added from the picker, which keeps its own copy of the list.
+  const looked = useRef<string | null>(null);
   useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    supabase.from('games').select('id, name, slug').order('name')
-      .then(({ data }) => { if (!cancelled) setGames((data as GameOption[]) ?? []); });
-    return () => { cancelled = true; };
-  }, [enabled]);
-  return games;
+    if (!enabled || !keep || !all.length || looked.current === keep || all.some(g => g.id === keep)) return;
+    looked.current = keep;
+    void reload();
+  }, [enabled, keep, all, reload]);
+  const games = useMemo(() => all.filter(g => g.offered || g.id === keep), [all, keep]);
+  return { games, reload };
+}
+
+/**
+ * Add a game we don't have and return its id. One that's already here under
+ * the same name comes back instead of a second copy. It's only offered to this
+ * user until an admin approves it in Review Games.
+ */
+export async function addGame(name: string): Promise<{ id: string | null; error: string | null }> {
+  const { data, error } = await supabase.rpc('battlepack_add_game', { game_name: name });
+  return { id: (data as string | null) ?? null, error: error ? friendlyError(error, 'Couldn’t add that game. Please try again.') : null };
 }
 
 /** How much recent history (per table) to scan to find `limit` distinct games. */
@@ -873,9 +902,10 @@ export async function fetchModelEdit(modelId: string): Promise<ModelEditFields |
   const { data } = await supabase.from('models').select('name, game_id, count, purchase_date, painted_date, started_painting_date').eq('id', modelId).single();
   return (data as ModelEditFields) ?? null;
 }
-export async function fetchBoxEdit(boxId: string): Promise<BoxEditFields | null> {
-  const { data } = await supabase.from('boxes').select('name, type, game_id, purchase_date, includes_string').eq('id', boxId).single();
-  return (data as BoxEditFields) ?? null;
+/** `import_id` is the import that made it, if one did: read, never edited. */
+export async function fetchBoxEdit(boxId: string): Promise<(BoxEditFields & { import_id: string | null }) | null> {
+  const { data } = await supabase.from('boxes').select('name, type, game_id, purchase_date, includes_string, import_id').eq('id', boxId).single();
+  return (data as BoxEditFields & { import_id: string | null }) ?? null;
 }
 
 export function updateModelInfo(modelId: string, fields: ModelEditFields) {
@@ -909,6 +939,8 @@ export interface NewModelFields {
   /** Who painted it — omitted means painted by me. */
   painted_by_me?: boolean;
   painter_id?: string | null;
+  /** The import that made it, so undoing that removes it. */
+  import_id?: string;
   painted_for_id?: string | null;
 }
 
@@ -1503,7 +1535,7 @@ export async function markDeskModelPainted(
 export interface DeskModelOption { id: string; name: string; status: ModelStatus; gameName: string | null }
 
 export async function fetchDeskModelOptions(userId: string, search: string): Promise<DeskModelOption[]> {
-  let q = supabase.from('models').select('id, name, status, game:games ( name )')
+  let q = supabase.from('models').select('id, name, status, game:game_catalogue ( name )')
     .eq('user_id', userId).eq('on_desk', false).neq('status', 'Painted');
   if (search.trim()) q = q.ilike('name', `%${search.trim()}%`);
   const { data } = await q.order('name').limit(50);
@@ -1516,7 +1548,7 @@ export interface DeskCollectionOption { id: string; name: string; gameName: stri
 
 export async function fetchDeskCollectionOptions(userId: string, search: string): Promise<DeskCollectionOption[]> {
   let q = supabase.from('boxes')
-    .select('id, name, game:games ( name ), model_boxes ( model:models ( id, status, on_desk ) )')
+    .select('id, name, game:game_catalogue ( name ), model_boxes ( model:models ( id, status, on_desk ) )')
     .eq('user_id', userId);
   if (search.trim()) q = q.ilike('name', `%${search.trim()}%`);
   const { data } = await q.order('name').limit(50);

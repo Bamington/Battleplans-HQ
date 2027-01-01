@@ -117,7 +117,8 @@ only to whoever added it (`created_by`), in their own things. BattleCards'
 readiness for card building — and say nothing about whether a game is real.
 
 - **Only one client path inserts a game**: `battlepack_add_game`, from
-  BattlePack's create flow when a search matches nothing. `games` has no
+  BattlePack's create flow and BattleBench's GamePicker when a search matches
+  nothing. Event creators and anyone who can open BattleBench may call it. `games` has no
   INSERT policy for anyone, including admins. New games land unsupported.
 - **A game becomes supported through Review Games** (`ReviewGamesPage` in
   `packages/ui`, at `/app/admin/review-games` in every app) and nowhere
@@ -142,6 +143,9 @@ readiness for card building — and say nothing about whether a game is real.
   content (cards, decks, rules…) names it — that is authored against a game
   and cannot be re-pointed by fiat. Only an unsupported game can be merged
   away, and only into a supported one.
+- **Read `game_catalogue`, not `games`, outside BattleCards.** `games` shows a
+  non-admin only what BattleCards has published, so it looks right to an admin
+  and is nearly empty for everyone else.
 - **The slug never changes.** It keys the bundled art and the add-game
   de-duplication; a corrected name keeps the slug it arrived with, exactly as
   `ryg` is "Repent Ye Foolish Gods".
@@ -170,6 +174,12 @@ what the grant table says. Set it from **Manage Users** (the Testing
 multi-select in Edit User, `admin_set_user_test_apps`); `admin_list_users`
 returns it as `test_apps`. Admin "view as" does not touch it, like the venue
 branches: it is about who you are, not what you are acting as.
+
+**Use Test Account** (the user menu, admins only) is not "view as": it signs the
+admin in to a dummy account with its own data, one per admin, made on first use.
+The `test-account` Edge Function can only open an account it created itself and
+recorded in `test_accounts`; **never add a way to name another account to it**.
+Opening real people's accounts is a separate decision nobody has made.
 
 ## Admin Tools
 

@@ -106,7 +106,7 @@ export function ImageEditor({ kind, id, onChanged, searchQuery, max, progress = 
     if (failed.length) {
       // Un-pick it, so it can be tried again or another chosen.
       setWebPicked(prev => prev.filter(p => !failed.includes(p.id)));
-      setError('Couldn’t save that photo — some sites block downloads. Try another one.');
+      setError('Couldn’t save that photo. Try another one.');
     }
     bubble();
   };
