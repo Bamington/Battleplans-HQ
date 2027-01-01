@@ -35,7 +35,7 @@ function wording(q: ImportQuestion): { title: string; help: string } {
     };
     case 'game': return q.written ? {
       title: `Which game is “${q.written}”?`,
-      help: `We don’t have a game by that name. Pick the closest match for ${these}, or skip it.`,
+      help: `We don’t have a game by that name. Pick the right one, or add it as a new game, for ${these}.`,
     } : {
       title: n === 1 ? 'Which game is this for?' : `Which game are these ${n} for?`,
       help: n === 1 ? 'We couldn’t tell from your list.'
@@ -52,17 +52,16 @@ function wording(q: ImportQuestion): { title: string; help: string } {
   }
 }
 
-export function ImportQuestionCard({ question: q, lines, recentGameIds = [], games, onAnswer }: {
+export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onAnswer }: {
   question: ImportQuestion;
   /** The list as it was given, to show what each item came from. */
   lines: string[];
-  games: { id: string; name: string }[];
   recentGameIds?: string[];
   onAnswer: (answer: ImportAnswer) => void;
 }) {
   const [ticked, setTicked] = useState<Set<string>>(() => new Set(q.items.map(i => i.id)));
   const [showAll, setShowAll] = useState(false);
-  const [gameId, setGameId] = useState<string | null>(null);
+  const [game, setGame] = useState<{ id: string; name: string } | null>(null);
   /** Saying no to a guess swaps the yes/no for a way to put it right. */
   const [changing, setChanging] = useState(false);
   const [text, setText] = useState(q.guess ?? '');
@@ -80,7 +79,6 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], gam
     return next;
   });
   const saveGame = () => {
-    const game = games.find(g => g.id === gameId);
     if (game) onAnswer({ kind: 'game', gameId: game.id, gameName: game.name, ids });
   };
 
@@ -163,8 +161,9 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], gam
         )}
         {(q.kind === 'game' || (q.kind === 'game-guess' && changing)) && (
           <>
-            <GamePicker value={gameId} onChange={setGameId} recentIds={recentGameIds} />
-            <Button color="primary" className={wide} disabled={!gameId || !ids.length} onClick={saveGame}>Save{count && ` for${count}`}</Button>
+            <GamePicker value={game?.id ?? null} onChange={(_id, g) => setGame(g ?? null)} recentIds={recentGameIds}
+              suggestion={q.kind === 'game' ? q.written : undefined} />
+            <Button color="primary" className={wide} disabled={!game || !ids.length} onClick={saveGame}>Save{count && ` for${count}`}</Button>
             {skip()}
           </>
         )}

@@ -92,12 +92,20 @@ interface ReadItem {
 
 interface ReadPart { items: ReadItem[]; shorthand: Shorthand[] }
 
-async function readPart(lines: string[], from: number, to: number): Promise<ReadPart> {
+/** Lines we add to say which file or sheet the next ones came from. */
+const isOurs = (line: string) => /^(File|Sheet): /.test(line);
+/** How many of the user's own lines are in lines from..to (1-based). */
+export const countLines = (lines: string[], from = 1, to = lines.length) => lines.slice(from - 1, to).filter(l => !isOurs(l)).length;
+
+/** Read lines from..to. The function streams a JSON object per line: where
+ *  it's up to, `{line}`, as it goes, then the items or an error. */
+async function readPart(lines: string[], from: number, to: number, signal: AbortSignal, onLine: (line: number) => void): Promise<ReadPart> {
   const url = import.meta.env.VITE_SUPABASE_URL as string;
   const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
   const { data: { session } } = await supabase.auth.getSession();
   const res = await fetch(`${url}/functions/v1/collection-import`, {
     method: 'POST',
+    signal,
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${session?.access_token ?? anon}`,
@@ -105,13 +113,30 @@ async function readPart(lines: string[], from: number, to: number): Promise<Read
     },
     body: JSON.stringify({ action: 'read', lines, from, to }),
   });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(body.error ?? 'We couldn’t read that list. Please try again.') as Error & { retry?: boolean };
-    err.retry = res.status >= 500 && res.status !== 503;
-    throw err;
+  const fail = (message: string | undefined, retry: boolean) =>
+    Object.assign(new Error(message ?? 'We couldn’t read that list. Please try again.'), { retry });
+  if (!res.ok || !res.body) {
+    const body = await res.json().catch(() => ({}));
+    throw fail(body.error, res.status >= 500 && res.status !== 503);
   }
-  return body as ReadPart;
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    text += decoder.decode(value, { stream: !done });
+    const rows = text.split('\n');
+    text = rows.pop()!;
+    for (const row of rows.filter(Boolean)) {
+      const said = JSON.parse(row) as { line?: number; error?: string } & Partial<ReadPart>;
+      if (said.error) throw fail(said.error, true);
+      if (said.items) return said as ReadPart;
+      if (said.line) onLine(said.line);
+    }
+    // Cut off before the items arrived.
+    if (done) throw fail(undefined, true);
+  }
 }
 
 /** The parts already read, so "Try again" picks up where it stopped. */
@@ -121,20 +146,33 @@ export type ReadProgress = Map<number, ReadPart>;
  * Read a whole list. Throws a sentence fit to show the user; whatever was read
  * before that is kept in `done`.
  */
-export async function readList(lines: string[], done: ReadProgress, onProgress: (linesRead: number) => void): Promise<ImportDraft> {
+export async function readList(lines: string[], done: ReadProgress, onProgress: (linesRead: number) => void, signal: AbortSignal): Promise<ImportDraft> {
   const starts: number[] = [];
   for (let from = 1; from <= lines.length; from += MAX_PART) starts.push(from);
   const waiting = starts.filter(from => !done.has(from));
 
+  const end = (from: number) => Math.min(from + MAX_PART - 1, lines.length);
+  /** The last line reached in each part. */
+  const reached = new Map([...done.keys()].map(from => [from, end(from)]));
+  let most = 0;
+  const reach = (from: number, line: number) => {
+    reached.set(from, Math.max(line, reached.get(from) ?? 0));
+    // Never backwards, even when a part has to be read again.
+    most = Math.max(most, [...reached].reduce((n, [f, l]) => n + countLines(lines, f, l), 0));
+    onProgress(most);
+  };
+  for (const from of done.keys()) reach(from, end(from));
+
   const readOne = async (from: number) => {
-    const to = Math.min(from + MAX_PART - 1, lines.length);
+    const to = end(from);
+    const read = () => readPart(lines, from, to, signal, line => reach(from, Math.min(line, to)));
     try {
-      done.set(from, await readPart(lines, from, to));
+      done.set(from, await read());
     } catch (e) {
       if (!(e as { retry?: boolean }).retry) throw e;
-      done.set(from, await readPart(lines, from, to));
+      done.set(from, await read());
     }
-    onProgress(Math.min(done.size * MAX_PART, lines.length));
+    reach(from, to);
   };
 
   // The first goes alone: it caches the list for the rest.
@@ -334,7 +372,7 @@ export const isGuess = (i: ImportItem) => i.gameBasis === 'guessed' || i.collect
 /** Lines no item came from — headings, mostly, and anything we missed. */
 export function unusedLines(draft: ImportDraft): { line: number; text: string }[] {
   const used = new Set(draft.items.map(i => i.line));
-  return draft.lines.map((text, i) => ({ line: i + 1, text })).filter(l => !used.has(l.line));
+  return draft.lines.map((text, i) => ({ line: i + 1, text })).filter(l => !used.has(l.line) && !isOurs(l.text));
 }
 
 // ── Adding ────────────────────────────────────────────────────────────────────

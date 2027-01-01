@@ -55,6 +55,7 @@ import { CollectionPicker } from '../components/CollectionPicker';
 import { AddCollectionModal } from '../components/AddCollectionModal';
 import { ImportQuestionCard } from '../components/ImportQuestionCard';
 import { ImportRow } from '../components/ImportRow';
+import { ProgressBar } from '../components/ProgressBar';
 import type { ImportItem, ImportQuestion } from '../lib/collectionImport';
 import { SuggestionRow, SuggestContentsModal } from '../components/SuggestContentsModal';
 import type { Suggestion } from '../components/SuggestContentsModal';
@@ -354,7 +355,7 @@ const LOCAL_PAGES: GalleryPage[] = [
       { href: '#nav-kebab-menu',          label: 'Kebab Menu',            icon: <MenuDots className="w-5 h-5" /> },
       { href: '#nav-filter-controls',     label: 'Filter Controls',       icon: <Filter className="w-5 h-5" /> },
       { href: '#nav-paint-picker-bits',   label: 'Paint Picker Bits',     icon: <Clipboard className="w-5 h-5" /> },
-      { href: '#nav-import',              label: 'Import Question & Row', icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-import',              label: 'Import Question, Row & Progress', icon: <ListCheck className="w-5 h-5" /> },
       { href: '#nav-pickers',             label: 'Game & Collection Pickers', icon: <Clipboard className="w-5 h-5" /> },
     ],
   },
@@ -1043,7 +1044,9 @@ const ComponentGallery = () => {
             chosen. GamePicker also takes <code>recentIds</code> (from{' '}
             <code>useRecentGameIds</code>): those games list first, above a
             divider, then the rest A–Z — the Add Model / Add Collection forms
-            pass the user's recently used games.
+            pass the user's recently used games. Searching for a name that isn't
+            listed offers to add it as a new game, and <code>suggestion</code>{' '}
+            offers one before anything is typed.
           </GalleryNote>
         </div>
       </GallerySection>
@@ -1107,23 +1110,29 @@ const ComponentGallery = () => {
       {/* ════════════════════════════════════════════════════════════════
           IMPORT — the two pieces of /app/import. Both are presentational.
       ════════════════════════════════════════════════════════════════ */}
-      <GallerySection id="nav-import" title="Import Question & Row">
+      <GallerySection id="nav-import" title="Import Question, Row & Progress">
         <div className="grid gap-4 md:grid-cols-2 items-start">
           {DEMO_IMPORT_QUESTIONS.map(q => (
-            <ImportQuestionCard key={q.key} question={q} lines={IMPORT_LINES} games={[]} onAnswer={() => {}} />
+            <ImportQuestionCard key={q.key} question={q} lines={IMPORT_LINES} onAnswer={() => {}} />
           ))}
         </div>
         <ul className="flex flex-col gap-2 max-w-xl mt-4">
           {importItems.map(i => (
-            <ImportRow key={i.id} item={i} source={IMPORT_LINES[i.line - 1]} games={[]}
+            <ImportRow key={i.id} item={i} source={IMPORT_LINES[i.line - 1]}
               onChange={next => setImportItems(prev => prev.map(p => (p.id === next.id ? next : p)))} />
           ))}
         </ul>
+        <div className="flex flex-col gap-4 max-w-xl mt-4">
+          <ProgressBar value={0} total={54} label="Items Scanned" />
+          <ProgressBar value={12} total={54} label="Items Scanned" />
+          <ProgressBar value={54} total={54} label="Items Scanned" />
+        </div>
         <GalleryNote>
           One card per kind of question: shorthand, already owned, a guessed game,
           no game, a game we don’t have, a guessed collection, and status. Rows:
           a guessed game; a guessed game and collection; everything stated; and a
-          box that’s been left out. Tap a row to edit it.
+          box that’s been left out. Tap a row to edit it. ProgressBar
+          counts a job as it runs; StepProgress is for a flow’s numbered steps.
         </GalleryNote>
       </GallerySection>
 

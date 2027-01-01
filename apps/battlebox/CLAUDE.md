@@ -32,4 +32,6 @@ The build date and version shown in the app are injected automatically at build 
 - **Questions are derived, never stored** (`buildQuestions`). Anything that changes the draft changes what's left to ask. What's stored is `settled`: what was skipped or already answered.
 - **Ask about groups, not items.** Unticking some splits the group. A new question kind needs its wording in `ImportQuestionCard` and a demo in the gallery.
 - **Nothing is added until Check is confirmed**, then all at once by `add_collection_import`. `import_id` on `models` and `boxes` is what `undo_collection_import` deletes by.
+- **The function streams** a JSON object per line: `{line}` as Claude reaches each one, which drives the progress bar, then the items or `{error}`.
+- **Every step can be cancelled** from the page's heading. A new step registers how with `setCancel`.
 - **The limits live in two places**: `MAX_LINES`, `MAX_CHARS` and `MAX_PART` in the function and in `lib/collectionImport.ts`.

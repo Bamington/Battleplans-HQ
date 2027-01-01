@@ -248,15 +248,18 @@ serve(async (req: Request) => {
   if (!allowed) return json(429, { error: `You’ve reached today’s limit of ${DAILY_LINES.toLocaleString('en')} imported lines. Try again tomorrow.` });
 
   const [{ data: gameRows, error: gamesErr }, { data: boxRows }] = await Promise.all([
-    caller.from('games').select('id, name').order('name'),
+    // Not `games`, which hides most of them from everyone but admins.
+    caller.from('game_catalogue').select('id, name, supported, created_by').order('name'),
     caller.from('boxes').select('name, game_id').eq('user_id', user.id).order('created_at', { ascending: false }).limit(200),
   ]);
   if (gamesErr) {
     console.error('[collection-import] games', gamesErr);
     return json(500, { error: 'Importing is unavailable right now. Please try again later.' });
   }
-  const games = (gameRows ?? []) as Game[];
   const boxes = (boxRows ?? []) as { name: string; game_id: string | null }[];
+  // What the app's own picker offers, and anything they already collect.
+  const games = ((gameRows ?? []) as (Game & { supported: boolean; created_by: string | null })[])
+    .filter(g => g.supported || g.created_by === user.id || boxes.some(b => b.game_id === g.id));
   const collects = games.filter(g => boxes.some(b => b.game_id === g.id));
 
   // Everything up to the last line is the same for every part of one list, so
@@ -269,8 +272,10 @@ serve(async (req: Request) => {
 
 <list>\n${lines.map((l, i) => `${i + 1}: ${l}`).join('\n')}\n</list>`;
 
-  try {
-    const response = await new Anthropic({ apiKey: anthropicKey }).messages.create({
+  // A JSON object per line: {line} each time Claude reaches a new one, so the
+  // app can show progress, then the items, or an error.
+  const read = async (say: (o: unknown) => void) => {
+    const stream = new Anthropic({ apiKey: anthropicKey }).messages.stream({
       model: MODEL,
       max_tokens: 16000,
       system: SYSTEM,
@@ -285,20 +290,44 @@ serve(async (req: Request) => {
     // deno-lint-ignore no-explicit-any
     } as any);
 
+    let tail = '', reached = 0;
+    stream.on('text', (delta: string) => {
+      tail += delta;
+      // The comma means the number has arrived whole.
+      for (const m of tail.matchAll(/"line"\s*:\s*(\d+)\s*,/g)) {
+        const line = Number(m[1]);
+        if (line > reached && line <= to) say({ line: reached = line });
+      }
+      tail = tail.slice(-40);
+    });
+
+    const response = await stream.finalMessage();
     if (response.stop_reason !== 'end_turn') {
       console.error('[collection-import] model stopped:', response.stop_reason);
-      return json(502, { error: 'We couldn’t read part of that list. Please try again.' });
+      return { error: 'We couldn’t read part of that list. Please try again.' };
     }
     const text = response.content.find((b: { type: string }) => b.type === 'text') as { text: string } | undefined;
     const parsed = JSON.parse(text?.text ?? '') as { items: RawItem[]; shorthand: { short: string; meaning: string }[] };
-    return json(200, {
+    return {
       items: cleanItems(parsed.items, from, to, games),
       shorthand: parsed.shorthand
         .map(s => ({ short: tidy(s.short, 40), meaning: tidy(s.meaning, 120) }))
         .filter(s => s.short && s.meaning && s.short.toLowerCase() !== s.meaning.toLowerCase()),
-    });
-  } catch (e) {
-    console.error('[collection-import] read', e instanceof Error ? e.message : e);
-    return json(502, { error: 'We couldn’t read that list right now. Please try again.' });
-  }
+    };
+  };
+
+  const encoder = new TextEncoder();
+  return new Response(new ReadableStream({
+    async start(out) {
+      // Fails once they've cancelled, and then there's nobody to tell.
+      const say = (o: unknown) => { try { out.enqueue(encoder.encode(`${JSON.stringify(o)}\n`)); } catch { /* gone */ } };
+      try {
+        say(await read(say));
+      } catch (e) {
+        console.error('[collection-import] read', e instanceof Error ? e.message : e);
+        say({ error: 'We couldn’t read that list right now. Please try again.' });
+      }
+      try { out.close(); } catch { /* gone */ }
+    },
+  }), { headers: { ...cors, 'Content-Type': 'application/x-ndjson' } });
 });

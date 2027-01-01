@@ -117,7 +117,8 @@ only to whoever added it (`created_by`), in their own things. BattleCards'
 readiness for card building — and say nothing about whether a game is real.
 
 - **Only one client path inserts a game**: `battlepack_add_game`, from
-  BattlePack's create flow when a search matches nothing. `games` has no
+  BattlePack's create flow and BattleBench's GamePicker when a search matches
+  nothing. Event creators and anyone who can open BattleBench may call it. `games` has no
   INSERT policy for anyone, including admins. New games land unsupported.
 - **A game becomes supported through Review Games** (`ReviewGamesPage` in
   `packages/ui`, at `/app/admin/review-games` in every app) and nowhere
@@ -142,6 +143,9 @@ readiness for card building — and say nothing about whether a game is real.
   content (cards, decks, rules…) names it — that is authored against a game
   and cannot be re-pointed by fiat. Only an unsupported game can be merged
   away, and only into a supported one.
+- **Read `game_catalogue`, not `games`, outside BattleCards.** `games` shows a
+  non-admin only what BattleCards has published, so it looks right to an admin
+  and is nearly empty for everyone else.
 - **The slug never changes.** It keys the bundled art and the add-game
   de-duplication; a corrected name keeps the slug it arrived with, exactly as
   `ryg` is "Repent Ye Foolish Gods".

@@ -62,7 +62,7 @@ export function AddModelModal({
   const [error, setError] = useState<string | null>(null);
   /** Set when the model saved but some photos didn't — the form stays up to say so. */
   const [savedId, setSavedId] = useState<string | null>(null);
-  const games = useAllGames(open);
+  const { games } = useAllGames(open, gameId);
   const recentGameIds = useRecentGameIds(userId, open);
   const gameName = games.find(g => g.id === gameId)?.name ?? '';
 

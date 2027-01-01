@@ -336,18 +336,13 @@ function ModelsColumn({ userId, isDesktop, modelId, onOpenModel, onCloseModel, o
         ? <ModelGridItem model={m} onClick={() => open(m)} />
         : <ModelItem     model={m} onClick={() => open(m)} />)}
       footer={
-        <div className="flex flex-col gap-2 w-full shrink-0">
-          <Button color="primary" leftIcon={<AddCircle className="w-4 h-4" />} className="w-full justify-center" onClick={() => setAddOpen(true)}>
+        <div className="flex gap-2 w-full shrink-0">
+          <Button color="primary" leftIcon={<AddCircle className="w-4 h-4" />} className="flex-1 justify-center" onClick={() => setAddOpen(true)}>
             Add Model
           </Button>
-          <div className="flex gap-2">
-            <Button variant="outline" color="primary" className="flex-1 justify-center" onClick={() => navigate('/app/import')}>
-              Import a List
-            </Button>
-            <Button variant="outline" color="primary" leftIcon={<ChartIcon />} className="flex-1 justify-center" onClick={() => navigate('/app/stats')}>
-              Stats
-            </Button>
-          </div>
+          <Button variant="outline" color="primary" leftIcon={<ChartIcon />} className="flex-1 justify-center" onClick={() => navigate('/app/stats')}>
+            Stats
+          </Button>
         </div>
       }
     />
@@ -383,6 +378,7 @@ function CollectionsColumn({ userId, isDesktop, boxId, onOpenBox, onCloseBox, on
   tick: number;
   onChanged: () => void;
 }) {
+  const navigate = useNavigate();
   const [view,    setView]    = useState<View>('list');
   const [filters, setFilters] = useLocalStorageState<CollectionFilters>('battlebench:collections-filters', EMPTY_COLLECTION_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -426,7 +422,14 @@ function CollectionsColumn({ userId, isDesktop, boxId, onOpenBox, onCloseBox, on
       renderItem={b => (gallery
         ? <BoxGridItem box={b} onClick={() => onOpenBox(b.id)} />
         : <BoxItem     box={b} onClick={() => onOpenBox(b.id)} />)}
-      footer={<AddButton label="Add Collection" onClick={() => setAddOpen(true)} />}
+      footer={
+        <div className="flex flex-col gap-2 w-full shrink-0">
+          <AddButton label="Add Collection" onClick={() => setAddOpen(true)} />
+          <Button variant="outline" color="primary" className="w-full justify-center" onClick={() => navigate('/app/import')}>
+            Bulk Import
+          </Button>
+        </div>
+      }
     />
     <AddCollectionModal
       open={addOpen}

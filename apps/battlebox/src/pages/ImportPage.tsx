@@ -8,7 +8,8 @@
  *
  * Once read, the import is saved as it goes (collection_imports) and lives at
  * /app/import/<id>, so a big one can be finished later. An added import can be
- * undone from the first step.
+ * undone from the first step. Cancel, in the page's heading, throws the whole
+ * thing away from any step.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,11 +18,12 @@ import { AppFooter, Button, Callout, StepProgress, friendlyError } from '@battle
 import AppNavbar from '../components/AppNavbar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ImportQuestionCard } from '../components/ImportQuestionCard';
+import { ProgressBar } from '../components/ProgressBar';
 import { ImportRow } from '../components/ImportRow';
 import { SuggestContentsModal } from '../components/SuggestContentsModal';
-import { useAllGames, useRecentGameIds, useUserId } from '../hooks/useCollection';
+import { useRecentGameIds, useUserId } from '../hooks/useCollection';
 import {
-  MAX_CHARS, MAX_LINES, addImport, answerQuestion, buildQuestions, buildRows, createDraft, deleteDraft, fetchDraft,
+  MAX_CHARS, MAX_LINES, addImport, answerQuestion, buildQuestions, buildRows, countLines, createDraft, deleteDraft, fetchDraft,
   fetchImports, fetchOwned, isGuess, readList, saveDraft, undoImport, unusedLines,
   type ImportDraft, type ImportItem, type ImportQuestion, type ImportResult, type ImportSummary, type Owned, type ReadProgress,
 } from '../lib/collectionImport';
@@ -37,6 +39,15 @@ const ROWS = 100;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
+/** How the step on screen is cancelled. Steps register theirs with the page. */
+interface Cancel {
+  /** There's something to lose, so ask first. */
+  ask: boolean;
+  /** Throw it all away; resolves with a message if that failed. */
+  discard: () => Promise<string | null>;
+}
+type SetCancel = (cancel: Cancel | null) => void;
+
 const Spinner = ({ children }: { children: React.ReactNode }) => (
   <div role="status" className="py-10 flex flex-col items-center gap-3 text-center">
     <span aria-hidden="true" className="w-7 h-7 rounded-full border-2 border-neutral-700 border-t-primary-400 animate-spin" />
@@ -48,7 +59,7 @@ const Spinner = ({ children }: { children: React.ReactNode }) => (
 
 interface PickedFile { name: string; lines: string[] }
 
-function ListStep({ onRead }: { onRead: (id: string, draft: ImportDraft) => void }) {
+function ListStep({ onRead, setCancel }: { onRead: (id: string, draft: ImportDraft) => void; setCancel: SetCancel }) {
   const navigate = useNavigate();
   const fileInput = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
@@ -59,6 +70,8 @@ function ListStep({ onRead }: { onRead: (id: string, draft: ImportDraft) => void
   const [read, setRead] = useState<number | null>(null);
   /** What's been read of which list, so trying again doesn't start over. */
   const progress = useRef<{ list: string; done: ReadProgress }>({ list: '', done: new Map() });
+
+  const abort = useRef<AbortController | null>(null);
 
   const [imports, setImports] = useState<ImportSummary[]>([]);
   const [confirm, setConfirm] = useState<ImportSummary | null>(null);
@@ -76,6 +89,11 @@ function ListStep({ onRead }: { onRead: (id: string, draft: ImportDraft) => void
     // A file's name can be the only mention of the game ("Orks.csv").
     return parts.flatMap(p => (p.name === 'Pasted list' && parts.length === 1 ? p.lines : [`File: ${p.name}`, ...p.lines]));
   }, [text, files]);
+  const dirty = lines.length > 0;
+  useEffect(() => {
+    setCancel({ ask: dirty, discard: async () => { abort.current?.abort(); return null; } });
+    return () => setCancel(null);
+  }, [dirty, setCancel]);
   const tooLong = lines.length > MAX_LINES || lines.reduce((n, l) => n + l.length, 0) > MAX_CHARS;
 
   const addFiles = async (picked: File[]) => {
@@ -96,13 +114,17 @@ function ListStep({ onRead }: { onRead: (id: string, draft: ImportDraft) => void
     const list = lines.join('\n');
     if (progress.current.list !== list) progress.current = { list, done: new Map() };
     setRead(0);
+    const { signal } = (abort.current = new AbortController());
     try {
-      const draft = await readList(lines, progress.current.done, setRead);
+      const draft = await readList(lines, progress.current.done, setRead, signal);
       if (!draft.items.length) { setError('We couldn’t find any models or boxes in that list. Check it’s the right one and try again.'); return; }
       const { id, error: err } = await createDraft(files[0]?.name ?? lines[0], draft);
+      // Cancelled while that was being saved.
+      if (signal.aborted) { if (id) await deleteDraft(id); return; }
       if (!id) { setError(err); return; }
       onRead(id, draft);
     } catch (e) {
+      if (signal.aborted) return;
       setError(friendlyError(e, 'We couldn’t read that list. Check your connection and try again.'));
     } finally {
       setRead(null);
@@ -120,10 +142,10 @@ function ListStep({ onRead }: { onRead: (id: string, draft: ImportDraft) => void
 
   if (read !== null) {
     return (
-      <Spinner>
-        <p>Reading your list…</p>
-        <p className="text-neutral-500 text-xs mt-1">{read.toLocaleString()} of {plural(lines.length, 'line')}. Keep this page open.</p>
-      </Spinner>
+      <div className="py-10 flex flex-col gap-3">
+        <ProgressBar value={read} total={countLines(lines)} label="Items Scanned" />
+        <p className="font-body text-xs text-neutral-500 text-center">Keep this page open.</p>
+      </div>
     );
   }
 
@@ -206,10 +228,9 @@ function ListStep({ onRead }: { onRead: (id: string, draft: ImportDraft) => void
 
 // ── Step 3: check ─────────────────────────────────────────────────────────────
 
-function CheckStep({ draft, owned, games, recentGameIds, questionsLeft, adding, error, onChange, onBack, onAdd }: {
+function CheckStep({ draft, owned, recentGameIds, questionsLeft, adding, error, onChange, onBack, onAdd }: {
   draft: ImportDraft;
   owned: Owned[];
-  games: { id: string; name: string }[];
   recentGameIds: string[];
   questionsLeft: number;
   adding: boolean;
@@ -243,7 +264,7 @@ function CheckStep({ draft, owned, games, recentGameIds, questionsLeft, adding, 
       <ul className="flex flex-col gap-2">
         {order.slice(0, limit).map(id => {
           const item = byId.get(id)!;
-          return <ImportRow key={id} item={item} source={draft.lines[item.line - 1] ?? ''} games={games} recentGameIds={recentGameIds} onChange={onChange} />;
+          return <ImportRow key={id} item={item} source={draft.lines[item.line - 1] ?? ''} recentGameIds={recentGameIds} onChange={onChange} />;
         })}
       </ul>
       {order.length > limit && (
@@ -324,7 +345,7 @@ function DoneStep({ result, userId, onAnother }: { result: ImportResult; userId:
 
 // ── An open import: questions, check, done ────────────────────────────────────
 
-function OpenImport({ id, initial, userId }: { id: string; initial: ImportDraft | null; userId: string | null }) {
+function OpenImport({ id, initial, userId, setCancel }: { id: string; initial: ImportDraft | null; userId: string | null; setCancel: SetCancel }) {
   const navigate = useNavigate();
   const [draft, setDraft] = useState<ImportDraft | null>(initial);
   const [owned, setOwned] = useState<Owned[] | null>(null);
@@ -333,7 +354,6 @@ function OpenImport({ id, initial, userId }: { id: string; initial: ImportDraft 
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
-  const games = useAllGames(true);
   const recentGameIds = useRecentGameIds(userId, true);
 
   useEffect(() => {
@@ -366,6 +386,21 @@ function OpenImport({ id, initial, userId }: { id: string; initial: ImportDraft 
   }, [draft, flush]);
   useEffect(() => () => { void flush(); }, [flush]);
 
+  // Not once it's being added: from then on it's an undo.
+  const cancellable = !!draft && !adding && !result && !loadError;
+  useEffect(() => {
+    if (!cancellable) return;
+    setCancel({
+      ask: true,
+      discard: async () => {
+        const { error: err } = await deleteDraft(id);
+        if (!err) unsaved.current = null;
+        return err;
+      },
+    });
+    return () => setCancel(null);
+  }, [cancellable, id, setCancel]);
+
   const change = (fn: (d: ImportDraft) => ImportDraft) => setDraft(d => {
     const next = fn(d!);
     unsaved.current = next;
@@ -388,7 +423,7 @@ function OpenImport({ id, initial, userId }: { id: string; initial: ImportDraft 
     return (
       <div className="flex flex-col gap-4">
         <Callout flavour="bad">{loadError}</Callout>
-        <Button color="primary" className="w-full justify-center" onClick={() => navigate('/app/import')}>Import a List</Button>
+        <Button color="primary" className="w-full justify-center" onClick={() => navigate('/app/import')}>Start a New Import</Button>
       </div>
     );
   }
@@ -405,7 +440,7 @@ function OpenImport({ id, initial, userId }: { id: string; initial: ImportDraft 
           <button type="button" onClick={() => setChecking(true)} className="shrink-0 font-body text-sm text-primary-500 hover:text-primary-400">Skip to the end</button>
         </div>
         {error && <p role="alert" className="font-body text-sm text-red-400">{error}</p>}
-        <ImportQuestionCard key={question.key} question={question} lines={draft.lines} games={games} recentGameIds={recentGameIds}
+        <ImportQuestionCard key={question.key} question={question} lines={draft.lines} recentGameIds={recentGameIds}
           onAnswer={a => change(d => answerQuestion(d, question, a))} />
       </div>
     );
@@ -414,7 +449,7 @@ function OpenImport({ id, initial, userId }: { id: string; initial: ImportDraft 
     <div className="flex flex-col gap-5">
       <StepProgress step={3} total={3} label="Check" />
       <CheckStep
-        draft={draft} owned={owned} games={games} recentGameIds={recentGameIds}
+        draft={draft} owned={owned} recentGameIds={recentGameIds}
         questionsLeft={questions.length} adding={adding} error={error}
         onChange={next => change(d => ({ ...d, items: d.items.map(i => (i.id === next.id ? next : i)) }))}
         onBack={() => setChecking(false)}
@@ -433,21 +468,43 @@ export default function ImportPage() {
   /** The import just read, handed straight on so it isn't fetched back. */
   const [fresh, setFresh] = useState<{ id: string; draft: ImportDraft } | null>(null);
 
+  const [cancel, setCancel] = useState<Cancel | null>(null);
+  /** Kept here, not in a step, so it stays up if the list finishes reading behind it. */
+  const [asking, setAsking] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const throwAway = async () => {
+    setAsking(false);
+    const err = await cancel?.discard();
+    setCancelError(err ?? null);
+    if (!err) navigate('/app');
+  };
+
   return (
     <div className="min-h-dvh flex flex-col bg-neutral-950">
       <AppNavbar fixed={false} logo={<span className="font-heading text-white text-base tracking-wide">BattleBench</span>}
         breadcrumbs={[{ label: 'Home', href: '/app' }, { label: 'Import' }]} />
       <main className="flex-1 w-full max-w-xl mx-auto px-4 py-6 md:py-9 flex flex-col gap-5">
-        <h1 className="font-heading text-2xl text-white">Import Your Collection</h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="font-heading text-2xl text-white">Import Your Collection</h1>
+          {cancel && <Button size="xs" variant="ghost" color="secondary" onClick={() => (cancel.ask ? setAsking(true) : void throwAway())}>Cancel</Button>}
+        </div>
+        {cancelError && <Callout flavour="bad" onDismiss={() => setCancelError(null)}>{cancelError}</Callout>}
         {importId
-          ? <OpenImport key={importId} id={importId} userId={userId} initial={fresh?.id === importId ? fresh.draft : null} />
+          ? <OpenImport key={importId} id={importId} userId={userId} initial={fresh?.id === importId ? fresh.draft : null} setCancel={setCancel} />
           : (
             <>
               <StepProgress step={1} total={3} label="Your List" />
-              <ListStep onRead={(id, draft) => { setFresh({ id, draft }); navigate(`/app/import/${id}`); }} />
+              <ListStep setCancel={setCancel} onRead={(id, draft) => { setFresh({ id, draft }); navigate(`/app/import/${id}`); }} />
             </>
           )}
       </main>
+      <ConfirmDialog
+        open={asking && !!cancel}
+        title="Throw this import away?"
+        message="Your list and any answers you’ve given will be deleted. Nothing in your collection changes."
+        confirmLabel="Throw Away" cancelLabel="Keep Going"
+        onConfirm={() => void throwAway()} onCancel={() => setAsking(false)}
+      />
       <AppFooter className="shrink-0" appName="BattleBench" version={__APP_VERSION__} buildDate={__APP_BUILD_DATE__} />
     </div>
   );

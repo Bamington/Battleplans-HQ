@@ -14,11 +14,10 @@ import type { ImportItem } from '../lib/collectionImport';
 
 const Guess = () => <Badge color="warning" className="ml-1.5">Guess</Badge>;
 
-export function ImportRow({ item: i, source, games, recentGameIds = [], onChange }: {
+export function ImportRow({ item: i, source, recentGameIds = [], onChange }: {
   item: ImportItem;
   /** The line of their list it came from. */
   source: string;
-  games: { id: string; name: string }[];
   recentGameIds?: string[];
   onChange: (next: ImportItem) => void;
 }) {
@@ -56,8 +55,7 @@ export function ImportRow({ item: i, source, games, recentGameIds = [], onChange
             onChange={e => onChange({ ...i, count: Math.max(1, Math.min(999, parseInt(e.target.value, 10) || 1)) })} />
           <div className="flex flex-col gap-1.5">
             <span className="font-body text-sm font-medium text-white">Game</span>
-            <GamePicker value={i.gameId} recentIds={recentGameIds} onChange={id => {
-              const game = games.find(g => g.id === id);
+            <GamePicker value={i.gameId} recentIds={recentGameIds} suggestion={i.gameId ? undefined : i.gameName ?? undefined} onChange={(_id, game) => {
               if (game) onChange({ ...i, gameId: game.id, gameName: game.name, gameBasis: 'confirmed' });
             }} />
           </div>
