@@ -14,18 +14,11 @@ import { PhotoFinder } from './PhotoFinder';
 import { PainterField } from './PainterField';
 import { PAINTED_BY_ME, painterColumns, type PainterValue } from '../lib/painters';
 import { Chip } from './filterControls';
+import { MODEL_STATUSES } from '../lib/modelStatuses';
 import { createModel, addModelToBox, uploadModelImage, useAllGames, useRecentGameIds, todayISO } from '../hooks/useCollection';
 import type { ModelStatus } from '../hooks/useCollection';
 import { uploadPendingPhotos, releasePendingPhotos } from '../lib/imageSearch';
 import type { PendingPhoto } from '../lib/imageSearch';
-
-const STATUSES: { value: ModelStatus; label: string }[] = [
-  { value: 'None',              label: 'Unpainted' },
-  { value: 'Assembled',         label: 'Assembled' },
-  { value: 'Primed',            label: 'Primed' },
-  { value: 'Partially Painted', label: 'Partially Painted' },
-  { value: 'Painted',           label: 'Painted' },
-];
 
 function DateField({ label, value, onChange }: { label: string; value: string | null; onChange: (v: string | null) => void }) {
   return (
@@ -145,7 +138,7 @@ export function AddModelModal({
             <div className="flex flex-col gap-1.5">
               <span className="font-body text-sm font-medium text-white">Status</span>
               <div className="flex flex-wrap gap-2">
-                {STATUSES.map(s => (
+                {MODEL_STATUSES.map(s => (
                   <Chip key={s.value} label={s.label} selected={status === s.value} onClick={() => pickStatus(s.value)} />
                 ))}
               </div>

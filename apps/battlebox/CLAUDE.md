@@ -22,3 +22,14 @@ The build date and version shown in the app are injected automatically at build 
   - A component in `src/components/` → this app's `src/pages/ComponentGallery.tsx` (a page in `LOCAL_PAGES`). The gallery is split into sub-routes (`/gallery/<page>`); a section on no page is not shown at all.
   - A component in `packages/ui/src/components/` → `packages/ui/src/gallery/SharedSections.tsx` (a page in `SHARED_GALLERY_PAGES`), which every app's gallery renders.
 - **Decide where a component lives before building it.** If two apps would both use it, it belongs in `packages/ui`, not in one app's `src/components/`.
+
+## Importing a collection
+
+`/app/import` takes a pasted list, a spreadsheet or a text file in any shape and turns it into models and boxes. Photos are planned, not built.
+
+- **Three pieces.** `lib/readListFile.ts` turns any file into plain lines. The `collection-import` Edge Function has Claude read lines into items. `lib/collectionImport.ts` works out the questions and the rows to add.
+- **Guess, and say so.** Every game and collection carries a basis: `stated`, `guessed`, `confirmed` or `unknown`. A guess is filled in, marked "Guess", and confirmed as a group. Painted status and dates are never guessed.
+- **Questions are derived, never stored** (`buildQuestions`). Anything that changes the draft changes what's left to ask. What's stored is `settled`: what was skipped or already answered.
+- **Ask about groups, not items.** Unticking some splits the group. A new question kind needs its wording in `ImportQuestionCard` and a demo in the gallery.
+- **Nothing is added until Check is confirmed**, then all at once by `add_collection_import`. `import_id` on `models` and `boxes` is what `undo_collection_import` deletes by.
+- **The limits live in two places**: `MAX_LINES`, `MAX_CHARS` and `MAX_PART` in the function and in `lib/collectionImport.ts`.

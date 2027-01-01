@@ -53,6 +53,9 @@ import { ImageEditor } from '../components/ImageEditor';
 import { GamePicker } from '../components/GamePicker';
 import { CollectionPicker } from '../components/CollectionPicker';
 import { AddCollectionModal } from '../components/AddCollectionModal';
+import { ImportQuestionCard } from '../components/ImportQuestionCard';
+import { ImportRow } from '../components/ImportRow';
+import type { ImportItem, ImportQuestion } from '../lib/collectionImport';
 import { SuggestionRow, SuggestContentsModal } from '../components/SuggestContentsModal';
 import type { Suggestion } from '../components/SuggestContentsModal';
 import { AddModelModal } from '../components/AddModelModal';
@@ -308,6 +311,28 @@ const DEMO_SUGGESTIONS: Suggestion[] = [
   { key: 'manual', name: '', count: 1, selected: true, existing: null, useExisting: false },
 ];
 
+/** One item of each sort the importer meets. Lines are 1-based. */
+const IMPORT_LINES = ['Boyz x20', 'SM Capt', 'SM Intercessors x10 - painted', 'Leviathan box set'];
+const IMPORT_ITEM: ImportItem = {
+  id: 'i1', line: 1, kind: 'model', name: 'Boyz', count: 20, gameId: 'g40k', gameName: 'Warhammer 40,000', gameBasis: 'guessed',
+  collection: null, collectionBasis: 'unknown', collectionIsProduct: false, status: null, purchaseDate: null, paintedDate: null, include: true,
+};
+const DEMO_IMPORT_ITEMS: ImportItem[] = [
+  IMPORT_ITEM,
+  { ...IMPORT_ITEM, id: 'i2', line: 2, name: 'Space Marine Captain', count: 1, collection: 'Leviathan', collectionBasis: 'guessed' },
+  { ...IMPORT_ITEM, id: 'i3', line: 3, name: 'Space Marine Intercessors', count: 10, gameBasis: 'stated', status: 'Painted' },
+  { ...IMPORT_ITEM, id: 'i4', line: 4, kind: 'box', name: 'Leviathan', count: 1, gameId: null, gameName: null, gameBasis: 'unknown', include: false },
+];
+const DEMO_IMPORT_QUESTIONS: ImportQuestion[] = [
+  { key: 'q1', kind: 'shorthand', items: DEMO_IMPORT_ITEMS.slice(1, 3), written: 'SM', guess: 'Space Marine' },
+  { key: 'q2', kind: 'owned', items: DEMO_IMPORT_ITEMS.slice(0, 2) },
+  { key: 'q3', kind: 'game-guess', items: DEMO_IMPORT_ITEMS.slice(0, 3), guess: 'Warhammer 40,000', guessId: 'g40k' },
+  { key: 'q4', kind: 'game', items: DEMO_IMPORT_ITEMS.slice(0, 3) },
+  { key: 'q5', kind: 'game', items: DEMO_IMPORT_ITEMS.slice(3), written: 'Warhamer' },
+  { key: 'q6', kind: 'collection-guess', items: DEMO_IMPORT_ITEMS.slice(0, 2), guess: 'Leviathan' },
+  { key: 'q7', kind: 'status', items: DEMO_IMPORT_ITEMS.slice(0, 2) },
+];
+
 const LOCAL_PAGES: GalleryPage[] = [
   {
     slug: 'collection',
@@ -329,6 +354,7 @@ const LOCAL_PAGES: GalleryPage[] = [
       { href: '#nav-kebab-menu',          label: 'Kebab Menu',            icon: <MenuDots className="w-5 h-5" /> },
       { href: '#nav-filter-controls',     label: 'Filter Controls',       icon: <Filter className="w-5 h-5" /> },
       { href: '#nav-paint-picker-bits',   label: 'Paint Picker Bits',     icon: <Clipboard className="w-5 h-5" /> },
+      { href: '#nav-import',              label: 'Import Question & Row', icon: <ListCheck className="w-5 h-5" /> },
       { href: '#nav-pickers',             label: 'Game & Collection Pickers', icon: <Clipboard className="w-5 h-5" /> },
     ],
   },
@@ -399,6 +425,7 @@ const ComponentGallery = () => {
   const [shoppingEditing,   setShoppingEditing]   = useState<ShoppingItem | null>(null);
 
   // PhotoFinder demo state — one starting empty, one with picks and results.
+  const [importItems, setImportItems] = useState(DEMO_IMPORT_ITEMS);
   const [finderEmpty,  setFinderEmpty]  = useState<PendingPhoto[]>([]);
   const [finderPicked, setFinderPicked] = useState<PendingPhoto[]>(() => DEMO_WEB_RESULTS.slice(0, 2)
     .map((image, i) => ({ id: `demo-${i}`, preview: image.thumbnail, source: { kind: 'web' as const, image } })));
@@ -1074,6 +1101,29 @@ const ComponentGallery = () => {
           exists. The second demo is seeded with stub results; a live search
           calls the <code>image-search</code> Edge Function and needs a session
           and the BRAVE_SEARCH_API_KEY secret.
+        </GalleryNote>
+      </GallerySection>
+
+      {/* ════════════════════════════════════════════════════════════════
+          IMPORT — the two pieces of /app/import. Both are presentational.
+      ════════════════════════════════════════════════════════════════ */}
+      <GallerySection id="nav-import" title="Import Question & Row">
+        <div className="grid gap-4 md:grid-cols-2 items-start">
+          {DEMO_IMPORT_QUESTIONS.map(q => (
+            <ImportQuestionCard key={q.key} question={q} lines={IMPORT_LINES} games={[]} onAnswer={() => {}} />
+          ))}
+        </div>
+        <ul className="flex flex-col gap-2 max-w-xl mt-4">
+          {importItems.map(i => (
+            <ImportRow key={i.id} item={i} source={IMPORT_LINES[i.line - 1]} games={[]}
+              onChange={next => setImportItems(prev => prev.map(p => (p.id === next.id ? next : p)))} />
+          ))}
+        </ul>
+        <GalleryNote>
+          One card per kind of question: shorthand, already owned, a guessed game,
+          no game, a game we don’t have, a guessed collection, and status. Rows:
+          a guessed game; a guessed game and collection; everything stated; and a
+          box that’s been left out. Tap a row to edit it.
         </GalleryNote>
       </GallerySection>
 
