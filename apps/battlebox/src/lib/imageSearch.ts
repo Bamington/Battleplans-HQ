@@ -58,9 +58,9 @@ export async function searchWebImages(query: string): Promise<{ results: WebImag
   }
 }
 
+/** The photo types the model-images bucket accepts. */
 const EXT: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
-  'image/gif': 'gif', 'image/avif': 'avif',
 };
 
 /** Download a web image (through the function — CORS blocks doing it here). */
@@ -69,8 +69,9 @@ async function downloadWebImage(url: string): Promise<File | null> {
     const res = await callFunction({ action: 'fetch', url });
     if (!res.ok) return null;
     const type = res.headers.get('X-Image-Type') ?? 'image/jpeg';
+    if (!EXT[type]) return null;   // the save would be refused
     const blob = await res.blob();
-    return new File([blob], `web-photo.${EXT[type] ?? 'jpg'}`, { type });
+    return new File([blob], `web-photo.${EXT[type]}`, { type });
   } catch {
     return null;
   }
@@ -79,7 +80,7 @@ async function downloadWebImage(url: string): Promise<File | null> {
 /**
  * Turn a staged photo into a File ready for the normal upload path. A web pick
  * tries the full-size original first; plenty of shops refuse hotlinked
- * downloads, so Brave's thumbnail is the fallback — smaller, but it always
+ * downloads, and some only send a format we can't store, so Brave's thumbnail is the fallback — smaller, but it always
  * answers.
  */
 export async function pendingPhotoFile(photo: PendingPhoto): Promise<File | null> {
