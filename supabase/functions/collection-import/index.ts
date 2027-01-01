@@ -56,6 +56,8 @@ const MAX_LINES = 1500;
 const MAX_CHARS = 120_000;
 /** Most lines read by one call. */
 const MAX_PART  = 50;
+/** Most entries one line's squads can become. */
+const MAX_SQUADS = 20;
 /** Lines per user per day (UTC). */
 const DAILY_LINES = 3000;
 /** A call is charged at least one line per this many characters sent, so a
@@ -91,7 +93,12 @@ What is an item:
 Fields:
 - line: the number of the line it came from.
 - name: the unit's proper name, tidied. Fix obvious typos and expand the shorthand you worked out ("Intercessors x10" is "Intercessors"; "SM Capt" is "Space Marine Captain"). Keep details that tell two entries apart. Never replace a name you don't recognise; keep it as written.
-- count: how many miniatures, if the list says. Otherwise 1. Don't confuse it with points, prices or a model number, and don't multiply by a squad size the list doesn't give.
+- squads, count and count_basis: how many there are. Don't confuse any of them with points, prices or a model number.
+  - First decide whether the entry is a squad: something fielded as a group of several models, whether the name says so (squad, unit, team, mob, brood, warband, regiment, cohort) or you know it to be one (Rubric Marines, Seraphim, Termagants). A character, monster, vehicle or lone model is not.
+  - squads: how many separate squads, each of which becomes its own entry. 1 for anything that isn't a squad, and for a box.
+  - count: how many miniatures in EACH squad; for anything else, how many of it in total. For a box, how many boxes.
+  - count_basis "stated": the list gives the number. "guessed": the list names a squad without saying how many are in it, so count is its usual size, the standard starting size in its game's rules. "unknown", with count 1: a squad whose size you don't know. Use "stated" with count 1 for a single thing that isn't a squad.
+  - A number beside a squad is either squads or models. With a word like squad or unit it counts squads, unless it is at least the usual size, when it counts the models in one. With only the name of the models it counts models. So "2x Battle Sister Squad" is squads 2, count 10, guessed; "Battle Sister Squad x10" is squads 1, count 10, stated; "Retributor Squad" is squads 1, count 5, guessed; "15x bikes" is squads 1, count 15, stated; "Boyz 3x10" is squads 3, count 10, stated; "4x Lords of Change" is squads 1, count 4, stated.
 - status: how painted it is, only if the list says: "None" is unpainted or unbuilt, then "Assembled", "Primed", "Partially Painted", "Painted". Otherwise "". Never guess this.
 - purchase_date, painted_date: YYYY-MM-DD, only if a full date is given. Otherwise "". Read 03/04/2024 as day first unless other dates in the list show it is month first.
 - game and game_basis: the game it is for.
@@ -130,7 +137,9 @@ const SCHEMA = {
           line: { type: 'integer' },
           kind: { type: 'string', enum: ['model', 'box'] },
           name: { type: 'string' },
+          squads: { type: 'integer' },
           count: { type: 'integer' },
+          count_basis: BASIS,
           status: { type: 'string', enum: ['', ...STATUSES] },
           purchase_date: { type: 'string' },
           painted_date: { type: 'string' },
@@ -140,7 +149,7 @@ const SCHEMA = {
           collection_basis: BASIS,
           collection_is_product: { type: 'boolean' },
         },
-        required: ['line', 'kind', 'name', 'count', 'status', 'purchase_date', 'painted_date',
+        required: ['line', 'kind', 'name', 'squads', 'count', 'count_basis', 'status', 'purchase_date', 'painted_date',
           'game', 'game_basis', 'collection', 'collection_basis', 'collection_is_product'],
         additionalProperties: false,
       },
@@ -153,7 +162,7 @@ const SCHEMA = {
 type Basis = 'stated' | 'guessed' | 'unknown';
 
 interface RawItem {
-  line: number; kind: 'model' | 'box'; name: string; count: number; status: string;
+  line: number; kind: 'model' | 'box'; name: string; squads: number; count: number; count_basis: Basis; status: string;
   purchase_date: string; painted_date: string;
   game: string; game_basis: Basis;
   collection: string; collection_basis: Basis; collection_is_product: boolean;
@@ -187,11 +196,14 @@ function cleanItems(raw: RawItem[], from: number, to: number, games: Game[]) {
     const gameBasis: Basis = game ? (stated ? 'stated' : 'guessed') : 'unknown';
 
     const collection = box ? '' : tidy(it.collection, 120);
-    return [{
+    // Two squads are two entries; they get painted, and moved, separately.
+    const squads = box ? 1 : Math.max(1, Math.min(MAX_SQUADS, Math.round(Number(it.squads) || 1)));
+    return Array.from({ length: squads }, () => ({
       line: it.line,
       kind: box ? 'box' : 'model',
       name,
       count: Math.max(1, Math.min(999, Math.round(Number(it.count) || 1))),
+      count_guessed: !box && it.count_basis === 'guessed',
       status: !box && STATUSES.includes(it.status) ? it.status : null,
       purchase_date: dateOrNull(it.purchase_date),
       painted_date: box ? null : dateOrNull(it.painted_date),
@@ -201,7 +213,7 @@ function cleanItems(raw: RawItem[], from: number, to: number, games: Game[]) {
       collection: collection || null,
       collection_basis: collection ? (it.collection_basis === 'stated' ? 'stated' : 'guessed') : 'unknown',
       collection_is_product: !!collection && it.collection_is_product,
-    }];
+    }));
   });
 }
 

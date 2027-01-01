@@ -14,8 +14,6 @@ import { Chip } from './filterControls';
 import { MODEL_STATUSES } from '../lib/modelStatuses';
 import type { ImportAnswer, ImportQuestion } from '../lib/collectionImport';
 
-/** Items shown before "Show all". */
-const PREVIEW = 6;
 
 function wording(q: ImportQuestion): { title: string; help: string } {
   const n = q.items.length;
@@ -60,7 +58,6 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onA
   onAnswer: (answer: ImportAnswer) => void;
 }) {
   const [ticked, setTicked] = useState<Set<string>>(() => new Set(q.items.map(i => i.id)));
-  const [showAll, setShowAll] = useState(false);
   const [game, setGame] = useState<{ id: string; name: string } | null>(null);
   /** Saying no to a guess swaps the yes/no for a way to put it right. */
   const [changing, setChanging] = useState(false);
@@ -69,7 +66,6 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onA
   const { title, help } = wording(q);
   const ids = q.items.filter(i => ticked.has(i.id)).map(i => i.id);
   const all = ids.length === q.items.length;
-  const shown = showAll ? q.items : q.items.slice(0, PREVIEW);
   const canTick = q.kind !== 'shorthand' && q.items.length > 1;
   const count = all ? '' : ` ${ids.length}`;
 
@@ -101,10 +97,8 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onA
               onChange={() => setTicked(new Set(all ? [] : q.items.map(i => i.id)))} />
           </div>
         )}
-        {/* Only the full list scrolls: capped, the short one could overflow by
-            a few pixels and grow a scrollbar with nowhere to go. */}
-        <ul className={`flex flex-col gap-2 ${showAll ? 'max-h-80 overflow-y-auto pr-3' : ''}`}>
-          {shown.map(i => {
+        <ul className="flex flex-col gap-2 max-h-80 overflow-y-auto pr-3">
+          {q.items.map(i => {
             const name = i.count > 1 ? `${i.name} ×${i.count}` : i.name;
             const line = lines[i.line - 1] ?? '';
             // Only worth repeating when it says something the name doesn't.
@@ -123,11 +117,6 @@ export function ImportQuestionCard({ question: q, lines, recentGameIds = [], onA
             );
           })}
         </ul>
-        {q.items.length > PREVIEW && (
-          <button type="button" onClick={() => setShowAll(s => !s)} className="self-start font-body text-sm text-primary-500 hover:text-primary-400">
-            {showAll ? 'Show fewer' : `Show all ${q.items.length}`}
-          </button>
-        )}
       </div>
 
       <div className="flex flex-col gap-2">

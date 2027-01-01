@@ -902,9 +902,10 @@ export async function fetchModelEdit(modelId: string): Promise<ModelEditFields |
   const { data } = await supabase.from('models').select('name, game_id, count, purchase_date, painted_date, started_painting_date').eq('id', modelId).single();
   return (data as ModelEditFields) ?? null;
 }
-export async function fetchBoxEdit(boxId: string): Promise<BoxEditFields | null> {
-  const { data } = await supabase.from('boxes').select('name, type, game_id, purchase_date, includes_string').eq('id', boxId).single();
-  return (data as BoxEditFields) ?? null;
+/** `import_id` is the import that made it, if one did: read, never edited. */
+export async function fetchBoxEdit(boxId: string): Promise<(BoxEditFields & { import_id: string | null }) | null> {
+  const { data } = await supabase.from('boxes').select('name, type, game_id, purchase_date, includes_string, import_id').eq('id', boxId).single();
+  return (data as BoxEditFields & { import_id: string | null }) ?? null;
 }
 
 export function updateModelInfo(modelId: string, fields: ModelEditFields) {
@@ -938,6 +939,8 @@ export interface NewModelFields {
   /** Who painted it — omitted means painted by me. */
   painted_by_me?: boolean;
   painter_id?: string | null;
+  /** The import that made it, so undoing that removes it. */
+  import_id?: string;
   painted_for_id?: string | null;
 }
 

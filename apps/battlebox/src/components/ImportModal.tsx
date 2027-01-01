@@ -259,13 +259,15 @@ function CheckStep({ draft, owned, recentGameIds, questionsLeft, adding, error, 
   const guesses = draft.items.filter(i => i.include && isGuess(i)).length;
   const unused = useMemo(() => unusedLines(draft), [draft]);
   const { boxes, models } = useMemo(() => buildRows(draft, owned), [draft, owned]);
+  /** Miniatures, not rows: a squad of ten is ten models. */
+  const modelCount = models.reduce((n, m) => n + m.count, 0);
   const nameless = draft.items.some(i => i.include && !i.name.trim());
 
   return (
     <div className="flex flex-col gap-4">
       <p className="font-body text-sm text-neutral-300">
         Tap anything to change it, or untick it to leave it out.
-        {guesses > 0 && ` ${guesses === 1 ? '1 has a guess' : `${guesses} have guesses`} in it, and those are first.`}
+        {guesses > 0 && ` We guessed something on ${guesses === 1 ? '1 of these, so it’s' : `${guesses} of these, so they’re`} first.`}
       </p>
       {questionsLeft > 0 && (
         <button type="button" onClick={onBack} className="self-start font-body text-sm text-primary-500 hover:text-primary-400">
@@ -301,11 +303,11 @@ function CheckStep({ draft, owned, recentGameIds, questionsLeft, adding, error, 
         </div>
       )}
 
-      <div className="sticky bottom-0 bg-neutral-900 py-3 flex flex-col gap-2">
+      <div className="sticky bottom-0 bg-neutral-900 py-3 lg:-bottom-5 lg:-mb-5 lg:pb-5 flex flex-col gap-2">
         {nameless && <p className="font-body text-sm text-amber-400">Anything without a name won’t be added.</p>}
         {error && <p role="alert" className="font-body text-sm text-red-400">{error}</p>}
         <Button color="primary" className="w-full justify-center" disabled={adding || !(models.length + boxes.length)} loading={adding} onClick={onAdd}>
-          Add {[models.length && plural(models.length, 'Model'), boxes.length && plural(boxes.length, 'Collection')].filter(Boolean).join(' and ') || 'to Collection'}
+          Add {[modelCount && plural(modelCount, 'Model'), boxes.length && plural(boxes.length, 'Collection')].filter(Boolean).join(' and ') || 'to Collection'}
         </Button>
       </div>
     </div>
@@ -317,9 +319,10 @@ function CheckStep({ draft, owned, recentGameIds, questionsLeft, adding, error, 
 function DoneStep({ result, userId, onAnother, onClose, onChanged }: {
   result: ImportResult; userId: string | null; onAnother: () => void; onClose: () => void; onChanged: () => void;
 }) {
-  const [suggesting, setSuggesting] = useState<string | null>(null);
+  const [suggesting, setSuggesting] = useState<string | string[] | null>(null);
   const [filled, setFilled] = useState<Set<string>>(new Set());
   const empty = result.boxes.filter(b => b.type === 'Box' && b.empty);
+  const left = empty.filter(b => !filled.has(b.id)).map(b => b.id);
 
   return (
     <div className="flex flex-col gap-5">
@@ -341,6 +344,9 @@ function DoneStep({ result, userId, onAnother, onClose, onChanged }: {
                 : <Button size="xs" variant="outline" color="primary" onClick={() => setSuggesting(b.id)}>Suggest Contents</Button>}
             </div>
           ))}
+          {left.length > 1 && (
+            <Button variant="outline" color="primary" className="w-full justify-center" onClick={() => setSuggesting(left)}>Suggest Contents for All</Button>
+          )}
         </div>
       )}
 
@@ -351,7 +357,7 @@ function DoneStep({ result, userId, onAnother, onClose, onChanged }: {
       <p className="font-body text-xs text-neutral-500 text-center">Not right? You can undo this under Earlier Imports in Bulk Import.</p>
 
       <SuggestContentsModal boxId={suggesting} userId={userId} onClose={() => setSuggesting(null)}
-        onAdded={() => { onChanged(); if (suggesting) setFilled(prev => new Set(prev).add(suggesting)); }} />
+        onAdded={ids => { onChanged(); setFilled(prev => new Set([...prev, ...ids])); }} />
     </div>
   );
 }

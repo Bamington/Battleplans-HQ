@@ -37,6 +37,8 @@ export interface ImportItem {
   kind: 'model' | 'box';
   name: string;
   count: number;
+  /** The list named a squad without saying how many, so it's the usual size. */
+  countGuessed?: boolean;
   gameId: string | null;
   /** The game's name; with no gameId, a game the list named that we don't have. */
   gameName: string | null;
@@ -85,7 +87,7 @@ export interface ImportQuestion {
 // ── Reading ───────────────────────────────────────────────────────────────────
 
 interface ReadItem {
-  line: number; kind: 'model' | 'box'; name: string; count: number; status: ModelStatus | null;
+  line: number; kind: 'model' | 'box'; name: string; count: number; count_guessed?: boolean; status: ModelStatus | null;
   purchase_date: string | null; painted_date: string | null;
   game_id: string | null; game_name: string | null; game_basis: Basis;
   collection: string | null; collection_basis: Basis; collection_is_product: boolean;
@@ -199,7 +201,7 @@ export function toDraft(lines: string[], parts: ReadPart[]): ImportDraft {
     settled: [],
     items: parts.flatMap(p => p.items).map((it, i) => ({
       id: `i${i + 1}`,
-      line: it.line, kind: it.kind, name: it.name, count: it.count,
+      line: it.line, kind: it.kind, name: it.name, count: it.count, countGuessed: it.count_guessed,
       gameId: it.game_id, gameName: it.game_name, gameBasis: it.game_basis,
       collection: it.collection, collectionBasis: it.collection_basis, collectionIsProduct: it.collection_is_product,
       status: it.painted_date ? 'Painted' : it.status,
@@ -369,7 +371,7 @@ export function answerQuestion(draft: ImportDraft, q: ImportQuestion, a: ImportA
 // ── Review ────────────────────────────────────────────────────────────────────
 
 /** Worth a second look before adding: something on it is still our guess. */
-export const isGuess = (i: ImportItem) => i.gameBasis === 'guessed' || i.collectionBasis === 'guessed';
+export const isGuess = (i: ImportItem): boolean => !!i.countGuessed || i.gameBasis === 'guessed' || i.collectionBasis === 'guessed';
 
 /** Lines no item came from — headings, mostly, and anything we missed. */
 export function unusedLines(draft: ImportDraft): { line: number; text: string }[] {
@@ -436,18 +438,19 @@ export function buildRows(draft: ImportDraft, owned: Owned[]): { boxes: BoxRow[]
   return { boxes, models: rows };
 }
 
+/** `models` counts miniatures, so a squad of ten is ten. */
 export interface ImportResult { models: number; boxes: { id: string; name: string; type: 'Box' | 'Collection'; empty: boolean }[] }
 
 export async function addImport(importId: string, draft: ImportDraft, owned: Owned[]): Promise<{ result: ImportResult | null; error: string | null }> {
   const { boxes, models } = buildRows(draft, owned);
   const { data, error } = await supabase.rpc('add_collection_import', { p_import: importId, p_boxes: boxes, p_models: models });
   if (error) return { result: null, error: friendlyError(error, 'Couldn’t add your collection. Nothing was added, so you can try again.') };
-  const made = data as { models: number; boxes: { key: string; id: string }[] };
+  const made = data as { boxes: { key: string; id: string }[] };
   const ids = new Map(made.boxes.map(b => [b.key, b.id]));
   const filled = new Set(models.map(m => m.box_key));
   return {
     result: {
-      models: made.models,
+      models: models.reduce((n, m) => n + m.count, 0),
       boxes: boxes.map(b => ({ id: ids.get(b.key)!, name: b.name, type: b.type, empty: !filled.has(b.key) })),
     },
     error: null,

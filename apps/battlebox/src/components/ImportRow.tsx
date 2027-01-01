@@ -29,9 +29,10 @@ export function ImportRow({ item: i, source, recentGameIds = [], onChange }: {
       <div className="flex items-start gap-3">
         <Checkbox aria-label={`Add ${i.name}`} checked={i.include} onChange={() => onChange({ ...i, include: !i.include })} />
         <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
-          className={`flex-1 min-w-0 text-left flex flex-col gap-0.5 ${i.include ? '' : 'opacity-50'}`}>
+          className="flex-1 min-w-0 text-left flex items-start gap-3">
+          <span className={`flex-1 min-w-0 flex flex-col gap-0.5 ${i.include ? '' : 'opacity-50'}`}>
           <span className="font-body text-sm text-white">
-            {i.name || 'No name'}{i.count > 1 && ` ×${i.count}`}
+            {i.name || 'No name'}{i.count > 1 && ` ×${i.count}`}{i.countGuessed && <Guess />}
             {!model && <Badge color="primary" className="ml-1.5">Box</Badge>}
           </span>
           <span className="font-body text-xs text-neutral-400 leading-5">
@@ -40,8 +41,9 @@ export function ImportRow({ item: i, source, recentGameIds = [], onChange }: {
             {model && <> · {statusLabel(i.status)}</>}
           </span>
           <span className="font-body text-xs text-neutral-500 truncate">From your list: {source}</span>
+          </span>
+          <ChevronIcon className={`w-4 h-4 mt-0.5 shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
-        <ChevronIcon className={`w-4 h-4 mt-0.5 shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </div>
 
       {open && (
@@ -52,7 +54,7 @@ export function ImportRow({ item: i, source, recentGameIds = [], onChange }: {
           </div>
           <Input label="Name" required value={i.name} onChange={e => onChange({ ...i, name: e.target.value })} />
           <Input label={model ? 'Model Count' : 'How Many Boxes'} type="number" min={1} max={999} value={String(i.count)}
-            onChange={e => onChange({ ...i, count: Math.max(1, Math.min(999, parseInt(e.target.value, 10) || 1)) })} />
+            onChange={e => onChange({ ...i, countGuessed: false, count: Math.max(1, Math.min(999, parseInt(e.target.value, 10) || 1)) })} />
           <div className="flex flex-col gap-1.5">
             <span className="font-body text-sm font-medium text-white">Game</span>
             <GamePicker value={i.gameId} recentIds={recentGameIds} suggestion={i.gameId ? undefined : i.gameName ?? undefined} onChange={(_id, game) => {
