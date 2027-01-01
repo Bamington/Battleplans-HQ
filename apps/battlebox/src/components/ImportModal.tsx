@@ -17,7 +17,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Button, Callout, Sheet, StepProgress, friendlyError } from '@battleplans/ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ImportQuestionCard } from './ImportQuestionCard';
@@ -508,15 +508,23 @@ export function ImportModal() {
   /** The import just read, handed straight on so it isn't fetched back. */
   const [fresh, setFresh] = useState<{ id: string; draft: ImportDraft } | null>(null);
 
-  const [open, setOpen] = useState(true);
+  // Which visit was closed, not just "closed": Bulk Import pressed again while
+  // this slides away is a new visit, and opens afresh.
+  const { key: visit } = useLocation();
+  const [closed, setClosed] = useState<string | null>(null);
+  const open = closed !== visit;
   const [busy, setBusy] = useState(false);
   // Let it slide away before its address, and so the whole modal, goes.
   useEffect(() => {
     if (open) return;
-    const timer = setTimeout(() => navigate('/app', { replace: true }), CLOSE_MS);
+    const timer = setTimeout(() => {
+      // Bulk Import may have been pressed a moment ago, before this could be
+      // cancelled. The router keeps each visit's key in the history entry.
+      if ((window.history.state?.key ?? 'default') === visit) navigate('/app', { replace: true });
+    }, CLOSE_MS);
     return () => clearTimeout(timer);
-  }, [open, navigate]);
-  const close = () => setOpen(false);
+  }, [open, visit, navigate]);
+  const close = () => setClosed(visit);
 
   const [cancel, setCancel] = useState<Cancel | null>(null);
   /** Kept here, not in a step, so it stays up if the list finishes reading behind it. */
@@ -554,7 +562,7 @@ export function ImportModal() {
             : (
               <>
                 <StepProgress step={1} total={3} label="Your List" />
-                <ListStep setCancel={setCancel} onChanged={onChanged}
+                <ListStep key={visit} setCancel={setCancel} onChanged={onChanged}
                   onRead={(id, draft) => { setFresh({ id, draft }); navigate(`/app/import/${id}`, { replace: true }); }} />
               </>
             )}
