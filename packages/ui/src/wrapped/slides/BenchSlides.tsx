@@ -3,6 +3,7 @@
  * ones a person gets, and every number in them, is decided in buildWrapped.ts.
  */
 
+import CountUp from '../CountUp';
 import WrappedSlide from '../WrappedSlide';
 import { MONTHS } from '../buildWrapped';
 import type { PaintedMini } from '../buildWrapped';
@@ -20,7 +21,7 @@ export const PaintedSlide = ({ data, year, ref }: SlideProps<'painted'>) => {
     <WrappedSlide ref={ref} year={year} colors={BENCH.amber} label="Minis painted by month">
       <Inset top={48}>
         <div className="flex items-center justify-between" style={{ gap: u(10) }}>
-          <Big size={fitSize(total, 150, data.photo ? 180 : CONTENT_WIDTH)} style={{ letterSpacing: '-0.02em', lineHeight: 0.9 }}>{total}</Big>
+          <Big size={fitSize(total, 150, data.photo ? 180 : CONTENT_WIDTH)} style={{ letterSpacing: '-0.02em', lineHeight: 0.9 }}><CountUp to={data.total} /></Big>
           {data.photo && <Photo url={data.photo} alt="A miniature you finished" background="#b45309" className="shrink-0" style={{ width: u(116), height: u(116), borderRadius: '50%', border: `${u(5)} solid #431407` }} />}
         </div>
         <Big heading size={46} style={{ marginTop: u(8) }}>minis painted</Big>

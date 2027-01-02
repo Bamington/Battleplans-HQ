@@ -4,6 +4,7 @@
  * buildStoreWrapped.ts. Its events use BattlePack's own slides.
  */
 
+import CountUp from '../CountUp';
 import { GAME_BANNERS, GAME_ICONS } from '../../lib/gameArt';
 import WrappedSlide from '../WrappedSlide';
 import { WEEKDAYS, single, weekdayOf } from '../buildStoreWrapped';
@@ -31,7 +32,7 @@ export const StoreBookingsSlide = ({ data, year, ref }: SlideProps<'store-bookin
       <Inset top={50}>
         <div>Your tables were booked</div>
         <div role="heading" aria-level={2}>
-          <Big size={fitSize(total, 190)} style={{ marginTop: u(4), letterSpacing: '-0.02em', lineHeight: 0.9 }}>{total}</Big>
+          <Big size={fitSize(total, 190)} style={{ marginTop: u(4), letterSpacing: '-0.02em', lineHeight: 0.9 }}><CountUp to={data.total} /></Big>
           <Big size={46} style={{ marginTop: u(6) }}>times this year</Big>
         </div>
       </Inset>
@@ -182,7 +183,7 @@ export const StorePlayersSlide = ({ data, year, ref }: SlideProps<'store-players
       <Inset top={50}>
         <div>This year you made room for</div>
         <div role="heading" aria-level={2} className="flex items-end" style={{ gap: u(14), marginTop: u(4) }}>
-          <Big size={fitSize(number, 130, 150)} style={{ lineHeight: 0.92, flexShrink: 0 }}>{number}</Big>
+          <Big size={fitSize(number, 130, 150)} style={{ lineHeight: 0.92, flexShrink: 0 }}><CountUp to={total} /></Big>
           <Big size={42} style={{ paddingBottom: u(8) }}>players</Big>
         </div>
       </Inset>
@@ -212,7 +213,7 @@ export const StoreRegularsSlide = ({ data, year, hideNames, ref }: SlideProps<'s
         <div className="flex items-center" style={{ gap: u(18), marginTop: u(14) }}>
           {face(top, 116)}
           <div className="min-w-0">
-            <Big size={fitSize(String(top.days), 100, 150)} style={{ lineHeight: 0.9 }}>{top.days}</Big>
+            <Big size={fitSize(String(top.days), 100, 150)} style={{ lineHeight: 0.9 }}><CountUp to={top.days} /></Big>
             <Big size={32}>days in</Big>
           </div>
         </div>

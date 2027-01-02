@@ -3,6 +3,7 @@
  * a person gets, and every number in them, is decided in buildWrapped.ts.
  */
 
+import CountUp from '../CountUp';
 import type { ReactNode, Ref } from 'react';
 import WrappedSlide from '../WrappedSlide';
 import { MONTHS, type BattlePhoto, type Tally } from '../buildWrapped';
@@ -57,7 +58,7 @@ export const BattlesSlide = ({ data, year, ref }: SlideProps<'battles'>) => {
       <Inset top={52}>
         <div>You put models on a table</div>
         <div role="heading" aria-level={2}>
-          <Big size={fitSize(total, 200 + Math.max(0, 7 - best) * 12)} style={{ marginTop: u(4), letterSpacing: '-0.02em', lineHeight: 0.9 }}>{total}</Big>
+          <Big size={fitSize(total, 200 + Math.max(0, 7 - best) * 12)} style={{ marginTop: u(4), letterSpacing: '-0.02em', lineHeight: 0.9 }}><CountUp to={data.total} /></Big>
           <Big size={46} style={{ marginTop: u(6) }}>times this year</Big>
         </div>
       </Inset>
@@ -129,7 +130,7 @@ export const HomeGroundSlide = ({ data, year, ref }: SlideProps<'home-ground'>) 
     <Inset top={20}>
       {data.logo && <Big heading size={fitSize(data.name, 38)}>{data.name}</Big>}
       <div className="flex items-end" style={{ gap: u(14), marginTop: u(data.logo ? 6 : 0) }}>
-        <Big size={104}>{data.count}</Big>
+        <Big size={104}><CountUp to={data.count} /></Big>
         <Big size={30} color={PLAN.deep.accent} style={{ paddingBottom: u(8), lineHeight: 1 }}>
           of your<br />{data.located} {plural(data.located, 'battle', 'battles')}
         </Big>
@@ -213,7 +214,7 @@ const Band = ({ count, word, background, color, max }: { count: number; word: st
     <div className="min-h-0 flex justify-between items-start" style={{
       flex: `${count} 1 0px`, minHeight: u(small ? 62 : 104), background, color, padding: `${u(small ? 14 : 20)} ${u(EDGE)} 0`,
     }}>
-      <Big size={small ? 38 : fitSize(String(count), max, 210)} style={{ lineHeight: 0.86 }}>{count}</Big>
+      <Big size={small ? 38 : fitSize(String(count), max, 210)} style={{ lineHeight: 0.86 }}><CountUp to={count} /></Big>
       <Big size={small ? 34 : 40} style={{ lineHeight: 1 }}>{word}</Big>
     </div>
   );

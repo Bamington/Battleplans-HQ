@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback, type ChangeEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { supabase, AppFooter, Button, Modal, Input, Select, SearchSelect, Checkbox, ArrowRight, UserRounded, Widget2, NewsColumn, PaginatedColumn, ScrollColumn, ColumnShell, ColumnHeader, HR, Shield, RichTextEditor, ListCheck, Gallery, Callout, CheckCircle as CheckCircleIcon, CloseCircle, FriendsColumn, ColumnTabBar, useBookingShares, Dropdown, DropdownItem, TrashBinMinimalistic, MenuDots, ProfileModalProvider, HandleLink, Badge, Trophy, COLUMN_ROW, WrappedCard, inRegionOf, OpponentPicker, Pen2, openInApp, EventPreviewModal, useBattlePackApp, useCanCreatePacks } from '@battleplans/ui';
+import { supabase, AppFooter, Button, Modal, Skeleton, Input, Select, SearchSelect, Checkbox, ArrowRight, UserRounded, Widget2, NewsColumn, PaginatedColumn, ScrollColumn, ColumnShell, ColumnHeader, HR, Shield, RichTextEditor, ListCheck, Gallery, Callout, CheckCircle as CheckCircleIcon, CloseCircle, FriendsColumn, ColumnTabBar, useBookingShares, Dropdown, DropdownItem, TrashBinMinimalistic, MenuDots, ProfileModalProvider, HandleLink, Badge, Trophy, COLUMN_ROW, WrappedCard, inRegionOf, OpponentPicker, Pen2, openInApp, EventPreviewModal, useBattlePackApp, useCanCreatePacks } from '@battleplans/ui';
 import type { IncomingBookingShare } from '@battleplans/ui';
 import { BattleItem } from '../components/BattleItem';
 import { BattleGridItem } from '../components/BattleGridItem';
@@ -769,7 +769,7 @@ function BookingCard({ userId, bookAt, onBookAtHandled }: {
         <div className="w-full flex-1 min-h-0 overflow-y-auto">
           <div className="flex flex-col gap-1.5">
             {loading ? (
-              <p className="font-body text-sm text-neutral-500 text-center py-4">Loading…</p>
+              <Skeleton />
             ) : (
               <>
                 {pendingInvites.length > 0 && (

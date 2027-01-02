@@ -12,9 +12,8 @@
  * purchase date, unpainted — and files everything into the box.
  */
 
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Button } from '@battleplans/ui';
+import { useEffect, useRef, useState } from 'react';
+import { Button, Modal } from '@battleplans/ui';
 import { ProgressBar } from './ProgressBar';
 import { CheckIcon, CloseIcon, PlusIcon, TrashIcon } from './paintPickerBits';
 import { addModelsToBox, createModels, fetchBoxEdit, fetchModelsForGame } from '../hooks/useCollection';
@@ -108,6 +107,8 @@ interface BoxEntry {
   sources: BoxSource[];
   loading: boolean;
   error: string | null;
+  /** The lookup failed in a way that trying again might fix. */
+  retry: boolean;
   notFound: boolean;
 }
 
@@ -135,10 +136,13 @@ export function SuggestContentsModal({ boxId, userId, onClose, onAdded, onPickEx
   const patch = (id: string, fn: (b: BoxEntry) => Partial<BoxEntry>) =>
     setBoxes(prev => prev.map(b => (b.id === id ? { ...b, ...fn(b) } : b)));
 
+  /** Looks one box up. Kept so a box that failed can be tried again. */
+  const fillBox = useRef<(id: string) => Promise<void>>(async () => {});
+
   useEffect(() => {
     if (!ids || !userId) return;
     const all = ids.split(',');
-    setBoxes(all.map(id => ({ id, name: '', game_id: null, purchase_date: null, import_id: null, rows: [], sources: [], loading: true, error: null, notFound: false })));
+    setBoxes(all.map(id => ({ id, name: '', game_id: null, purchase_date: null, import_id: null, rows: [], sources: [], loading: true, error: null, retry: false, notFound: false })));
     setManual(new Set()); setError(null);
     let cancelled = false;
     /** Two of the same box are one lookup. */
@@ -146,16 +150,20 @@ export function SuggestContentsModal({ boxId, userId, onClose, onAdded, onPickEx
     /** Models already offered to a box: one model can't fill two. */
     const claimed = new Set<string>();
 
-    const fill = async (id: string) => {
+    fillBox.current = async (id: string) => {
       const b = await fetchBoxEdit(id);
       if (cancelled) return;
-      if (!b) { patch(id, () => ({ loading: false, error: 'Couldn’t load this box.' })); return; }
+      if (!b) { patch(id, () => ({ loading: false, error: 'Couldn’t load this box.', retry: true })); return; }
       patch(id, () => ({ name: b.name, game_id: b.game_id, purchase_date: b.purchase_date, import_id: b.import_id }));
       const key = `${b.name.toLowerCase()}|${b.game_id}`;
       if (!lookups.has(key)) lookups.set(key, lookupBoxContents(b.name, b.game_id));
-      const [{ result, error: err }, owned] = await Promise.all([lookups.get(key)!, fetchModelsForGame(userId, b.game_id)]);
+      const [{ result, error: err, retry }, owned] = await Promise.all([lookups.get(key)!, fetchModelsForGame(userId, b.game_id)]);
       if (cancelled) return;
-      if (err || !result) { patch(id, () => ({ loading: false, error: err ?? 'Couldn’t look this box up.' })); return; }
+      if (err || !result) {
+        lookups.delete(key);
+        patch(id, () => ({ loading: false, error: err ?? 'Couldn’t look this box up.', retry: !!retry }));
+        return;
+      }
       if (!result.found || result.items.length === 0) { patch(id, () => ({ loading: false, notFound: true })); return; }
       const rows = result.items.map((it): Suggestion => {
         const match = owned.find(m => !claimed.has(m.id) && normaliseModelName(m.name) === normaliseModelName(it.name));
@@ -171,7 +179,7 @@ export function SuggestContentsModal({ boxId, userId, onClose, onAdded, onPickEx
 
     const waiting = [...all];
     for (let n = 0; n < PARALLEL; n++) {
-      void (async () => { for (let id = waiting.shift(); id && !cancelled; id = waiting.shift()) await fill(id); })();
+      void (async () => { for (let id = waiting.shift(); id && !cancelled; id = waiting.shift()) await fillBox.current(id); })();
     }
     return () => { cancelled = true; };
   }, [ids, userId]);
@@ -223,8 +231,31 @@ export function SuggestContentsModal({ boxId, userId, onClose, onAdded, onPickEx
     setBoxes(prev => prev.filter(b => !filled.includes(b.id)));
   };
 
+  const tryAgain = (b: BoxEntry) => {
+    patch(b.id, () => ({ loading: true, error: null, retry: false }));
+    void fillBox.current(b.id);
+  };
+  const failed = (b: BoxEntry) => (
+    <div className={`flex flex-col gap-3 ${many ? 'items-start' : 'py-6 items-center text-center'}`}>
+      <p role="alert" className="font-body text-sm text-red-400">{b.error}</p>
+      {b.retry && <Button size="sm" variant="outline" color="primary" onClick={() => tryAgain(b)}>Try Again</Button>}
+    </div>
+  );
+  const foundOn = (b: BoxEntry) => b.sources.length > 0 && (
+    <>
+      {' '}Found on{' '}
+      {b.sources.map((s, i) => (
+        <span key={s.url}>
+          {i > 0 && ', '}
+          <a href={s.url} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">{hostOf(s.url)}</a>
+        </span>
+      ))}.
+    </>
+  );
+
   const contents = (b: BoxEntry) => (
     <>
+      {many && b.sources.length > 0 && <p className="font-body text-xs text-neutral-400">{foundOn(b)}</p>}
       {b.notFound && b.rows.length === 0 && (
         <p className={`${many ? 'py-1' : 'py-4 text-center'} font-body text-sm text-neutral-400`}>
           We couldn’t find a reliable list of what’s in this box. You can add its models yourself below.
@@ -238,85 +269,74 @@ export function SuggestContentsModal({ boxId, userId, onClose, onAdded, onPickEx
         className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-neutral-600 text-neutral-400 hover:text-white hover:border-neutral-400 font-body text-sm transition-colors">
         <PlusIcon className="w-4 h-4" /> Add another model
       </button>
-      {b.sources.length > 0 && (
-        <p className="font-body text-[11px] text-neutral-500 pt-1">
-          Found on{' '}
-          {b.sources.map((s, i) => (
-            <span key={s.url}>
-              {i > 0 && ', '}
-              <a href={s.url} target="_blank" rel="noopener noreferrer" className="underline hover:text-neutral-300">{hostOf(s.url)}</a>
-            </span>
-          ))}
-          . Suggestions can be wrong — check before adding.
-        </p>
-      )}
     </>
   );
-  const untick = <p className="font-body text-xs text-neutral-400 pb-1">Untick anything you don’t have, and fix any names before adding.</p>;
+  /** Above the list, so it is read before anything is added. */
+  const check = (b?: BoxEntry) => (
+    <p className="font-body text-sm text-neutral-300 pb-2">
+      AI suggested these, and it can be wrong. Untick anything you don’t have, and fix any names before adding.{b && foundOn(b)}
+    </p>
+  );
   const one = boxes[0];
 
-  const overlay = (
-    <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={saving || many ? undefined : onClose}>
-      <div className="w-full max-w-md bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-2 px-5 pt-4 pb-1 shrink-0">
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <h2 className="font-heading text-xl text-white">{many ? 'What’s in These Boxes?' : 'What’s in the Box?'}</h2>
-            {!many && one?.name && <p className="font-body text-sm text-neutral-400 truncate">{one.name}</p>}
-          </div>
-          <button type="button" onClick={onClose} disabled={saving} aria-label="Close" className="text-neutral-400 hover:text-white shrink-0"><CloseIcon /></button>
+  return (
+    <Modal open onClose={() => { if (!saving && !many) onClose(); }} className="max-w-md bg-neutral-900! flex flex-col">
+      <div className="flex items-start justify-between gap-2 px-5 pt-4 pb-1 shrink-0">
+        <div className="flex flex-col gap-0.5 min-w-0">
+          <h2 className="font-heading text-xl text-white">{many ? 'What’s in These Boxes?' : 'What’s in the Box?'}</h2>
+          {!many && one?.name && <p className="font-body text-sm text-neutral-400 truncate">{one.name}</p>}
         </div>
-
-        {/* List — the only scrolling region, so the header and CTA stay put. */}
-        <div className="px-5 pt-3 flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5">
-          {many ? (
-            <>
-              {loading && <div className="pb-2"><ProgressBar value={lookedUp} total={boxes.length} label="Boxes Looked Up" busy /></div>}
-              {untick}
-              {boxes.map(b => (
-                <section key={b.id} aria-label={b.name} className="flex flex-col gap-1.5 pb-4">
-                  <h3 className="font-heading text-base text-white">{b.name || 'Loading…'}</h3>
-                  {b.loading
-                    ? <p className="font-body text-sm text-neutral-500">Looking this one up…</p>
-                    : b.error ? <p className="font-body text-sm text-red-400">{b.error}</p> : contents(b)}
-                </section>
-              ))}
-            </>
-          ) : !one || one.loading ? (
-            <div role="status" className="py-8 flex flex-col items-center gap-3 text-center">
-              <span aria-hidden="true" className="w-7 h-7 rounded-full border-2 border-neutral-700 border-t-primary-400 animate-spin" />
-              <p className="font-body text-sm text-neutral-300">Looking up what comes in this box…</p>
-              <p className="font-body text-xs text-neutral-500">This usually takes around 5–10 seconds.</p>
-            </div>
-          ) : one.error ? (
-            <p className="py-6 text-center font-body text-sm text-red-400">{one.error}</p>
-          ) : (
-            <>
-              {!one.notFound && one.rows.length > 0 && untick}
-              {contents(one)}
-            </>
-          )}
-        </div>
-
-        <div className="px-5 pt-3 pb-4 shrink-0 flex flex-col gap-2">
-          {error && <p className="font-body text-sm text-red-400">{error}</p>}
-          <Button
-            color="primary" className="w-full justify-center"
-            disabled={!total || saving || loading} loading={saving} onClick={save}
-          >
-            Add{total ? ` ${total.toLocaleString()}` : ''} {total === 1 ? 'Model' : 'Models'}
-          </Button>
-          {onPickExisting && (
-            <Button variant="outline" color="primary" className="w-full justify-center" disabled={saving} onClick={onPickExisting}>
-              Pick from My Models Instead
-            </Button>
-          )}
-          <Button variant="ghost" color="secondary" className="w-full justify-center" disabled={saving} onClick={onClose}>
-            {dismissLabel}
-          </Button>
-        </div>
+        <button type="button" onClick={onClose} disabled={saving} aria-label="Close" className="text-neutral-400 hover:text-white shrink-0"><CloseIcon /></button>
       </div>
-    </div>
-  );
 
-  return createPortal(overlay, document.body);
+      {/* List — the only scrolling region, so the header and CTA stay put. */}
+      <div className="px-5 pt-3 flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5">
+        {many ? (
+          <>
+            {loading && <div className="pb-2"><ProgressBar value={lookedUp} total={boxes.length} label="Boxes Looked Up" busy /></div>}
+            {check()}
+            {boxes.map(b => (
+              <section key={b.id} aria-label={b.name} className="flex flex-col gap-1.5 pb-4">
+                <h3 className="font-heading text-base text-white">{b.name || 'Loading…'}</h3>
+                {b.loading
+                  ? <p className="font-body text-sm text-neutral-500">Looking this one up…</p>
+                  : b.error ? failed(b) : contents(b)}
+              </section>
+            ))}
+          </>
+        ) : !one || one.loading ? (
+          <div role="status" className="py-8 flex flex-col items-center gap-3 text-center">
+            <span aria-hidden="true" className="w-7 h-7 rounded-full border-2 border-neutral-700 border-t-primary-400 animate-spin" />
+            <p className="font-body text-sm text-neutral-300">AI is looking up what comes in this box…</p>
+            <p className="font-body text-xs text-neutral-500">This usually takes around 5–10 seconds.</p>
+          </div>
+        ) : one.error ? (
+          failed(one)
+        ) : (
+          <>
+            {!one.notFound && one.rows.length > 0 && check(one)}
+            {contents(one)}
+          </>
+        )}
+      </div>
+
+      <div className="px-5 pt-3 pb-4 shrink-0 flex flex-col gap-2">
+        {error && <p className="font-body text-sm text-red-400">{error}</p>}
+        <Button
+          color="primary" className="w-full justify-center"
+          disabled={!total || saving || loading} loading={saving} onClick={save}
+        >
+          Add{total ? ` ${total.toLocaleString()}` : ''} {total === 1 ? 'Model' : 'Models'}
+        </Button>
+        {onPickExisting && (
+          <Button variant="outline" color="primary" className="w-full justify-center" disabled={saving} onClick={onPickExisting}>
+            Pick from My Models Instead
+          </Button>
+        )}
+        <Button variant="ghost" color="secondary" className="w-full justify-center" disabled={saving} onClick={onClose}>
+          {dismissLabel}
+        </Button>
+      </div>
+    </Modal>
+  );
 }

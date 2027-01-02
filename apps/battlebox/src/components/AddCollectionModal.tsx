@@ -5,8 +5,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Button, Input } from '@battleplans/ui';
+import { Button, Modal, Input } from '@battleplans/ui';
 import { CloseIcon } from './paintPickerBits';
 import { GamePicker } from './GamePicker';
 import { PhotoFinder } from './PhotoFinder';
@@ -90,99 +89,95 @@ export function AddCollectionModal({ open, onClose, userId, onCreated }: {
 
   const disabled = name.trim() === '' || saving !== null || !userId;
 
-  const overlay = (
-    <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={close}>
-      <div className="w-full max-w-md bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl max-h-[85vh] overflow-y-auto flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
-          <h2 className="font-heading text-xl text-white">Add Collection</h2>
-          <button type="button" onClick={close} aria-label="Close" className="text-neutral-400 hover:text-white"><CloseIcon /></button>
-        </div>
-
-        <div className="px-5 py-4 flex flex-col gap-4">
-          <Input label="Name" required placeholder="e.g. Leviathan Box Set" value={name} onChange={e => setName(e.target.value)} />
-
-          <div className="flex flex-col gap-1.5">
-            <span className="font-body text-sm font-medium text-white">Type</span>
-            <div className="flex flex-wrap gap-2">
-              {TYPES.map(t => (
-                <Chip key={t} label={t} selected={type === t} onClick={() => setType(t)} />
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <span className="font-body text-sm font-medium text-white">Game</span>
-            <GamePicker value={gameId} onChange={setGameId} enabled={open} recentIds={recentGameIds} />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <span className="font-body text-sm font-medium text-white">Purchase Date</span>
-            <div className="flex gap-3"><DateField label="Date" value={purchaseDate} onChange={setPurchaseDate} /></div>
-          </div>
-
-          <PhotoFinder
-            value={photos}
-            onChange={setPhotos}
-            suggestedQuery={[name.trim(), gameName].filter(Boolean).join(' ')}
-            searchHint="Enter a name to search for box art online."
-          />
-
-          {error && <p className="font-body text-sm text-red-400">{error}</p>}
-
-          {saved ? (
-            <Button color="primary" className="w-full justify-center" onClick={() => finish(saved.id, saved.next)}>Continue</Button>
-          ) : (
-          <div className="flex flex-col gap-2 pt-1">
-            {type === 'Box' ? (
-              <>
-                {/* A box is a product, so its contents can be looked up. */}
-                <Button
-                  color="primary" className="w-full justify-center"
-                  disabled={disabled} loading={saving === 'suggest'}
-                  onClick={() => save('suggest')}
-                >
-                  Create and Suggest Contents
-                </Button>
-                <Button
-                  variant="outline" color="primary" className="w-full justify-center"
-                  disabled={disabled} loading={saving === 'existing'}
-                  onClick={() => save('existing')}
-                >
-                  Create and Add My Models
-                </Button>
-                <Button
-                  variant="outline" color="primary" className="w-full justify-center"
-                  disabled={disabled} loading={saving === 'open'}
-                  onClick={() => save('open')}
-                >
-                  Create Empty Box
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  color="primary" className="w-full justify-center"
-                  disabled={disabled} loading={saving === 'open'}
-                  onClick={() => save('open')}
-                >
-                  Create Collection
-                </Button>
-                <Button
-                  variant="outline" color="primary" className="w-full justify-center"
-                  disabled={disabled} loading={saving === 'existing'}
-                  onClick={() => save('existing')}
-                >
-                  Create and Add Models
-                </Button>
-              </>
-            )}
-            <Button variant="ghost" color="secondary" className="w-full justify-center" onClick={onClose}>Cancel</Button>
-          </div>
-          )}
-        </div>
+  return (
+    <Modal open onClose={close} className="max-w-md bg-neutral-900! flex flex-col">
+      <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
+        <h2 className="font-heading text-xl text-white">Add Collection</h2>
+        <button type="button" onClick={close} aria-label="Close" className="text-neutral-400 hover:text-white"><CloseIcon /></button>
       </div>
-    </div>
-  );
 
-  return createPortal(overlay, document.body);
+      <div className="px-5 py-4 flex flex-col gap-4">
+        <Input label="Name" required placeholder="e.g. Leviathan Box Set" value={name} onChange={e => setName(e.target.value)} />
+
+        <div className="flex flex-col gap-1.5">
+          <span className="font-body text-sm font-medium text-white">Type</span>
+          <div className="flex flex-wrap gap-2">
+            {TYPES.map(t => (
+              <Chip key={t} label={t} selected={type === t} onClick={() => setType(t)} />
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="font-body text-sm font-medium text-white">Game</span>
+          <GamePicker value={gameId} onChange={setGameId} enabled={open} recentIds={recentGameIds} />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="font-body text-sm font-medium text-white">Purchase Date</span>
+          <div className="flex gap-3"><DateField label="Date" value={purchaseDate} onChange={setPurchaseDate} /></div>
+        </div>
+
+        <PhotoFinder
+          value={photos}
+          onChange={setPhotos}
+          suggestedQuery={[name.trim(), gameName].filter(Boolean).join(' ')}
+          searchHint="Enter a name to search for box art online."
+        />
+
+        {error && <p className="font-body text-sm text-red-400">{error}</p>}
+
+        {saved ? (
+          <Button color="primary" className="w-full justify-center" onClick={() => finish(saved.id, saved.next)}>Continue</Button>
+        ) : (
+        <div className="flex flex-col gap-2 pt-1">
+          {type === 'Box' ? (
+            <>
+              {/* A box is a product, so its contents can be looked up. */}
+              <Button
+                color="primary" className="w-full justify-center"
+                disabled={disabled} loading={saving === 'suggest'}
+                onClick={() => save('suggest')}
+              >
+                Create and Suggest Contents
+              </Button>
+              <Button
+                variant="outline" color="primary" className="w-full justify-center"
+                disabled={disabled} loading={saving === 'existing'}
+                onClick={() => save('existing')}
+              >
+                Create and Add My Models
+              </Button>
+              <Button
+                variant="outline" color="primary" className="w-full justify-center"
+                disabled={disabled} loading={saving === 'open'}
+                onClick={() => save('open')}
+              >
+                Create Empty Box
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                color="primary" className="w-full justify-center"
+                disabled={disabled} loading={saving === 'open'}
+                onClick={() => save('open')}
+              >
+                Create Collection
+              </Button>
+              <Button
+                variant="outline" color="primary" className="w-full justify-center"
+                disabled={disabled} loading={saving === 'existing'}
+                onClick={() => save('existing')}
+              >
+                Create and Add Models
+              </Button>
+            </>
+          )}
+          <Button variant="ghost" color="secondary" className="w-full justify-center" onClick={onClose}>Cancel</Button>
+        </div>
+        )}
+      </div>
+    </Modal>
+  );
 }

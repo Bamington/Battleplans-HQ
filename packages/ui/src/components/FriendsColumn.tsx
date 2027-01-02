@@ -19,6 +19,7 @@ import { ColumnShell } from './Column';
 import Button from './Button';
 import Modal from './Modal';
 import HR from './HR';
+import Skeleton from './Skeleton';
 import Dropdown, { DropdownItem } from './Dropdown';
 import AddFriendModal from './AddFriendModal';
 import FriendProfileModal from './FriendProfileModal';
@@ -250,7 +251,7 @@ export default function FriendsColumn({
         <div className="w-full flex-1 min-h-0 overflow-y-auto">
           <div className="flex flex-col gap-1.5">
           {loading ? (
-            <p className="font-body text-sm text-neutral-500 text-center py-4">Loading…</p>
+            <Skeleton height={72} />
           ) : (
             <>
               {/* No error line here on purpose. Every action that can fail is

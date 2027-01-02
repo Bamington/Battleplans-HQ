@@ -43,7 +43,7 @@ import { useState, useEffect, useRef } from 'react';
 import AppNavbar from '../components/AppNavbar';
 import { AppFooter } from '@battleplans/ui';
 import { friendlyError, useIsAdmin, StoreSelector, useViewingLocation } from '@battleplans/ui';
-import { NewsColumn, Pagination, useAutoPageSize, ColumnHeader, ColumnShell, COLUMN_ROW, ColumnTabBar } from '@battleplans/ui';
+import { NewsColumn, Skeleton, Pagination, useAutoPageSize, ColumnHeader, ColumnShell, COLUMN_ROW, ColumnTabBar } from '@battleplans/ui';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@battleplans/ui';
 import DeckListItem from '../components/DeckListItem';
@@ -740,17 +740,7 @@ export default function AppHome() {
                 {packsLoading ? (
 
                   // ── Loading ──────────────────────────────────────────
-                  <div className="flex items-center justify-center py-4 w-full">
-                    <svg
-                      className="animate-spin size-6 text-blue-400"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      aria-label="Loading"
-                    >
-                      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" opacity="0.25" />
-                      <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                    </svg>
-                  </div>
+                  <div className="w-full flex-1 min-h-0 overflow-hidden flex flex-col gap-1.5"><Skeleton /></div>
 
                 ) : packsError ? (
 
@@ -904,17 +894,7 @@ export default function AppHome() {
                   // ── Loading ──────────────────────────────────────────
                   <>
                     <ColumnHeader icon={<Widget2 className="size-12 text-blue-400" />} title="Your Decks" />
-                    <div className="flex items-center justify-center py-4 w-full">
-                      <svg
-                        className="animate-spin size-6 text-blue-400"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        aria-label="Loading"
-                      >
-                        <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" opacity="0.25" />
-                        <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                      </svg>
-                    </div>
+                    <div className="w-full flex-1 min-h-0 overflow-hidden flex flex-col gap-1.5"><Skeleton /></div>
                   </>
 
                 ) : fetchError ? (

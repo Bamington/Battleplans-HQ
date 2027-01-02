@@ -16,6 +16,7 @@
 
 import React, { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { lockScroll } from '../lib/scrollLock';
 
 export interface LightboxProps {
   /** Whether the viewer is open. */
@@ -137,7 +138,7 @@ const Lightbox = ({ open, onClose, images, startIndex = 0, alt = '' }: LightboxP
   // Lock body scroll + handle the keyboard while open.
   useEffect(() => {
     if (!open) return;
-    document.body.style.overflow = 'hidden';
+    const unlock = lockScroll();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowRight') page(1);
@@ -145,7 +146,7 @@ const Lightbox = ({ open, onClose, images, startIndex = 0, alt = '' }: LightboxP
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = '';
+      unlock();
       window.removeEventListener('keydown', onKey);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

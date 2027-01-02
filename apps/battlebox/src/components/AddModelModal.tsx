@@ -5,8 +5,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Button, Input, useOpponents } from '@battleplans/ui';
+import { Button, Modal, Input, useOpponents } from '@battleplans/ui';
 import { CloseIcon } from './paintPickerBits';
 import { GamePicker } from './GamePicker';
 import { CollectionPicker } from './CollectionPicker';
@@ -115,89 +114,85 @@ export function AddModelModal({
     finish(id);
   };
 
-  const overlay = (
-    <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={close}>
-      <div className="w-full max-w-md bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl max-h-[85vh] overflow-y-auto flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
-          <h2 className="font-heading text-xl text-white">{forDesk ? 'New Model for the Desk' : 'Add Model'}</h2>
-          <button type="button" onClick={close} aria-label="Close" className="text-neutral-400 hover:text-white"><CloseIcon /></button>
+  return (
+    <Modal open onClose={close} className="max-w-md bg-neutral-900! flex flex-col">
+      <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
+        <h2 className="font-heading text-xl text-white">{forDesk ? 'New Model for the Desk' : 'Add Model'}</h2>
+        <button type="button" onClick={close} aria-label="Close" className="text-neutral-400 hover:text-white"><CloseIcon /></button>
+      </div>
+
+      <div className="px-5 py-4 flex flex-col gap-4">
+        <Input label="Name" required placeholder="e.g. Intercessor Squad" value={name} onChange={e => setName(e.target.value)} />
+
+        <div className="flex flex-col gap-1.5">
+          <span className="font-body text-sm font-medium text-white">Game</span>
+          <GamePicker value={gameId} onChange={setGameId} enabled={open} recentIds={recentGameIds} />
         </div>
 
-        <div className="px-5 py-4 flex flex-col gap-4">
-          <Input label="Name" required placeholder="e.g. Intercessor Squad" value={name} onChange={e => setName(e.target.value)} />
+        <Input label="Model Count" type="number" min={1} value={String(count)} onChange={e => setCount(parseInt(e.target.value, 10) || 1)} />
 
+        {/* Desk models always start Unpainted — progress happens on the desk. */}
+        {!forDesk && (
           <div className="flex flex-col gap-1.5">
-            <span className="font-body text-sm font-medium text-white">Game</span>
-            <GamePicker value={gameId} onChange={setGameId} enabled={open} recentIds={recentGameIds} />
-          </div>
-
-          <Input label="Model Count" type="number" min={1} value={String(count)} onChange={e => setCount(parseInt(e.target.value, 10) || 1)} />
-
-          {/* Desk models always start Unpainted — progress happens on the desk. */}
-          {!forDesk && (
-            <div className="flex flex-col gap-1.5">
-              <span className="font-body text-sm font-medium text-white">Status</span>
-              <div className="flex flex-wrap gap-2">
-                {MODEL_STATUSES.map(s => (
-                  <Chip key={s.value} label={s.label} selected={status === s.value} onClick={() => pickStatus(s.value)} />
-                ))}
-              </div>
+            <span className="font-body text-sm font-medium text-white">Status</span>
+            <div className="flex flex-wrap gap-2">
+              {MODEL_STATUSES.map(s => (
+                <Chip key={s.value} label={s.label} selected={status === s.value} onClick={() => pickStatus(s.value)} />
+              ))}
             </div>
-          )}
-
-          <div className="flex flex-col gap-1.5">
-            <span className="font-body text-sm font-medium text-white">Collection <span className="text-neutral-500 font-normal">(optional)</span></span>
-            <CollectionPicker
-              userId={userId} gameId={gameId} value={boxId} enabled={open}
-              onChange={(id, box) => {
-                setBoxId(id);
-                // A box was bought as one purchase, so its models share that
-                // date. A Collection is just a grouping, so it implies nothing.
-                if (box?.type === 'Box' && box.purchase_date) setPurchaseDate(box.purchase_date);
-              }}
-            />
           </div>
+        )}
 
-          <div className="flex flex-col gap-1.5">
-            <span className="font-body text-sm font-medium text-white">Purchase Date</span>
-            <div className="flex gap-3"><DateField label="Date" value={purchaseDate} onChange={setPurchaseDate} /></div>
-          </div>
-
-          {!forDesk && status === 'Painted' && (
-            <div className="flex flex-col gap-1.5">
-              <span className="font-body text-sm font-medium text-white">Painted Date</span>
-              <div className="flex gap-3"><DateField label="Date" value={paintedDate} onChange={setPaintedDate} /></div>
-            </div>
-          )}
-
-          <div className="flex flex-col gap-1.5">
-            <span className="font-body text-sm font-medium text-white">Who Painted It</span>
-            <PainterField value={painter} onChange={setPainter} options={people} disabled={saving} />
-          </div>
-
-          <PhotoFinder
-            value={photos}
-            onChange={setPhotos}
-            suggestedQuery={[name.trim(), gameName].filter(Boolean).join(' ')}
-            searchHint="Enter a name to search for a photo online."
+        <div className="flex flex-col gap-1.5">
+          <span className="font-body text-sm font-medium text-white">Collection <span className="text-neutral-500 font-normal">(optional)</span></span>
+          <CollectionPicker
+            userId={userId} gameId={gameId} value={boxId} enabled={open}
+            onChange={(id, box) => {
+              setBoxId(id);
+              // A box was bought as one purchase, so its models share that
+              // date. A Collection is just a grouping, so it implies nothing.
+              if (box?.type === 'Box' && box.purchase_date) setPurchaseDate(box.purchase_date);
+            }}
           />
+        </div>
 
-          {error && <p className="font-body text-sm text-red-400">{error}</p>}
+        <div className="flex flex-col gap-1.5">
+          <span className="font-body text-sm font-medium text-white">Purchase Date</span>
+          <div className="flex gap-3"><DateField label="Date" value={purchaseDate} onChange={setPurchaseDate} /></div>
+        </div>
 
-          <div className="flex justify-end gap-2 pt-1">
-            {savedId ? (
-              <Button color="primary" onClick={() => finish(savedId)}>Continue</Button>
-            ) : (
-              <>
-                <Button variant="ghost" color="secondary" onClick={onClose}>Cancel</Button>
-                <Button color="primary" disabled={name.trim() === '' || saving || !userId} loading={saving} onClick={save}>{forDesk ? 'Add to Desk' : 'Add Model'}</Button>
-              </>
-            )}
+        {!forDesk && status === 'Painted' && (
+          <div className="flex flex-col gap-1.5">
+            <span className="font-body text-sm font-medium text-white">Painted Date</span>
+            <div className="flex gap-3"><DateField label="Date" value={paintedDate} onChange={setPaintedDate} /></div>
           </div>
+        )}
+
+        <div className="flex flex-col gap-1.5">
+          <span className="font-body text-sm font-medium text-white">Who Painted It</span>
+          <PainterField value={painter} onChange={setPainter} options={people} disabled={saving} />
+        </div>
+
+        <PhotoFinder
+          value={photos}
+          onChange={setPhotos}
+          suggestedQuery={[name.trim(), gameName].filter(Boolean).join(' ')}
+          searchHint="Enter a name to search for a photo online."
+        />
+
+        {error && <p className="font-body text-sm text-red-400">{error}</p>}
+
+        <div className="flex justify-end gap-2 pt-1">
+          {savedId ? (
+            <Button color="primary" onClick={() => finish(savedId)}>Continue</Button>
+          ) : (
+            <>
+              <Button variant="ghost" color="secondary" onClick={onClose}>Cancel</Button>
+              <Button color="primary" disabled={name.trim() === '' || saving || !userId} loading={saving} onClick={save}>{forDesk ? 'Add to Desk' : 'Add Model'}</Button>
+            </>
+          )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
-
-  return createPortal(overlay, document.body);
 }

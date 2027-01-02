@@ -70,6 +70,7 @@ import List from '../components/List';
 import ListPanel from '../components/ListPanel';
 import MarkdownBody from '../components/MarkdownBody';
 import Modal from '../components/Modal';
+import Skeleton from '../components/Skeleton';
 import ModeToggle from '../components/ModeToggle';
 import type { Mode } from '../components/ModeToggle';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
@@ -1702,6 +1703,7 @@ export const SHARED_GALLERY_PAGES: GalleryPage[] = [
       { href: '#nav-selectable-list-item', label: 'Selectable List Item', icon: <ListCheck className="w-5 h-5" /> },
       { href: '#nav-editable-list-item',   label: 'Editable List Item',   icon: <ListCheck className="w-5 h-5" /> },
       { href: '#nav-panel-section',        label: 'Panel Section',        icon: <ListCheck className="w-5 h-5" /> },
+      { href: '#nav-skeleton',             label: 'Skeleton',             icon: <ListCheck className="w-5 h-5" /> },
       { href: '#nav-pagination',           label: 'Pagination',          icon: <AltArrowRight className="w-5 h-5" /> },
       { href: '#nav-impersonation-banner', label: 'Impersonation Banner', icon: <Eye className="w-5 h-5" /> },
     ],
@@ -4291,6 +4293,18 @@ const SharedGallerySections = ({ appName = 'BattleCards' }: SharedGallerySection
             </GalleryNote>
           </div>
         </div>
+      </GallerySection>
+
+      <GallerySection id="nav-skeleton" title="Skeleton / Row & Card">
+        <div className="w-full grid md:grid-cols-2 gap-6 items-start">
+          <div className="flex flex-col gap-1.5"><Skeleton count={3} /></div>
+          <div className="max-w-xs"><Skeleton shape="card" count={1} /></div>
+        </div>
+        <GalleryNote>
+          Stands in for a list while it loads. Column shows it by itself; pass{' '}
+          <code>loadingShape="card"</code> there for a gallery. It fades in after
+          200ms, so a quick load never flashes it.
+        </GalleryNote>
       </GallerySection>
 
       <GallerySection id="nav-pagination" title="Pagination">

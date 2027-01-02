@@ -5,6 +5,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { GAME_ICONS } from '../lib/gameArt';
+import CountUp from './CountUp';
 import type { CompareRow, WrappedPerson } from './buildWrapped';
 import { CONTENT_WIDTH, EDGE, WIN, u } from './theme';
 
@@ -149,7 +150,7 @@ export const Compared = ({ against, months, diff, unit, children, rows, line }: 
           <Big heading size={64} style={{ marginTop: u(10) }}>Dead level</Big>
         ) : (
           <div role="heading" aria-level={2} aria-label={`${amount} ${diff > 0 ? 'more' : 'fewer'} ${unit[1]}`} className="flex items-end" style={{ gap: u(14), marginTop: u(6) }}>
-            <Big size={fitSize(number, 124, 175)} style={{ flexShrink: 0 }}>{number}</Big>
+            <Big size={fitSize(number, 124, 175)} style={{ flexShrink: 0 }}>{diff > 0 ? '+' : '−'}<CountUp to={Math.abs(diff)} /></Big>
             <Big size={fitSize(unit[1], 40, 112)} style={{ paddingBottom: u(8) }}>{unit[Math.abs(diff) === 1 ? 0 : 1]}</Big>
           </div>
         )}

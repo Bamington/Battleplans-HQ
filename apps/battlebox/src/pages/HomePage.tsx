@@ -176,6 +176,17 @@ function AddButton({ label, onClick }: { label: string; onClick?: () => void }) 
   );
 }
 
+/** What a column says with nothing in it: what it's for, and a way on. */
+function emptyState(title: string, hint?: string, action?: { label: string; onClick: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-4 py-4">
+      <p className="font-body text-sm font-medium text-white">{title}</p>
+      {hint && <p className="font-body text-sm text-neutral-400 text-balance">{hint}</p>}
+      {action && <Button size="sm" variant="outline" color="primary" className="mt-2" onClick={action.onClick}>{action.label}</Button>}
+    </div>
+  );
+}
+
 const GRID_LIST = 'grid grid-cols-1 lg:grid-cols-2 gap-2.5';
 const ROW_LIST  = 'flex flex-col gap-1.5';
 
@@ -225,7 +236,7 @@ function DeskColumn({ userId, onOpenModel, tick, onChanged }: {
       description="What you're painting right now."
       items={models}
       loading={loading}
-      empty="Nothing on the desk yet."
+      empty={emptyState('Nothing on the desk yet', 'Add what you’re painting now, and keep track of each step.')}
       listClassName={ROW_LIST}
       getKey={m => m.id}
       renderItem={m => (
@@ -327,7 +338,10 @@ function ModelsColumn({ userId, isDesktop, modelId, onOpenModel, onCloseModel, o
       }
       items={models}
       loading={loading}
-      empty={query || filterCount ? 'No models match your filters.' : 'No models yet.'}
+      empty={query || filterCount
+        ? emptyState('No models match', undefined, { label: 'Clear Search and Filters', onClick: () => { setSearch(''); setFilters(EMPTY_MODEL_FILTERS); } })
+        : emptyState('No models yet', 'Add them one at a time below, or bring your whole list in at once.', { label: 'Bulk Import', onClick: () => navigate('/app/import') })}
+      loadingShape={gallery ? 'card' : 'row'}
       hasMore={hasMore}
       loadingMore={loadingMore}
       onLoadMore={loadMore}
@@ -414,7 +428,10 @@ function CollectionsColumn({ userId, isDesktop, boxId, onOpenBox, onCloseBox, on
       }
       items={items}
       loading={loading}
-      empty={query || filterCount ? 'No collections match your filters.' : 'No collections yet.'}
+      empty={query || filterCount
+        ? emptyState('No collections match', undefined, { label: 'Clear Search and Filters', onClick: () => { setSearch(''); setFilters(EMPTY_COLLECTION_FILTERS); } })
+        : emptyState('No collections yet', 'Add a box and we can suggest what’s in it, or use Bulk Import to bring in your whole list.')}
+      loadingShape={gallery ? 'card' : 'row'}
       hasMore={hasMore}
       loadingMore={loadingMore}
       onLoadMore={loadMore}
@@ -533,7 +550,7 @@ function ShoppingListColumn({ userId }: { userId: string | null }) {
       }
       items={items}
       loading={loading}
-      empty="Your shopping list is empty."
+      empty={emptyState('Your shopping list is empty', 'Pick a type above, then add the models and paints you’re after.')}
       listClassName={ROW_LIST}
       getKey={i => i.id}
       renderItem={i => (
@@ -601,7 +618,10 @@ function RecipesColumn({ userId, isDesktop, onOpenModel }: {
       }
       items={recipes}
       loading={loading}
-      empty={query || filterCount ? 'No recipes match your filters.' : 'No recipes yet.'}
+      empty={query || filterCount
+        ? emptyState('No recipes match', undefined, { label: 'Clear Search and Filters', onClick: () => { setSearch(''); setFilters(EMPTY_RECIPE_FILTERS); } })
+        : emptyState('No recipes yet', 'Save the paints you used, so you can match them next time.')}
+      loadingShape={gallery ? 'card' : 'row'}
       hasMore={hasMore}
       loadingMore={loadingMore}
       onLoadMore={loadMore}

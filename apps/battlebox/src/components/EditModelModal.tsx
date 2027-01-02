@@ -4,8 +4,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Button, Input } from '@battleplans/ui';
+import { Button, Modal, Input } from '@battleplans/ui';
 import { CloseIcon } from './paintPickerBits';
 import { GamePicker } from './GamePicker';
 import { ImageEditor } from './ImageEditor';
@@ -70,55 +69,51 @@ export function EditModelModal({ open, onClose, modelId, onChanged, onDesk = fal
     onClose();
   };
 
-  const overlay = (
-    <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="w-full max-w-md bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl max-h-[85vh] overflow-y-auto flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
-          <h2 className="font-heading text-xl text-white">Edit Model</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-neutral-400 hover:text-white"><CloseIcon /></button>
-        </div>
-
-        {loading ? (
-          <div className="p-8 text-center font-body text-sm text-neutral-400">Loading…</div>
-        ) : (
-          <div className="px-5 py-4 flex flex-col gap-4">
-            <Input label="Name" required value={name} onChange={e => setName(e.target.value)} />
-
-            <div className="flex flex-col gap-1.5">
-              <span className="font-body text-sm font-medium text-white">Game</span>
-              <GamePicker value={gameId} onChange={setGameId} enabled={open} />
-            </div>
-
-            <Input label="Model Count" type="number" min={1} value={String(count)} onChange={e => setCount(parseInt(e.target.value, 10) || 1)} />
-
-            <div className="flex flex-col gap-1.5">
-              <span className="font-body text-sm font-medium text-white">Purchase Date</span>
-              <div className="flex gap-3"><DateField label="Date" value={purchaseDate} onChange={setPurchaseDate} /></div>
-            </div>
-            {/* Set when the model went on the Painting Desk; separate from
-                purchase date. Shown once it has one, or while on the desk. */}
-            {(startedDate || onDesk) && (
-              <div className="flex flex-col gap-1.5">
-                <span className="font-body text-sm font-medium text-white">Started Painting</span>
-                <div className="flex gap-3"><DateField label="Date" value={startedDate} onChange={setStartedDate} /></div>
-              </div>
-            )}
-            <div className="flex flex-col gap-1.5">
-              <span className="font-body text-sm font-medium text-white">Painted Date</span>
-              <div className="flex gap-3"><DateField label="Date" value={paintedDate} onChange={setPaintedDate} /></div>
-            </div>
-
-            {modelId && <ImageEditor kind="model" id={modelId} onChanged={onChanged} searchQuery={searchQuery} progress={onDesk} />}
-
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="ghost" color="secondary" onClick={onClose}>Cancel</Button>
-              <Button color="primary" disabled={name.trim() === '' || saving} loading={saving} onClick={save}>Save</Button>
-            </div>
-          </div>
-        )}
+  return (
+    <Modal open onClose={onClose} className="max-w-md bg-neutral-900! flex flex-col">
+      <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
+        <h2 className="font-heading text-xl text-white">Edit Model</h2>
+        <button type="button" onClick={onClose} aria-label="Close" className="text-neutral-400 hover:text-white"><CloseIcon /></button>
       </div>
-    </div>
-  );
 
-  return createPortal(overlay, document.body);
+      {loading ? (
+        <div className="p-8 text-center font-body text-sm text-neutral-400">Loading…</div>
+      ) : (
+        <div className="px-5 py-4 flex flex-col gap-4">
+          <Input label="Name" required value={name} onChange={e => setName(e.target.value)} />
+
+          <div className="flex flex-col gap-1.5">
+            <span className="font-body text-sm font-medium text-white">Game</span>
+            <GamePicker value={gameId} onChange={setGameId} enabled={open} />
+          </div>
+
+          <Input label="Model Count" type="number" min={1} value={String(count)} onChange={e => setCount(parseInt(e.target.value, 10) || 1)} />
+
+          <div className="flex flex-col gap-1.5">
+            <span className="font-body text-sm font-medium text-white">Purchase Date</span>
+            <div className="flex gap-3"><DateField label="Date" value={purchaseDate} onChange={setPurchaseDate} /></div>
+          </div>
+          {/* Set when the model went on the Painting Desk; separate from
+              purchase date. Shown once it has one, or while on the desk. */}
+          {(startedDate || onDesk) && (
+            <div className="flex flex-col gap-1.5">
+              <span className="font-body text-sm font-medium text-white">Started Painting</span>
+              <div className="flex gap-3"><DateField label="Date" value={startedDate} onChange={setStartedDate} /></div>
+            </div>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <span className="font-body text-sm font-medium text-white">Painted Date</span>
+            <div className="flex gap-3"><DateField label="Date" value={paintedDate} onChange={setPaintedDate} /></div>
+          </div>
+
+          {modelId && <ImageEditor kind="model" id={modelId} onChanged={onChanged} searchQuery={searchQuery} progress={onDesk} />}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="ghost" color="secondary" onClick={onClose}>Cancel</Button>
+            <Button color="primary" disabled={name.trim() === '' || saving} loading={saving} onClick={save}>Save</Button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
 }

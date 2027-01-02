@@ -7,8 +7,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Button, Input, Magnifer, AddCircle } from '@battleplans/ui';
+import { Button, Modal, Input, Magnifer, AddCircle } from '@battleplans/ui';
 import { CloseIcon, PickRow } from './paintPickerBits';
 import {
   fetchDeskModelOptions, fetchDeskCollectionOptions, addModelsToDesk,
@@ -105,56 +104,53 @@ export function AddToDeskModal({ open, onClose, userId, onAdded, onNewModel }: {
           selected={picked.includes(c.id)} onSelect={() => toggle(c.id)} />
       ));
 
-  return createPortal(
-    <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="w-full max-w-md bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
-          <h2 className="font-heading text-xl text-white">
-            {step === 'choose' ? 'Add to Painting Desk' : step === 'models' ? 'Add Models' : 'Add a Collection'}
-          </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-neutral-400 hover:text-white"><CloseIcon /></button>
-        </div>
-
-        {step === 'choose' ? (
-          <div className="px-5 py-4 flex flex-col gap-2">
-            <Choice title="New model" detail="Create a model and start it on the desk." onClick={() => { onClose(); onNewModel(); }} />
-            <Choice title="Existing models" detail="Pick models you already have that aren't painted yet." onClick={() => go('models')} />
-            <Choice title="From a collection" detail="Put all of a collection's unpainted models on the desk." onClick={() => go('collections')} />
-          </div>
-        ) : (
-          <>
-            <div className="px-5 pt-3 shrink-0">
-              <Input size="sm" type="search" className="w-full"
-                placeholder={step === 'models' ? 'Search models…' : 'Search collections…'}
-                leftIcon={<Magnifer className="w-4 h-4" />}
-                value={search} onChange={e => setSearch(e.target.value)} />
-            </div>
-            <div className="px-5 py-3 flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5">
-              {loading && !list.length ? (
-                <p className="py-6 text-center font-body text-sm text-neutral-400">Loading…</p>
-              ) : list.length ? list : (
-                <p className="py-6 text-center font-body text-sm text-neutral-500">
-                  {step === 'models'
-                    ? (search ? 'No unpainted models match.' : 'Every model is painted or already on the desk.')
-                    : (search ? 'No collections match.' : 'No collections have unpainted models off the desk.')}
-                </p>
-              )}
-            </div>
-            <div className="px-5 pb-4 pt-1 flex flex-col gap-2 shrink-0">
-              {error && <p className="font-body text-sm text-red-400">{error}</p>}
-              <div className="flex gap-2">
-                <Button variant="ghost" color="secondary" onClick={() => go('choose')}>Back</Button>
-                <div className="flex-1" />
-                <Button color="primary" leftIcon={<AddCircle className="w-4 h-4" />}
-                  disabled={!modelIds.length || saving} loading={saving} onClick={add}>
-                  {modelIds.length ? `Add ${modelIds.length} to Desk` : 'Add to Desk'}
-                </Button>
-              </div>
-            </div>
-          </>
-        )}
+  return (
+    <Modal open onClose={onClose} className="max-w-md bg-neutral-900! flex flex-col">
+      <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
+        <h2 className="font-heading text-xl text-white">
+          {step === 'choose' ? 'Add to Painting Desk' : step === 'models' ? 'Add Models' : 'Add a Collection'}
+        </h2>
+        <button type="button" onClick={onClose} aria-label="Close" className="text-neutral-400 hover:text-white"><CloseIcon /></button>
       </div>
-    </div>,
-    document.body,
+
+      {step === 'choose' ? (
+        <div className="px-5 py-4 flex flex-col gap-2">
+          <Choice title="New model" detail="Create a model and start it on the desk." onClick={() => { onClose(); onNewModel(); }} />
+          <Choice title="Existing models" detail="Pick models you already have that aren't painted yet." onClick={() => go('models')} />
+          <Choice title="From a collection" detail="Put all of a collection's unpainted models on the desk." onClick={() => go('collections')} />
+        </div>
+      ) : (
+        <>
+          <div className="px-5 pt-3 shrink-0">
+            <Input size="sm" type="search" className="w-full"
+              placeholder={step === 'models' ? 'Search models…' : 'Search collections…'}
+              leftIcon={<Magnifer className="w-4 h-4" />}
+              value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+          <div className="px-5 py-3 flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5">
+            {loading && !list.length ? (
+              <p className="py-6 text-center font-body text-sm text-neutral-400">Loading…</p>
+            ) : list.length ? list : (
+              <p className="py-6 text-center font-body text-sm text-neutral-500">
+                {step === 'models'
+                  ? (search ? 'No unpainted models match.' : 'Every model is painted or already on the desk.')
+                  : (search ? 'No collections match.' : 'No collections have unpainted models off the desk.')}
+              </p>
+            )}
+          </div>
+          <div className="px-5 pb-4 pt-1 flex flex-col gap-2 shrink-0">
+            {error && <p className="font-body text-sm text-red-400">{error}</p>}
+            <div className="flex gap-2">
+              <Button variant="ghost" color="secondary" onClick={() => go('choose')}>Back</Button>
+              <div className="flex-1" />
+              <Button color="primary" leftIcon={<AddCircle className="w-4 h-4" />}
+                disabled={!modelIds.length || saving} loading={saving} onClick={add}>
+                {modelIds.length ? `Add ${modelIds.length} to Desk` : 'Add to Desk'}
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+    </Modal>
   );
 }

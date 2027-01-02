@@ -3,6 +3,7 @@
  * a person gets, and every number in them, is decided in buildWrapped.ts.
  */
 
+import CountUp from '../CountUp';
 import { GAME_BANNERS } from '../../lib/gameArt';
 import WrappedSlide from '../WrappedSlide';
 import { MONTHS, ordinal } from '../buildWrapped';
@@ -28,7 +29,7 @@ export const EventsSlide = ({ data, year, ref }: SlideProps<'events'>) => {
         : <div className="flex-1" />}
       <Inset top={18}>
         <div role="heading" aria-level={2} className="flex items-end" style={{ gap: u(16) }}>
-          <Big size={fitSize(total, 150, 150)} color={PACK.deep.accent} style={{ lineHeight: 0.9 }}>{total}</Big>
+          <Big size={fitSize(total, 150, 150)} color={PACK.deep.accent} style={{ lineHeight: 0.9 }}><CountUp to={data.total} /></Big>
           <Big size={44} style={{ paddingBottom: u(8) }}>{plural(data.total, 'event', 'events')}<br />entered</Big>
         </div>
       </Inset>
@@ -150,7 +151,7 @@ export const HostedSlide = ({ data, year, ref }: SlideProps<'hosted'>) => {
       <Inset top={50}>
         <div>{seats ? `You ${ran} ${total} ${plural(total, 'event', 'events')} and filled` : `This year you ${ran}`}</div>
         <div role="heading" aria-level={2} className="flex items-end" style={{ gap: u(14), marginTop: u(4) }}>
-          <Big size={fitSize(number, 130, 180)} style={{ lineHeight: 0.92 }}>{number}</Big>
+          <Big size={fitSize(number, 130, 180)} style={{ lineHeight: 0.92 }}><CountUp to={seats || total} /></Big>
           <Big size={42} style={{ paddingBottom: u(8) }}>{seats ? plural(seats, 'seat', 'seats') : plural(total, 'event', 'events')}</Big>
         </div>
       </Inset>

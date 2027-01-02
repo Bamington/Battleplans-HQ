@@ -25,8 +25,9 @@ export interface BoxLookup {
   sources: BoxSource[];
 }
 
-/** Look up a box's contents. `error` is a sentence fit to show the user. */
-export async function lookupBoxContents(name: string, gameId: string | null): Promise<{ result: BoxLookup | null; error: string | null }> {
+/** Look up a box's contents. `error` is a sentence fit to show the user;
+ *  `retry` is whether asking again might go better. */
+export async function lookupBoxContents(name: string, gameId: string | null): Promise<{ result: BoxLookup | null; error: string | null; retry?: boolean }> {
   const url = import.meta.env.VITE_SUPABASE_URL as string;
   const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
   try {
@@ -42,11 +43,11 @@ export async function lookupBoxContents(name: string, gameId: string | null): Pr
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return { result: null, error: res.status === 503 ? 'Box suggestions aren’t switched on yet.' : (body.error ?? 'Couldn’t look this box up. Please try again.') };
+      return { result: null, error: res.status === 503 ? 'Box suggestions aren’t switched on yet.' : (body.error ?? 'Couldn’t look this box up.'), retry: res.status >= 500 && res.status !== 503 };
     }
     return { result: { found: !!body.found, items: body.items ?? [], sources: body.sources ?? [] }, error: null };
   } catch {
-    return { result: null, error: 'Couldn’t look this box up. Check your connection and try again.' };
+    return { result: null, error: 'Couldn’t look this box up. Check your connection and try again.', retry: true };
   }
 }
 

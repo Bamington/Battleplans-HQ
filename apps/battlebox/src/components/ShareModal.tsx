@@ -11,8 +11,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Button, Input } from '@battleplans/ui';
+import { Button, Modal, Input } from '@battleplans/ui';
 import { CloseIcon, PickRow } from './paintPickerBits';
 import { fetchShareState, setShareLevel, shareUrl, fetchMyHandle } from '../lib/sharing';
 import type { ShareKind, ShareLevel, ShareState } from '../lib/sharing';
@@ -80,54 +79,51 @@ export function ShareModal({ kind, itemId, itemName, onClose }: {
     try { await navigator.share({ title: itemName, url }); } catch { /* dismissed */ }
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="w-full max-w-md bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl max-h-[85vh] overflow-y-auto flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 pt-4 pb-1">
-          <h2 className="font-heading text-xl text-white truncate">Share {KIND_LABEL[kind]}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-neutral-400 hover:text-white shrink-0"><CloseIcon /></button>
-        </div>
-
-        <div className="px-5 py-4 flex flex-col gap-4">
-          <p className="font-body text-sm text-neutral-300 truncate">{itemName}</p>
-
-          {!state ? (
-            <p className="py-6 text-center font-body text-sm text-neutral-400">Loading…</p>
-          ) : (
-            <>
-              <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Who can see it">
-                {LEVELS.map(l => (
-                  <PickRow key={l.value} title={saving === l.value ? `${l.title}…` : l.title} subtitle={l.subtitle}
-                    selected={state.level === l.value} onSelect={() => pick(l.value)} />
-                ))}
-              </div>
-
-              {url && (
-                <div className="flex flex-col gap-2">
-                  <span className="font-body text-sm font-medium text-white">Link</span>
-                  <Input size="sm" readOnly value={url} aria-label="Share link" onFocus={e => e.currentTarget.select()} />
-                  <div className="flex gap-2">
-                    <Button size="sm" color="primary" className="flex-1 justify-center" onClick={copy}>
-                      {copied ? 'Copied!' : 'Copy link'}
-                    </Button>
-                    {canNativeShare && (
-                      <Button size="sm" variant="outline" color="primary" className="flex-1 justify-center" onClick={nativeShare}>
-                        Share…
-                      </Button>
-                    )}
-                  </div>
-                  <p className="font-body text-xs text-neutral-500">
-                    Viewers see everything except purchase dates, and can't change anything. Choosing “Not shared” turns this link off for good.
-                  </p>
-                </div>
-              )}
-            </>
-          )}
-
-          {error && <p className="font-body text-sm text-red-400">{error}</p>}
-        </div>
+  return (
+    <Modal open onClose={onClose} className="max-w-md bg-neutral-900! flex flex-col">
+      <div className="flex items-center justify-between px-5 pt-4 pb-1">
+        <h2 className="font-heading text-xl text-white truncate">Share {KIND_LABEL[kind]}</h2>
+        <button type="button" onClick={onClose} aria-label="Close" className="text-neutral-400 hover:text-white shrink-0"><CloseIcon /></button>
       </div>
-    </div>,
-    document.body,
+
+      <div className="px-5 py-4 flex flex-col gap-4">
+        <p className="font-body text-sm text-neutral-300 truncate">{itemName}</p>
+
+        {!state ? (
+          <p className="py-6 text-center font-body text-sm text-neutral-400">Loading…</p>
+        ) : (
+          <>
+            <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Who can see it">
+              {LEVELS.map(l => (
+                <PickRow key={l.value} title={saving === l.value ? `${l.title}…` : l.title} subtitle={l.subtitle}
+                  selected={state.level === l.value} onSelect={() => pick(l.value)} />
+              ))}
+            </div>
+
+            {url && (
+              <div className="flex flex-col gap-2">
+                <span className="font-body text-sm font-medium text-white">Link</span>
+                <Input size="sm" readOnly value={url} aria-label="Share link" onFocus={e => e.currentTarget.select()} />
+                <div className="flex gap-2">
+                  <Button size="sm" color="primary" className="flex-1 justify-center" onClick={copy}>
+                    {copied ? 'Copied!' : 'Copy link'}
+                  </Button>
+                  {canNativeShare && (
+                    <Button size="sm" variant="outline" color="primary" className="flex-1 justify-center" onClick={nativeShare}>
+                      Share…
+                    </Button>
+                  )}
+                </div>
+                <p className="font-body text-xs text-neutral-500">
+                  Viewers see everything except purchase dates, and can't change anything. Choosing “Not shared” turns this link off for good.
+                </p>
+              </div>
+            )}
+          </>
+        )}
+
+        {error && <p className="font-body text-sm text-red-400">{error}</p>}
+      </div>
+    </Modal>
   );
 }

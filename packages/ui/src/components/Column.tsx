@@ -23,6 +23,7 @@ import { ColumnTabContext, registerColumnTab, unregisterColumnTab } from '../lib
 import ColumnHeader from './ColumnHeader';
 import type { ColumnHeaderToggle } from './ColumnHeader';
 import Pagination from './Pagination';
+import Skeleton from './Skeleton';
 import { useAutoPageSize } from '../hooks/useAutoPageSize';
 
 // ── The row ───────────────────────────────────────────────────────────────────
@@ -127,14 +128,15 @@ export function ColumnShell({ wide = false, className = '', tabLabel, children }
   );
 }
 
-/** The centred muted line used for loading / empty states inside a column.
+/** The centred muted line used for empty states inside a column. A div, so an
+ *  empty state can hold a button as well as a sentence.
  *  `col-span-full` keeps it centred across the whole width when the list is a
  *  multi-column grid (gallery view); it's a no-op in the default flex list. */
 function ColumnMessage({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <p className={`col-span-full font-body text-sm text-neutral-500 text-center py-4 ${className}`.trim()}>
+    <div className={`col-span-full font-body text-sm text-neutral-500 text-center py-4 ${className}`.trim()}>
       {children}
-    </p>
+    </div>
   );
 }
 
@@ -153,10 +155,12 @@ interface ColumnBaseProps<T> {
   renderItem: (item: T, index: number) => ReactNode;
   /** Stable React key for an item. */
   getKey: (item: T, index: number) => Key;
-  /** Still loading the first batch — shows a loading line instead of the list. */
+  /** Still loading the first batch — shows placeholders instead of the list. */
   loading?: boolean;
-  /** Copy shown while loading. */
+  /** What a screen reader hears while loading. */
   loadingLabel?: ReactNode;
+  /** Shape of the placeholders: `card` for a gallery. */
+  loadingShape?: 'row' | 'card';
   /** Content shown when there are no items. */
   empty?: ReactNode;
   /** Classes on the list element (e.g. a grid). Defaults to a vertical stack. */
@@ -189,7 +193,7 @@ export interface PaginatedColumnProps<T> extends ColumnBaseProps<T> {
 export function PaginatedColumn<T>({
   icon, title, description, toggle,
   items, renderItem, getKey,
-  loading = false, loadingLabel = 'Loading…', empty = 'Nothing here yet.',
+  loading = false, loadingLabel = 'Loading…', loadingShape = 'row', empty = 'Nothing here yet.',
   listClassName = DEFAULT_LIST, beforeList, footer, wide, className, tabLabel,
   itemHeight, gap = 6, resetPageKey,
 }: PaginatedColumnProps<T>) {
@@ -212,7 +216,7 @@ export function PaginatedColumn<T>({
       {beforeList}
       <div ref={listRef} className={`w-full flex-1 min-h-0 overflow-hidden ${listClassName}`}>
         {loading
-          ? <ColumnMessage>{loadingLabel}</ColumnMessage>
+          ? <Skeleton shape={loadingShape} count={pageSize} height={itemHeight} label={loadingLabel} />
           : items.length === 0
             ? <ColumnMessage>{empty}</ColumnMessage>
             : paginated.map((item, i) => <Fragment key={getKey(item, i)}>{renderItem(item, i)}</Fragment>)}
@@ -239,7 +243,7 @@ export interface ScrollColumnProps<T> extends ColumnBaseProps<T> {
 export function ScrollColumn<T>({
   icon, title, description, toggle,
   items, renderItem, getKey,
-  loading = false, loadingLabel = 'Loading…', empty = 'Nothing here yet.',
+  loading = false, loadingLabel = 'Loading…', loadingShape = 'row', empty = 'Nothing here yet.',
   listClassName = DEFAULT_LIST, beforeList, footer, wide, className, tabLabel,
   hasMore = false, loadingMore = false, onLoadMore, loadingMoreLabel = 'Loading more…',
 }: ScrollColumnProps<T>) {
@@ -270,7 +274,7 @@ export function ScrollColumn<T>({
       <div ref={scrollRef} className="w-full flex-1 min-h-0 overflow-y-auto">
         <div className={listClassName}>
           {loading
-            ? <ColumnMessage>{loadingLabel}</ColumnMessage>
+            ? <Skeleton shape={loadingShape} label={loadingLabel} />
             : items.length === 0
               ? <ColumnMessage>{empty}</ColumnMessage>
               : items.map((item, i) => <Fragment key={getKey(item, i)}>{renderItem(item, i)}</Fragment>)}

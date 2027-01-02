@@ -68,6 +68,44 @@ const Spinner = ({ children }: { children: React.ReactNode }) => (
 
 // ── Step 1: the list ──────────────────────────────────────────────────────────
 
+/** What a list turns into. Fixed, not read for real: an example that went
+ *  through the reader would end up in someone's collection. */
+const EXAMPLE_LIST = ['Orks', '20 Boyz, painted', 'Warboss', '', 'Leviathan box set (still on sprues)'];
+const EXAMPLE_RESULT = [
+  { name: '20 Boyz', note: 'Orks, painted' },
+  { name: 'Warboss', note: 'Orks. We’d ask if it’s painted.' },
+  { name: 'Leviathan', note: 'A box. We can suggest what’s in it.' },
+];
+
+function Example() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-col gap-3">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)} className="self-start font-body text-sm text-primary-500 hover:text-primary-400">
+        {open ? 'Hide the example' : 'See an example'}
+      </button>
+      {open && (
+        <div className="grid sm:grid-cols-2 gap-4 rounded-xl border border-neutral-700 p-4">
+          <div className="flex flex-col gap-2">
+            <h3 className="font-heading text-base text-white">You paste</h3>
+            <p className="font-body text-sm text-neutral-300 whitespace-pre-line">{EXAMPLE_LIST.join('\n')}</p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <h3 className="font-heading text-base text-white">You get</h3>
+            <ul className="flex flex-col gap-2">
+              {EXAMPLE_RESULT.map(r => (
+                <li key={r.name} className="font-body text-sm text-white">
+                  {r.name}<span className="block text-xs text-neutral-400">{r.note}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface PickedFile { name: string; lines: string[] }
 
 function ListStep({ onRead, setCancel, onChanged }: { onRead: (id: string, draft: ImportDraft) => void; setCancel: SetCancel; onChanged: () => void }) {
@@ -164,8 +202,9 @@ function ListStep({ onRead, setCancel, onChanged }: { onRead: (id: string, draft
   return (
     <div className="flex flex-col gap-5">
       <p className="font-body text-sm text-neutral-300">
-        Give us your list however you keep it. We’ll work out what’s on it, ask about anything we can’t tell, and let you check it all before it’s added.
+        Give us your list however you keep it. AI reads it and works out what’s on it, then we ask about anything it couldn’t tell. It can make mistakes, so you check everything before it’s added.
       </p>
+      <Example />
       <p className="font-body text-sm font-bold text-white">
         The more detailed your information, the better our import will be. Adding details like “Fully Painted”, “Purchased May 2026”, etc. help a lot!
       </p>

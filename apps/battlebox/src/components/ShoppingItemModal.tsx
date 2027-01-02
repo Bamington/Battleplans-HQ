@@ -9,8 +9,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Button, Input } from '@battleplans/ui';
+import { Button, Modal, Input } from '@battleplans/ui';
 import { CloseIcon } from './paintPickerBits';
 import { ImageEditor } from './ImageEditor';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -52,47 +51,45 @@ export function ShoppingItemModal({ item, onClose, onChanged, onDelete }: {
   };
 
   const overlay = (
-    <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="w-full max-w-md bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl max-h-[85vh] overflow-y-auto flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
-          <h2 className="font-heading text-xl text-white">Shopping List Item</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-neutral-400 hover:text-white"><CloseIcon /></button>
+    <Modal open onClose={onClose} className="max-w-md bg-neutral-900! flex flex-col">
+      <div className="flex items-center justify-between px-5 pt-4 pb-1 shrink-0">
+        <h2 className="font-heading text-xl text-white">Shopping List Item</h2>
+        <button type="button" onClick={onClose} aria-label="Close" className="text-neutral-400 hover:text-white"><CloseIcon /></button>
+      </div>
+
+      <div className="px-5 py-4 flex flex-col gap-4">
+        <Input label="Title" required value={title} onChange={e => setTitle(e.target.value)} />
+
+        <div className="flex flex-col gap-1.5">
+          <span className="font-body text-sm font-medium text-white">Type</span>
+          <div className="flex flex-wrap gap-2">
+            {SHOPPING_CATEGORIES.map(c => (
+              <Chip key={c.value} label={c.label} selected={category === c.value} onClick={() => setCategory(c.value)} />
+            ))}
+          </div>
         </div>
 
-        <div className="px-5 py-4 flex flex-col gap-4">
-          <Input label="Title" required value={title} onChange={e => setTitle(e.target.value)} />
+        <div className="flex flex-col gap-1.5">
+          <span className="font-body text-sm font-medium text-white">Notes</span>
+          <textarea rows={4} placeholder="Where to get it, price, which colour…" value={notes} onChange={e => setNotes(e.target.value)}
+            className="w-full bg-neutral-800 border border-neutral-700 rounded-lg px-3 py-2 font-body text-sm text-white placeholder-neutral-500 resize-none focus:outline-none focus:ring-2 focus:ring-primary-500" />
+        </div>
 
-          <div className="flex flex-col gap-1.5">
-            <span className="font-body text-sm font-medium text-white">Type</span>
-            <div className="flex flex-wrap gap-2">
-              {SHOPPING_CATEGORIES.map(c => (
-                <Chip key={c.value} label={c.label} selected={category === c.value} onClick={() => setCategory(c.value)} />
-              ))}
-            </div>
-          </div>
+        <ImageEditor kind="shopping" id={item.id} max={1} searchQuery={title.trim()} onChanged={onChanged} />
 
-          <div className="flex flex-col gap-1.5">
-            <span className="font-body text-sm font-medium text-white">Notes</span>
-            <textarea rows={4} placeholder="Where to get it, price, which colour…" value={notes} onChange={e => setNotes(e.target.value)}
-              className="w-full bg-neutral-800 border border-neutral-700 rounded-lg px-3 py-2 font-body text-sm text-white placeholder-neutral-500 resize-none focus:outline-none focus:ring-2 focus:ring-primary-500" />
-          </div>
+        {error && <p className="font-body text-sm text-red-400">{error}</p>}
 
-          <ImageEditor kind="shopping" id={item.id} max={1} searchQuery={title.trim()} onChanged={onChanged} />
-
-          {error && <p className="font-body text-sm text-red-400">{error}</p>}
-
-          <div className="flex items-center gap-2 pt-1">
-            <Button variant="ghost" color="danger" onClick={() => setConfirmDelete(true)}>Delete</Button>
-            <div className="flex-1" />
-            <Button variant="ghost" color="secondary" onClick={onClose}>Cancel</Button>
-            <Button color="primary" disabled={title.trim() === '' || saving} loading={saving} onClick={save}>Save</Button>
-          </div>
+        <div className="flex items-center gap-2 pt-1">
+          <Button variant="ghost" color="danger" onClick={() => setConfirmDelete(true)}>Delete</Button>
+          <div className="flex-1" />
+          <Button variant="ghost" color="secondary" onClick={onClose}>Cancel</Button>
+          <Button color="primary" disabled={title.trim() === '' || saving} loading={saving} onClick={save}>Save</Button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 
-  return createPortal(
+  return (
     <>
       {overlay}
       <ConfirmDialog
@@ -103,7 +100,6 @@ export function ShoppingItemModal({ item, onClose, onChanged, onDelete }: {
         onConfirm={async () => { setConfirmDelete(false); await onDelete(item); }}
         onCancel={() => setConfirmDelete(false)}
       />
-    </>,
-    document.body,
+    </>
   );
 }

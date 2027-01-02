@@ -5,8 +5,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Button, Input, Magnifer } from '@battleplans/ui';
+import { Button, Modal, Input, Magnifer } from '@battleplans/ui';
 import { CloseIcon, PickRow } from './paintPickerBits';
 import { fetchBoxEdit, fetchModelsForGame, addModelsToBox } from '../hooks/useCollection';
 import type { ModelOption, ModelStatus } from '../hooks/useCollection';
@@ -93,64 +92,60 @@ export function AddModelsToCollectionModal({ boxId, userId, onClose, onAdded, di
     onClose();
   };
 
-  const overlay = (
-    <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="w-full max-w-md bg-neutral-900 border border-neutral-700 rounded-xl shadow-xl max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-2 px-5 pt-4 pb-1 shrink-0">
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <h2 className="font-heading text-xl text-white">Add Models</h2>
-            {boxName && <p className="font-body text-sm text-neutral-400 truncate">to {boxName}</p>}
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-neutral-400 hover:text-white shrink-0"><CloseIcon /></button>
+  return (
+    <Modal open onClose={onClose} className="max-w-md bg-neutral-900! flex flex-col">
+      <div className="flex items-start justify-between gap-2 px-5 pt-4 pb-1 shrink-0">
+        <div className="flex flex-col gap-0.5 min-w-0">
+          <h2 className="font-heading text-xl text-white">Add Models</h2>
+          {boxName && <p className="font-body text-sm text-neutral-400 truncate">to {boxName}</p>}
         </div>
-
-        <div className="px-5 pt-3 pb-2 shrink-0">
-          <Input
-            size="sm" type="search" className="w-full"
-            placeholder="Search models…"
-            leftIcon={<Magnifer className="w-4 h-4" />}
-            value={search} onChange={e => setSearch(e.target.value)}
-          />
-        </div>
-
-        {/* List — the only scrolling region, so the header and CTA stay put. */}
-        <div className="px-5 flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5">
-          {loading ? (
-            <p className="py-8 text-center font-body text-sm text-neutral-400">Loading models…</p>
-          ) : shown.length === 0 ? (
-            <p className="py-8 text-center font-body text-sm text-neutral-500">
-              {models.length === 0 ? 'No models for this game yet.' : 'No models match your search.'}
-            </p>
-          ) : (
-            <>
-              {unfiled.map(row)}
-              {unfiled.length > 0 && filed.length > 0 && (
-                <div className="flex items-center gap-2 py-1.5" aria-hidden="true">
-                  <span className="h-px flex-1 bg-neutral-800" />
-                  <span className="font-body text-xs text-neutral-500">Already in a collection</span>
-                  <span className="h-px flex-1 bg-neutral-800" />
-                </div>
-              )}
-              {filed.map(row)}
-            </>
-          )}
-        </div>
-
-        <div className="px-5 pt-3 pb-4 shrink-0 flex flex-col gap-2">
-          {error && <p className="font-body text-sm text-red-400">{error}</p>}
-          <Button
-            color="primary" className="w-full justify-center"
-            disabled={selected.length === 0 || saving} loading={saving} onClick={save}
-          >
-            Add{selected.length ? ` ${selected.length}` : ''} {selected.length === 1 ? 'Model' : 'Models'}
-          </Button>
-          <Button variant="ghost" color="secondary" className="w-full justify-center" onClick={onClose}>
-            {dismissLabel}
-          </Button>
-        </div>
+        <button type="button" onClick={onClose} aria-label="Close" className="text-neutral-400 hover:text-white shrink-0"><CloseIcon /></button>
       </div>
-    </div>
-  );
 
-  return createPortal(overlay, document.body);
+      <div className="px-5 pt-3 pb-2 shrink-0">
+        <Input
+          size="sm" type="search" className="w-full"
+          placeholder="Search models…"
+          leftIcon={<Magnifer className="w-4 h-4" />}
+          value={search} onChange={e => setSearch(e.target.value)}
+        />
+      </div>
+
+      {/* List — the only scrolling region, so the header and CTA stay put. */}
+      <div className="px-5 flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5">
+        {loading ? (
+          <p className="py-8 text-center font-body text-sm text-neutral-400">Loading models…</p>
+        ) : shown.length === 0 ? (
+          <p className="py-8 text-center font-body text-sm text-neutral-500">
+            {models.length === 0 ? 'No models for this game yet.' : 'No models match your search.'}
+          </p>
+        ) : (
+          <>
+            {unfiled.map(row)}
+            {unfiled.length > 0 && filed.length > 0 && (
+              <div className="flex items-center gap-2 py-1.5" aria-hidden="true">
+                <span className="h-px flex-1 bg-neutral-800" />
+                <span className="font-body text-xs text-neutral-500">Already in a collection</span>
+                <span className="h-px flex-1 bg-neutral-800" />
+              </div>
+            )}
+            {filed.map(row)}
+          </>
+        )}
+      </div>
+
+      <div className="px-5 pt-3 pb-4 shrink-0 flex flex-col gap-2">
+        {error && <p className="font-body text-sm text-red-400">{error}</p>}
+        <Button
+          color="primary" className="w-full justify-center"
+          disabled={selected.length === 0 || saving} loading={saving} onClick={save}
+        >
+          Add{selected.length ? ` ${selected.length}` : ''} {selected.length === 1 ? 'Model' : 'Models'}
+        </Button>
+        <Button variant="ghost" color="secondary" className="w-full justify-center" onClick={onClose}>
+          {dismissLabel}
+        </Button>
+      </div>
+    </Modal>
+  );
 }

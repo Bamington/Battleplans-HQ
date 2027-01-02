@@ -31,6 +31,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useScrollFocusIntoView } from '../hooks/useScrollFocusIntoView';
+import { lockScroll } from '../lib/scrollLock';
 
 export interface SheetProps {
   /** Whether the sheet is visible. */
@@ -120,11 +121,7 @@ const Sheet = ({ open, onClose, children, footer, className = '' }: SheetProps) 
   }, [render, open]);
 
   // Lock body scroll while mounted.
-  useEffect(() => {
-    if (!render) return;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, [render]);
+  useEffect(() => (render ? lockScroll() : undefined), [render]);
 
   // Swipe-down-to-dismiss (mobile). Attached natively so the dismiss drag can
   // preventDefault the browser's scroll/rubber-band; it only engages when the

@@ -13,6 +13,7 @@ import type { Chapter, WrappedStory } from './buildWrapped';
 import { canShareSlides } from './exportSlide';
 import { WRAPPED_NAME } from './theme';
 import WrappedShareSheet from './WrappedShareSheet';
+import { SlideOnScreen } from './CountUp';
 import WrappedSlideView from './WrappedSlideView';
 
 export interface WrappedPlayerProps {
@@ -118,7 +119,7 @@ const WrappedPlayer = ({ story, onClose, keyboard = true }: WrappedPlayerProps) 
             // The slides either side are ready and waiting, so their photos
             // have loaded by the time they are turned to.
             <div key={i} className="absolute inset-0" style={{ visibility: i === index ? 'visible' : 'hidden' }}>
-              <WrappedSlideView slide={slide} year={year} />
+              <SlideOnScreen value={i === index}><WrappedSlideView slide={slide} year={year} /></SlideOnScreen>
             </div>
           ))}
         </div>
